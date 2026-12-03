@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 window.THREE = THREE;
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js?v=93';
 
 import { ModelRegistry } from './ModelRegistry.js';
 import { BarBuilder } from './BarBuilder.js';
@@ -121,6 +121,8 @@ class ArtbarApp {
         this.controls.minZoom = 0.25;
         this.controls.maxZoom = 4.0;
         this.controls.target.set(0, 0.6, 0);
+        this.cameraAnimationFrame = null;
+        this.controls.addEventListener('start', () => this.cancelCameraAnimation());
 
         // Płaszczyzna raycastingu dla podłogi
         this.floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -131,23 +133,30 @@ class ArtbarApp {
         window.addEventListener('resize', () => this.onResize());
     }
 
-    setCameraMode(mode) {
-        if (mode === 'orthographic') {
-            this.cameraMode = 'orthographic';
-            this.updateOrthoFrustum();
-            this.orthoCamera.zoom = 1.0;
-            this.camera = this.orthoCamera;
-        } else {
-            this.cameraMode = 'perspective';
-            this.camera = this.perspCamera;
-        }
+    setCameraView(mode, targetPosition, targetLookAt) {
+        this.cancelCameraAnimation();
+        const offset = this.camera.position.clone().sub(this.controls.target);
+        const perspectiveSpanPerMeter = 2 * Math.tan(THREE.MathUtils.degToRad(this.perspCamera.getEffectiveFOV()) / 2);
+        const visibleHeight = this.camera.isOrthographicCamera
+            ? this.orthoFrustumSize / this.camera.zoom
+            : offset.length() * perspectiveSpanPerMeter;
+        const viewDirection = targetPosition.clone().sub(targetLookAt);
+        const isOrtho = mode === 'orthographic';
+        const distance = isOrtho
+            ? viewDirection.length()
+            : THREE.MathUtils.clamp(visibleHeight / perspectiveSpanPerMeter, this.controls.minDistance, this.controls.maxDistance);
 
+        this.cameraMode = mode;
+        this.camera = isOrtho ? this.orthoCamera : this.perspCamera;
+        if (isOrtho) {
+            this.camera.zoom = THREE.MathUtils.clamp(this.orthoFrustumSize / visibleHeight, this.controls.minZoom, this.controls.maxZoom);
+            this.updateOrthoFrustum();
+        }
+        this.camera.position.copy(this.controls.target).add(offset.setLength(distance));
         this.controls.object = this.camera;
         this.controls.update();
-
-        if (this.barBuilder) {
-            this.barBuilder.camera = this.camera;
-        }
+        this.barBuilder.camera = this.camera;
+        this.animateCamera(viewDirection.setLength(distance), targetLookAt);
     }
 
     updateOrthoFrustum() {
@@ -288,7 +297,8 @@ class ArtbarApp {
     }
 
     initEvents() {
-        this.pointerDownPos = { x: 0, y: 0, time: 0, pointerType: 'mouse' };
+        this.pointerDownPos = null;
+        this.touchPointers = new Set();
         this.menuOpenedTime = 0;
         this.longPressTimer = null;
 
@@ -298,6 +308,7 @@ class ArtbarApp {
         this.canvas.addEventListener('pointerdown', (e) => this.onPointerDown(e));
         this.canvas.addEventListener('pointerup', (e) => this.onPointerUp(e));
         this.canvas.addEventListener('pointercancel', (e) => this.onPointerCancel(e));
+        this.canvas.addEventListener('lostpointercapture', (e) => this.onPointerCancel(e));
         this.canvas.addEventListener('contextmenu', (e) => this.onContextMenu(e));
 
         // Synchronizacja gęstości siatki podłogowej z trybem Shift przy stawianiu modułów
@@ -394,6 +405,9 @@ class ArtbarApp {
     }
 
     onPointerMove(e) {
+        // Po wykryciu gestu wielodotykowego pozostały palec też nie steruje podglądem modułu.
+        if (e.pointerType === 'touch' && this.pointerDownPos?.id !== e.pointerId) return;
+
         // Jeśli palec przemieścił się o więcej niż 12px, anuluj długie dotknięcie (użytkownik obraca kamerę)
         if (this.longPressTimer) {
             const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
@@ -406,21 +420,35 @@ class ArtbarApp {
     }
 
     onPointerCancel(e) {
-        if (this.longPressTimer) {
-            clearTimeout(this.longPressTimer);
-            this.longPressTimer = null;
+        this.touchPointers.delete(e.pointerId);
+        if (this.pointerDownPos?.id === e.pointerId) {
+            this.clearPointerPress();
         }
+    }
+
+    clearPointerPress() {
+        clearTimeout(this.longPressTimer);
+        this.longPressTimer = null;
+        this.pointerDownPos = null;
     }
 
     onPointerDown(e) {
         if (e.button !== 0 && e.pointerType !== 'touch') return;
+        if (e.pointerType === 'touch') {
+            this.touchPointers.add(e.pointerId);
+            if (this.touchPointers.size > 1) {
+                this.clearPointerPress();
+                return;
+            }
+        }
+
         if (document.getElementById('modal-help')?.classList.contains('visible') || 
             document.getElementById('modal-save-send')?.classList.contains('visible')) return;
-        this.pointerDownPos = { x: e.clientX, y: e.clientY, time: performance.now(), pointerType: e.pointerType };
+        this.clearPointerPress();
+        this.pointerDownPos = { x: e.clientX, y: e.clientY, id: e.pointerId, pointerType: e.pointerType };
 
         // Obsługa długiego dotknięcia (Long Press) na urządzeniach dotykowych -> symulacja PPM (wstawienie modułu pod palec)
         if (e.pointerType === 'touch') {
-            if (this.longPressTimer) clearTimeout(this.longPressTimer);
             if (!e.target.closest('.top-header') && !e.target.closest('.top-actions') && 
                 !e.target.closest('.bottom-controls') && !e.target.closest('.side-panel') && 
                 !e.target.closest('#context-menu') && !e.target.closest('#radial-action-menu') &&
@@ -428,6 +456,7 @@ class ArtbarApp {
                 
                 this.longPressTimer = setTimeout(() => {
                     this.onContextMenu(e);
+                    this.clearPointerPress();
                     if (navigator.vibrate) navigator.vibrate(35);
                 }, 520);
             }
@@ -435,10 +464,9 @@ class ArtbarApp {
     }
 
     onPointerUp(e) {
-        if (this.longPressTimer) {
-            clearTimeout(this.longPressTimer);
-            this.longPressTimer = null;
-        }
+        const press = this.pointerDownPos;
+        this.onPointerCancel(e);
+        if (press?.id !== e.pointerId) return;
 
         // Tylko LPM (przycisk 0) lub dotyk
         if (e.button !== 0 && e.pointerType !== 'touch') return;
@@ -457,8 +485,8 @@ class ArtbarApp {
 
         // Sprawdź czy to było kliknięcie czy przeciąganie kamery
         // Na ekranach dotykowych palec ma naturalny mikro-ruch przy tapnięciu, dlatego próg wynosi 22px
-        const threshold = (e.pointerType === 'touch' || this.pointerDownPos.pointerType === 'touch') ? 22 : 8;
-        const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
+        const threshold = press.pointerType === 'touch' ? 22 : 8;
+        const dist = Math.hypot(e.clientX - press.x, e.clientY - press.y);
         if (dist > threshold) {
             return; // Użytkownik obracał kamerę (drag), nie wykonujemy akcji kliknięcia
         }
@@ -518,6 +546,8 @@ class ArtbarApp {
 
     onContextMenu(e) {
         e.preventDefault();
+        // Na dotyku menu otwiera wyłącznie licznik długiego naciśnięcia.
+        if (this.touchPointers.size > 1 || (e.type === 'contextmenu' && e.pointerType === 'touch')) return;
 
         // Jeśli modal pomocy lub formularza jest otwarty, ignoruj
         if (document.getElementById('modal-help')?.classList.contains('visible') || 
@@ -757,21 +787,18 @@ class ArtbarApp {
         // Przyciski widoków
         document.getElementById('btn-view-orbit')?.addEventListener('click', (e) => {
             this.setActiveViewBtn(e.currentTarget);
-            this.setCameraMode('perspective');
-            this.animateCamera(new THREE.Vector3(0, 6.5, 9.5), new THREE.Vector3(0, 0.6, 0));
+            this.setCameraView('perspective', new THREE.Vector3(0, 6.5, 9.5), new THREE.Vector3(0, 0.6, 0));
         });
 
         document.getElementById('btn-view-top')?.addEventListener('click', (e) => {
             this.setActiveViewBtn(e.currentTarget);
-            this.setCameraMode('perspective');
-            this.animateCamera(new THREE.Vector3(0, 15, 0.001), new THREE.Vector3(0, 0, 0));
+            this.setCameraView('perspective', new THREE.Vector3(0, 15, 0.001), new THREE.Vector3(0, 0, 0));
         });
 
         document.getElementById('btn-view-ortho')?.addEventListener('click', (e) => {
             this.setActiveViewBtn(e.currentTarget);
-            this.setCameraMode('orthographic');
             // Kąt aksonometryczny pod kątem 45°
-            this.animateCamera(new THREE.Vector3(10, 8.5, 10), new THREE.Vector3(0, 0.5, 0));
+            this.setCameraView('orthographic', new THREE.Vector3(10, 8.5, 10), new THREE.Vector3(0, 0.5, 0));
         });
 
         // Obsługa przycisków menu półradialnego nad obiektem 3D
@@ -1886,9 +1913,16 @@ class ArtbarApp {
         btn.classList.add('active');
     }
 
-    animateCamera(targetPos, targetLookAt) {
-        const startPos = this.camera.position.clone();
+    cancelCameraAnimation() {
+        cancelAnimationFrame(this.cameraAnimationFrame);
+        this.cameraAnimationFrame = null;
+    }
+
+    animateCamera(targetOffset, targetLookAt) {
         const startTarget = this.controls.target.clone();
+        const start = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(startTarget));
+        const end = new THREE.Spherical().setFromVector3(targetOffset);
+        const angleDelta = THREE.MathUtils.euclideanModulo(end.theta - start.theta + Math.PI, 2 * Math.PI) - Math.PI;
         const duration = 600;
         const startTime = performance.now();
 
@@ -1897,15 +1931,17 @@ class ArtbarApp {
             const progress = Math.min(elapsed / duration, 1.0);
             const ease = 0.5 - Math.cos(progress * Math.PI) / 2; // InOutQuad
 
-            this.camera.position.lerpVectors(startPos, targetPos, ease);
             this.controls.target.lerpVectors(startTarget, targetLookAt, ease);
+            this.camera.position.setFromSphericalCoords(
+                start.radius,
+                THREE.MathUtils.lerp(start.phi, end.phi, ease),
+                start.theta + angleDelta * ease
+            ).add(this.controls.target);
             this.controls.update();
 
-            if (progress < 1.0) {
-                requestAnimationFrame(anim);
-            }
+            this.cameraAnimationFrame = progress < 1.0 ? requestAnimationFrame(anim) : null;
         };
-        requestAnimationFrame(anim);
+        this.cameraAnimationFrame = requestAnimationFrame(anim);
     }
 
     updateUIStats(stats) {

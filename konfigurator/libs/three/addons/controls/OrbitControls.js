@@ -494,8 +494,8 @@ class OrbitControls extends EventDispatcher {
 
 		function getZoomScale( delta ) {
 
-			const normalized_delta = Math.abs( delta ) / ( 100 * ( window.devicePixelRatio | 0 ) );
-			return Math.pow( 0.95, scope.zoomSpeed * normalized_delta );
+			// Pointer coordinates and normalized wheel deltas are in CSS pixels.
+			return Math.pow( 0.95, scope.zoomSpeed * Math.abs( delta ) / 100 );
 
 		}
 
@@ -728,17 +728,17 @@ class OrbitControls extends EventDispatcher {
 
 		}
 
-		function handleMouseWheel( event ) {
+		function handleMouseWheel( event, delta ) {
 
 			updateZoomParameters( event.clientX, event.clientY );
 
-			if ( event.deltaY < 0 ) {
+			if ( delta < 0 ) {
 
-				dollyIn( getZoomScale( event.deltaY ) );
+				dollyIn( getZoomScale( delta ) );
 
-			} else if ( event.deltaY > 0 ) {
+			} else {
 
-				dollyOut( getZoomScale( event.deltaY ) );
+				dollyOut( getZoomScale( delta ) );
 
 			}
 
@@ -871,7 +871,7 @@ class OrbitControls extends EventDispatcher {
 			const dx = event.pageX - position.x;
 			const dy = event.pageY - position.y;
 
-			const distance = Math.sqrt( dx * dx + dy * dy );
+			const distance = Math.max( 1, Math.hypot( dx, dy ) );
 
 			dollyStart.set( 0, distance );
 
@@ -954,7 +954,7 @@ class OrbitControls extends EventDispatcher {
 			const dx = event.pageX - position.x;
 			const dy = event.pageY - position.y;
 
-			const distance = Math.sqrt( dx * dx + dy * dy );
+			const distance = Math.max( 1, Math.hypot( dx, dy ) );
 
 			dollyEnd.set( 0, distance );
 
@@ -1188,11 +1188,18 @@ class OrbitControls extends EventDispatcher {
 
 			if ( scope.enabled === false || scope.enableZoom === false || state !== STATE.NONE ) return;
 
+			// WheelEvent can report pixels, lines or pages, depending on the device.
+			const mode = event.deltaMode;
+			const unit = mode === 1 ? 16 : mode === 2 ? scope.domElement.clientHeight : 1;
+			const pixels = event.deltaY * unit;
+			if ( ! Number.isFinite( pixels ) || pixels === 0 ) return;
+			const delta = Math.max( - 400, Math.min( 400, pixels ) );
+
 			event.preventDefault();
 
 			scope.dispatchEvent( _startEvent );
 
-			handleMouseWheel( event );
+			handleMouseWheel( event, delta );
 
 			scope.dispatchEvent( _endEvent );
 
