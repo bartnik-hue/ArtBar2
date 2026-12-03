@@ -10,24 +10,128 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap">
-  <link rel="stylesheet" href="../../assets/site-pages.css">
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <script>tailwind.config = { corePlugins: { preflight: false } };</script>
+  <link rel="stylesheet" href="../../assets/main-header.css">
+  <script defer src="../../assets/main-header.js"></script>
   <link rel="stylesheet" href="../../assets/realizacje.css">
   <script defer src="../../assets/realizacje.js"></script>
 </head>
 <body class="portfolio">
-  <header class="site-page-header">
-    <div class="site-page-header-inner">
-      <a class="site-page-brand" href="../../index.html">
-        <img src="../../assets/logos/ArtBar-Solutions_svg_6.svg" alt="Art Bar Solutions — strona główna" width="70" height="56">
+  <header id="main-header" class="fixed top-0 left-0 right-0 z-50 transition-all duration-300 bg-[#030303]/85 backdrop-blur-md border-b border-[#FACB7D]/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-24 flex items-center justify-between gap-4">
+
+      <!-- LOGO (POWIĘKSZONE 2x) -->
+      <a href="../../index.html#hero" class="flex items-center gap-3 group py-1 shrink-0">
+        <img src="../../assets/logos/ArtBar-Solutions_svg_6.svg" alt="ArtBar Solutions Logo" class="h-14 sm:h-16 lg:h-16 xl:h-20 w-auto transition-transform duration-300 group-hover:scale-105 filter brightness-110 drop-shadow-[0_0_18px_rgba(250,203,125,0.45)]">
       </a>
-      <nav class="site-page-nav" aria-label="Nawigacja główna">
-        <a href="../../index.html#aktualnosci">Aktualności</a>
-        <a href="../../index.html#o-nas">O nas</a>
-        <a href="../../index.html#oferta">Oferta</a>
-        <a href="../../konfigurator.html">Konfigurator baru 3D</a>
-        <a href="../../realizacje/" aria-current="true">Realizacje</a>
-        <a href="../../index.html#kontakt">Kontakt</a>
+
+      <!-- MENU DESKTOP -->
+      <nav class="hidden lg:flex items-center header-desktop-nav uppercase font-medium text-[#f5efe6]/70 shrink-0">
+        <a href="../../index.html#aktualnosci" class="hover:text-[#FACB7D] transition-colors whitespace-nowrap">Aktualności</a>
+        <a href="../../index.html#o-nas" class="hover:text-[#FACB7D] transition-colors whitespace-nowrap">O nas</a>
+        <a href="../../index.html#oferta" class="hover:text-[#FACB7D] transition-colors whitespace-nowrap">Oferta</a>
+        <a href="../../konfigurator.html" class="hover:text-[#FACB7D] transition-colors whitespace-nowrap">Konfigurator baru 3D</a>
+        <a href="../../realizacje/" aria-current="location" class="hover:text-[#FACB7D] transition-colors whitespace-nowrap">Realizacje</a>
+        <a href="../../index.html#kontakt" class="hover:text-[#FACB7D] transition-colors whitespace-nowrap">Kontakt</a>
       </nav>
+
+      <!-- PRAWA STRONA: JĘZYK + TELEFON & SOCIAL MEDIA + PRZYCISK 3D -->
+      <div class="hidden lg:flex items-center gap-3 xl:gap-5 shrink-0">
+
+        <!-- PRZEŁĄCZNIK JĘZYKA (PL / EN) DESKTOP -->
+        <div class="flex items-center rounded-full bg-white/5 border border-[#FACB7D]/30 p-0.5 text-[11px] font-mono tracking-wider select-none">
+          <span class="px-2.5 py-1 rounded-full bg-[#FACB7D] text-black font-bold shadow-sm" title="Język: Polski">PL</span>
+          <span class="px-2.5 py-1 rounded-full text-[#f5efe6]/35 cursor-not-allowed select-none" title="Wersja angielska w przygotowaniu">EN</span>
+        </div>
+
+        <!-- BLOK: SOCIAL MEDIA (PO LEWEJ) + TELEFONY JEDEN POD DRUGIM (PO PRAWEJ) -->
+        <div class="flex items-center gap-2.5 xl:gap-3.5 shrink-0">
+
+          <!-- Przyciski social media na lewo od telefonów (Facebook & Instagram) -->
+          <div class="flex items-center gap-1.5">
+            <a href="https://www.facebook.com/ArtBarSolutions" target="_blank" rel="noopener noreferrer" aria-label="Facebook ArtBar" class="w-7 h-7 rounded-full bg-white/5 border border-[#FACB7D]/30 flex items-center justify-center text-[#FACB7D] hover:bg-[#FACB7D] hover:text-black transition-all hover:scale-110 shadow-sm" title="Facebook @ArtBarSolutions">
+              <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+            </a>
+            <a href="https://www.instagram.com/ArtBarSolutions" target="_blank" rel="noopener noreferrer" aria-label="Instagram ArtBar" class="w-7 h-7 rounded-full bg-white/5 border border-[#FACB7D]/30 flex items-center justify-center text-[#FACB7D] hover:bg-[#FACB7D] hover:text-black transition-all hover:scale-110 shadow-sm" title="Instagram @ArtBarSolutions">
+              <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
+            </a>
+          </div>
+
+          <!-- Numery telefonów jeden pod drugim z symbolem słuchawki na środku -->
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-full bg-white/5 border border-[#FACB7D]/30 flex items-center justify-center text-[#FACB7D] flex-shrink-0 shadow-sm">
+              <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M6.62 10.79a15.053 15.053 0 006.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>
+            </div>
+            <div class="flex flex-col text-xs font-mono tracking-wider text-[#FACB7D] leading-[1.35]">
+              <a href="tel:+48880626783" class="hover:underline hover:text-white transition-colors whitespace-nowrap">
+                <span>880 626 783</span>
+              </a>
+              <a href="tel:+48602377502" class="hover:underline hover:text-white transition-colors whitespace-nowrap">
+                <span>602 377 502</span>
+              </a>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+
+      <!-- PRAWA STRONA MOBILE: SOCIALE + JĘZYK + HAMBURGER -->
+      <div class="flex lg:hidden items-center gap-2 sm:gap-3 shrink-0">
+        <!-- Przełącznik języka na pasku mobilnym -->
+        <div class="flex items-center rounded-full bg-white/5 border border-[#FACB7D]/30 p-0.5 text-[10px] font-mono tracking-wider select-none">
+          <span class="px-2 py-0.5 rounded-full bg-[#FACB7D] text-black font-bold shadow-sm">PL</span>
+          <span class="px-2 py-0.5 rounded-full text-[#f5efe6]/35 cursor-not-allowed" title="Wersja angielska w przygotowaniu">EN</span>
+        </div>
+
+        <!-- Ikony social media na pasku mobilnym -->
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <a href="https://www.instagram.com/ArtBarSolutions" target="_blank" rel="noopener noreferrer" aria-label="Instagram ArtBar" class="w-9 h-9 rounded-full bg-white/5 border border-[#FACB7D]/30 flex items-center justify-center text-[#FACB7D] hover:bg-[#FACB7D] hover:text-black transition-all">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
+          </a>
+          <a href="https://www.facebook.com/ArtBarSolutions" target="_blank" rel="noopener noreferrer" aria-label="Facebook ArtBar" class="w-9 h-9 rounded-full bg-white/5 border border-[#FACB7D]/30 flex items-center justify-center text-[#FACB7D] hover:bg-[#FACB7D] hover:text-black transition-all">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+          </a>
+        </div>
+
+        <!-- HAMBURGER MOBILE -->
+        <button id="mobile-menu-btn" type="button" class="text-[#FACB7D] p-2" aria-label="Menu mobilne" aria-controls="mobile-menu" aria-expanded="false">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"></path></svg>
+        </button>
+      </div>
+
+    </div>
+
+    <!-- MOBILE MENU DRAWER -->
+    <div id="mobile-menu" class="hidden lg:hidden bg-[#0a0a0a] border-b border-[#FACB7D]/20 px-6 py-6 space-y-4 text-center">
+      <a href="../../index.html#aktualnosci" class="block text-sm tracking-widest uppercase hover:text-[#FACB7D]">Aktualności</a>
+      <a href="../../index.html#o-nas" class="block text-sm tracking-widest uppercase hover:text-[#FACB7D]">O nas</a>
+      <a href="../../index.html#oferta" class="block text-sm tracking-widest uppercase hover:text-[#FACB7D]">Oferta</a>
+      <a href="../../konfigurator.html" class="block text-sm tracking-widest uppercase hover:text-[#FACB7D]">Konfigurator baru 3D</a>
+      <a href="../../realizacje/" aria-current="location" class="block text-sm tracking-widest uppercase hover:text-[#FACB7D]">Realizacje</a>
+      <a href="../../index.html#kontakt" class="block text-sm tracking-widest uppercase hover:text-[#FACB7D]">Kontakt</a>
+      <div class="pt-4 border-t border-white/10 space-y-3">
+        <!-- Przełącznik języka w drawerze -->
+        <div class="flex items-center justify-center gap-2 pt-1 pb-2 select-none">
+          <span class="px-4 py-1.5 rounded-full bg-[#FACB7D] text-black font-bold text-xs font-mono shadow-sm">PL</span>
+          <span class="px-4 py-1.5 rounded-full bg-white/5 border border-white/10 text-[#f5efe6]/35 text-xs font-mono cursor-not-allowed" title="Wersja angielska w przygotowaniu">EN</span>
+        </div>
+        <div class="flex flex-col gap-1 text-sm font-mono text-[#FACB7D] mb-2">
+          <a href="tel:+48880626783" class="hover:underline">+48 880 626 783</a>
+          <a href="tel:+48602377502" class="hover:underline">+48 602 377 502</a>
+        </div>
+        <a href="../../konfigurator.html" class="solid-gold-btn block w-full py-3 rounded text-xs font-bold tracking-wider uppercase mb-3">Konfigurator baru 3D</a>
+        <!-- Rząd sociali w menu mobilnym (bez YouTube) -->
+        <div class="flex items-center justify-center gap-3 pt-2">
+          <a href="https://www.instagram.com/ArtBarSolutions" target="_blank" rel="noopener noreferrer" aria-label="Instagram ArtBar" class="w-9 h-9 rounded-full bg-white/5 border border-[#FACB7D]/30 flex items-center justify-center text-[#FACB7D] hover:bg-[#FACB7D] hover:text-black transition-all">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
+          </a>
+          <a href="https://www.facebook.com/ArtBarSolutions" target="_blank" rel="noopener noreferrer" aria-label="Facebook ArtBar" class="w-9 h-9 rounded-full bg-white/5 border border-[#FACB7D]/30 flex items-center justify-center text-[#FACB7D] hover:bg-[#FACB7D] hover:text-black transition-all">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+          </a>
+        </div>
+      </div>
     </div>
   </header>
   <main class="portfolio-main event-main">

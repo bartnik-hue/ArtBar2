@@ -1,0 +1,64 @@
+/* Płynne, jednolite skalowanie pozycji menu górnego (desktop) aż do menu mobilnego */
+.header-desktop-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: clamp(0.75rem, 1.6vw, 2rem);
+  font-size: clamp(0.6875rem, 0.78vw, 0.75rem);
+  letter-spacing: clamp(0.08em, 0.16vw, 0.2em);
+  white-space: nowrap;
+}
+.header-desktop-nav a {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.portfolio #main-header {
+  position: sticky;
+  color: #f5efe6;
+  line-height: 1.5;
+}
+
+:where(.portfolio #main-header, .portfolio #main-header *) {
+  box-sizing: border-box;
+  border: 0 solid;
+}
+
+:where(.portfolio #main-header a) {
+  color: inherit;
+  text-decoration: inherit;
+}
+
+:where(.portfolio #main-header button) {
+  background: transparent;
+  cursor: pointer;
+}
+
+:where(.portfolio #main-header img, .portfolio #main-header svg) {
+  display: block;
+  vertical-align: middle;
+}
+
+#mobile-menu {
+  max-height: calc(100dvh - 6rem);
+  overflow-y: auto;
+}
+
+#main-header :is(a, button):focus-visible {
+  outline: 2px solid #facb7d;
+  outline-offset: 3px;
+}
+
+.portfolio #main-header .solid-gold-btn {
+  background: linear-gradient(135deg, #FACB7D 0%, #fdd596 50%, #c39f65 100%);
+  color: #0c0800;
+  border: 1px solid #FACB7D;
+  box-shadow: 0 6px 24px rgba(250, 203, 125, 0.3);
+  transition: all 0.35s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.portfolio #main-header .solid-gold-btn:hover {
+  background: linear-gradient(135deg, #ffe0b3 0%, #FACB7D 60%, #e0b470 100%);
+  transform: translateY(-2px);
+  box-shadow: 0 10px 35px rgba(250, 203, 125, 0.45);
+}

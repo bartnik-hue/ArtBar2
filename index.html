@@ -50,6 +50,9 @@
     };
   </script>
 
+  <link rel="stylesheet" href="assets/main-header.css">
+  <script defer src="assets/main-header.js"></script>
+
   <style>
     #aktualnosci, #o-nas, #kontakt { scroll-margin-top: 6rem; }
 
@@ -71,21 +74,6 @@
       }
 
       #page-preloader { display: none; }
-    }
-
-    /* Płynne, jednolite skalowanie pozycji menu górnego (desktop) aż do menu mobilnego */
-    .header-desktop-nav {
-      display: flex;
-      align-items: center;
-      flex-wrap: nowrap;
-      gap: clamp(0.75rem, 1.6vw, 2rem);
-      font-size: clamp(0.6875rem, 0.78vw, 0.75rem);
-      letter-spacing: clamp(0.08em, 0.16vw, 0.2em);
-      white-space: nowrap;
-    }
-    .header-desktop-nav a {
-      white-space: nowrap;
-      flex-shrink: 0;
     }
 
     :root {
@@ -3632,30 +3620,8 @@
 
   </div>
 
-  <!-- SKRYPT MOBILNEGO MENU I LIGHTBOXA -->
+  <!-- SKRYPT LIGHTBOXA I STRONY GŁÓWNEJ -->
   <script>
-    // Mobilne Menu
-    const btn = document.getElementById('mobile-menu-btn');
-    const menu = document.getElementById('mobile-menu');
-
-    function setMobileMenu(open) {
-      menu.classList.toggle('hidden', !open);
-      btn.setAttribute('aria-expanded', String(open));
-    }
-
-    btn.addEventListener('click', () => {
-      setMobileMenu(btn.getAttribute('aria-expanded') === 'false');
-    });
-    menu.querySelectorAll('a').forEach(link => {
-      link.addEventListener('click', () => setMobileMenu(false));
-    });
-    document.getElementById('main-header').addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && btn.getAttribute('aria-expanded') === 'true') {
-        setMobileMenu(false);
-        btn.focus();
-      }
-    });
-
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const heroBackground = document.getElementById('hero-bg-video');
 
@@ -3690,16 +3656,6 @@
         }
       });
     }
-
-    // Header scroll background change
-    window.addEventListener('scroll', () => {
-      const header = document.getElementById('main-header');
-      if (window.scrollY > 50) {
-        header.classList.add('bg-[#030303]/95', 'shadow-2xl');
-      } else {
-        header.classList.remove('bg-[#030303]/95', 'shadow-2xl');
-      }
-    });
 
     // ══════════════════════════════════════════════
     // PODGLĄD ZDJĘĆ Z SEKCJI O NAS
