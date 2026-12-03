@@ -1,0 +1,2351 @@
+import * as THREE from 'three';
+window.THREE = THREE;
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+import { ModelRegistry } from './ModelRegistry.js';
+import { BarBuilder } from './BarBuilder.js';
+import { BrandingManager } from './BrandingManager.js';
+import { LedManager } from './LedManager.js';
+import { CalibrationTool } from './CalibrationTool.js';
+import { AiTextureService, AI_STYLE_PRESETS } from './AiTextureService.js';
+import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=92';
+
+// Natychmiastowa inicjalizacja wielojęzyczności przy ładowaniu modułu
+initI18n();
+window.showToast = (msg) => {
+    if (window.app && typeof window.app.showToast === 'function') {
+        window.app.showToast(msg);
+    }
+};
+
+class ArtbarApp {
+    constructor() {
+        this.container = document.getElementById('viewport-container');
+        this.canvas = document.getElementById('three-canvas');
+
+        // Odczyt bieżącego języka i nasłuchiwanie zmian
+        this.currentLang = getCurrentLang();
+        onLanguageChange((lang) => {
+            this.currentLang = lang;
+            if (this.barBuilder) {
+                this.updateUIStats(this.barBuilder.getStats());
+            }
+            if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+                const hint = document.querySelector('.canvas-hint');
+                if (hint) hint.innerHTML = t('canvas_hint_touch');
+            }
+        });
+
+        this.initThree();
+        this.initLights();
+        this.initEnvironment();
+
+        this.registry = new ModelRegistry();
+        this.barBuilder = new BarBuilder(this.scene, this.camera, this.renderer, this.registry, (stats) => this.updateUIStats(stats));
+        this.brandingManager = new BrandingManager(this.barBuilder, this.registry);
+        this.ledManager = new LedManager(this.barBuilder, this.registry);
+        this.aiTextureService = new AiTextureService();
+
+        // Automatyczne nakładanie bieżącego brandingu, tła i LED na nowo dodawane moduły
+        this.barBuilder.onModuleAdded = (moduleData) => {
+            if (this.brandingManager.currentTexture) {
+                this.brandingManager.applyToModule(moduleData, this.brandingManager.currentTexture);
+            }
+            if (this.brandingManager.isBackgroundEnabled) {
+                this.brandingManager.updateFrontPanoramas();
+            }
+            if (this.ledManager) {
+                this.ledManager.applyToModule(moduleData);
+            }
+        };
+
+        this.activeSocketClickContext = null;
+
+        this.initEvents();
+        this.initUI();
+
+        // Uruchom pętlę renderowania od razu
+        this.animate();
+
+        // Uruchom ładowanie modeli
+        this.loadModels();
+    }
+
+    initThree() {
+        // Scena
+        this.scene = new THREE.Scene();
+        this.scene.background = new THREE.Color(0x121212);
+        this.scene.fog = new THREE.FogExp2(0x121212, 0.035);
+
+        // Kamery: Perspektywiczna i Ortograficzna (Aksonometryczna / Ortho pod kątem)
+        const aspect = window.innerWidth / window.innerHeight;
+        this.perspCamera = new THREE.PerspectiveCamera(45, aspect, 0.2, 100);
+        this.perspCamera.position.set(0, 6.5, 9.5);
+
+        this.orthoFrustumSize = 8.5;
+        this.orthoCamera = new THREE.OrthographicCamera(
+            -this.orthoFrustumSize * aspect / 2,
+            this.orthoFrustumSize * aspect / 2,
+            this.orthoFrustumSize / 2,
+            -this.orthoFrustumSize / 2,
+            0.2,
+            100
+        );
+        this.orthoCamera.position.set(10, 8.5, 10);
+        this.orthoCamera.lookAt(0, 0.5, 0);
+
+        this.camera = this.perspCamera;
+        this.cameraMode = 'perspective';
+
+        // Renderer
+        this.renderer = new THREE.WebGLRenderer({
+            canvas: this.canvas,
+            antialias: true,
+            preserveDrawingBuffer: true,
+            powerPreference: 'high-performance'
+        });
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.renderer.toneMappingExposure = 1.1;
+
+        // Kontroler kamery OrbitControls
+        this.controls = new OrbitControls(this.camera, this.canvas);
+        this.controls.enableDamping = true;
+        this.controls.dampingFactor = 0.18;
+        this.controls.maxPolarAngle = Math.PI / 2 - 0.02; // Nie pozwól zajrzeć pod podłogę
+        this.controls.minDistance = 2.0;
+        this.controls.maxDistance = 40.0;
+        this.controls.minZoom = 0.25;
+        this.controls.maxZoom = 4.0;
+        this.controls.target.set(0, 0.6, 0);
+
+        // Płaszczyzna raycastingu dla podłogi
+        this.floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        this.raycaster = new THREE.Raycaster();
+        this.mouse = new THREE.Vector2();
+
+        // Resize handler
+        window.addEventListener('resize', () => this.onResize());
+    }
+
+    setCameraMode(mode) {
+        if (mode === 'orthographic') {
+            this.cameraMode = 'orthographic';
+            this.updateOrthoFrustum();
+            this.orthoCamera.zoom = 1.0;
+            this.camera = this.orthoCamera;
+        } else {
+            this.cameraMode = 'perspective';
+            this.camera = this.perspCamera;
+        }
+
+        this.controls.object = this.camera;
+        this.controls.update();
+
+        if (this.barBuilder) {
+            this.barBuilder.camera = this.camera;
+        }
+    }
+
+    updateOrthoFrustum() {
+        if (!this.orthoCamera) return;
+        const aspect = window.innerWidth / window.innerHeight;
+        this.orthoCamera.left = -this.orthoFrustumSize * aspect / 2;
+        this.orthoCamera.right = this.orthoFrustumSize * aspect / 2;
+        this.orthoCamera.top = this.orthoFrustumSize / 2;
+        this.orthoCamera.bottom = -this.orthoFrustumSize / 2;
+        this.orthoCamera.updateProjectionMatrix();
+    }
+
+    initLights() {
+        // Parametry położenia światła sferycznego
+        this.lightDistance = 18.0;
+        this.lightAzimuth = 38; // stopnie
+        this.lightElevation = 55; // stopnie
+
+        // Oświetlenie studyjne dopasowane do ciemnych satynowych mebli Artbar
+        this.ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+        this.scene.add(this.ambientLight);
+
+        // Główne światło kierunkowe z cieniami
+        this.mainLight = new THREE.DirectionalLight(0xfffaed, 2.2);
+        this.mainLight.castShadow = true;
+        this.mainLight.shadow.mapSize.width = 2048;
+        this.mainLight.shadow.mapSize.height = 2048;
+        this.mainLight.shadow.camera.near = 0.5;
+        this.mainLight.shadow.camera.far = 40;
+        const d = 12;
+        this.mainLight.shadow.camera.left = -d;
+        this.mainLight.shadow.camera.right = d;
+        this.mainLight.shadow.camera.top = d;
+        this.mainLight.shadow.camera.bottom = -d;
+        this.mainLight.shadow.bias = -0.00005;
+        this.mainLight.shadow.normalBias = 0.02;
+        this.updateMainLightPosition();
+        this.scene.add(this.mainLight);
+
+        // Ciepłe złote światło konturowe (rim light z tyłu)
+        this.goldRimLight = new THREE.DirectionalLight(0xFACB7D, 1.4);
+        this.goldRimLight.position.set(-10, 8, -10);
+        this.scene.add(this.goldRimLight);
+
+        // Wypełniające chłodne światło z boku
+        this.fillLight = new THREE.DirectionalLight(0xd5e2f0, 0.8);
+        this.fillLight.position.set(-8, 5, 8);
+        this.scene.add(this.fillLight);
+    }
+
+    updateMainLightPosition() {
+        if (!this.mainLight) return;
+        const azRad = this.lightAzimuth * (Math.PI / 180);
+        const elRad = this.lightElevation * (Math.PI / 180);
+
+        const rGround = this.lightDistance * Math.cos(elRad);
+        const y = this.lightDistance * Math.sin(elRad);
+        const x = rGround * Math.sin(azRad);
+        const z = rGround * Math.cos(azRad);
+
+        this.mainLight.position.set(x, y, z);
+    }
+
+    setSceneBackgroundColor(hex) {
+        const color = new THREE.Color(hex);
+        this.scene.background = color;
+        if (this.scene.fog) {
+            this.scene.fog.color = color;
+        }
+
+        // Dostosowanie posadzki i siatki przy bardzo jasnych kolorach tła
+        const lum = (color.r * 0.299 + color.g * 0.587 + color.b * 0.114);
+        if (lum > 0.6) {
+            if (this.floorMesh?.material) this.floorMesh.material.color.set(0xcccccc);
+            if (this.grid?.material) this.grid.material.color.set(0x888888);
+            if (this.gridFine?.material) this.gridFine.material.color.set(0x888888);
+        } else {
+            if (this.floorMesh?.material) this.floorMesh.material.color.set(0x171717);
+            if (this.grid?.material) this.grid.material.color.set(0xFACB7D);
+            if (this.gridFine?.material) this.gridFine.material.color.set(0xFACB7D);
+        }
+    }
+
+    setGridDensity(isDense) {
+        if (this.grid && this.gridFine) {
+            this.grid.visible = !isDense;
+            this.gridFine.visible = !!isDense;
+        }
+    }
+
+    initEnvironment() {
+        // Elegancka studyjna posadzka z konfigurowalnym połyskiem
+        const floorGeom = new THREE.PlaneGeometry(80, 80);
+        const floorMat = new THREE.MeshStandardMaterial({
+            color: 0x171717,
+            roughness: 0.50,
+            metalness: 0.20
+        });
+        this.floorMesh = new THREE.Mesh(floorGeom, floorMat);
+        this.floorMesh.rotation.x = -Math.PI / 2;
+        this.floorMesh.receiveShadow = true;
+        this.scene.add(this.floorMesh);
+
+        // Siatka podłogowa standardowa (Grid 1.0m, 40 podziałów)
+        this.grid = new THREE.GridHelper(40, 40, 0xFACB7D, 0x2e2e2e);
+        this.grid.position.y = 0.005;
+        this.scene.add(this.grid);
+
+        // Siatka podłogowa zagęszczona 4-krotnie (Grid 0.25m, 160 podziałów, aktywowana klawiszem Shift)
+        this.gridFine = new THREE.GridHelper(40, 160, 0xFACB7D, 0x262626);
+        this.gridFine.position.y = 0.005;
+        this.gridFine.visible = false;
+        this.scene.add(this.gridFine);
+    }
+
+    async loadModels() {
+        const loaderStatus = document.getElementById('loader-status');
+        const overlay = document.getElementById('loading-overlay');
+
+        try {
+            await this.registry.loadAllModels((progress, msg) => {
+                if (loaderStatus) loaderStatus.textContent = t('loader_progress', { percent: Math.round(progress * 100) });
+            });
+
+            // Załaduj domyślny preset (Układ Prosty) na start
+            this.barBuilder.loadPreset('straight');
+            this.ledManager.applyToAll();
+            this.showToast(t('toast_models_loaded'));
+        } catch (err) {
+            console.error('Błąd podczas inicjalizacji modeli:', err);
+            this.showToast(t('toast_models_error'));
+        } finally {
+            if (overlay) {
+                overlay.style.opacity = '0';
+                setTimeout(() => overlay.style.display = 'none', 400);
+            }
+        }
+    }
+
+    initEvents() {
+        this.pointerDownPos = { x: 0, y: 0, time: 0, pointerType: 'mouse' };
+        this.menuOpenedTime = 0;
+        this.longPressTimer = null;
+
+        // Raycasting myszy i dotyku
+        this.canvas.addEventListener('mousemove', (e) => this.onMouseMove(e));
+        this.canvas.addEventListener('pointermove', (e) => this.onPointerMove(e));
+        this.canvas.addEventListener('pointerdown', (e) => this.onPointerDown(e));
+        this.canvas.addEventListener('pointerup', (e) => this.onPointerUp(e));
+        this.canvas.addEventListener('pointercancel', (e) => this.onPointerCancel(e));
+        this.canvas.addEventListener('contextmenu', (e) => this.onContextMenu(e));
+
+        // Synchronizacja gęstości siatki podłogowej z trybem Shift przy stawianiu modułów
+        this.barBuilder.onGhostChanged = (isGhostActive, isShiftDown) => {
+            this.setGridDensity(isGhostActive && isShiftDown);
+        };
+
+        // Klawisze skrótów
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Shift') {
+                this.barBuilder.setShiftModifier(true);
+            } else if (e.key === 'r' || e.key === 'R') {
+                if (this.barBuilder.ghostModule) {
+                    this.barBuilder.rotateGhost();
+                } else {
+                    this.barBuilder.rotateSelected();
+                }
+            } else if (e.key === 'Delete' || e.key === 'Backspace') {
+                if (e.shiftKey) {
+                    const count = this.barBuilder.removeSelectedGroup();
+                    this.hideRadialMenu();
+                    if (count > 0) {
+                        this.showToast(count > 1 ? t('toast_module_all_removed', { count }) : t('toast_module_removed'));
+                    }
+                } else {
+                    this.barBuilder.removeSelected();
+                    this.hideRadialMenu();
+                    this.showToast(t('toast_module_removed'));
+                }
+            } else if (e.key === 'Escape') {
+                const modalHelp = document.getElementById('modal-help');
+                if (modalHelp && modalHelp.classList.contains('visible')) {
+                    if (this.closeHelpModal) this.closeHelpModal();
+                    return;
+                }
+                const modalSaveSend = document.getElementById('modal-save-send');
+                if (modalSaveSend && modalSaveSend.classList.contains('visible')) {
+                    if (this.closeSaveSendModal) this.closeSaveSendModal();
+                    return;
+                }
+                this.barBuilder.cancelGhost();
+                this.barBuilder.deselectModule();
+                this.hideContextMenu();
+                this.hideRadialMenu();
+            } else if ((e.key === 'k' || e.key === 'K') && (e.altKey || e.ctrlKey)) {
+                // Ukryty skrót administratorski do kalibracji offsetów (Alt+K / Ctrl+K)
+                e.preventDefault();
+                document.getElementById('btn-open-calib')?.click();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'Shift') {
+                this.barBuilder.setShiftModifier(false);
+            }
+        });
+
+        window.addEventListener('blur', () => {
+            this.barBuilder.setShiftModifier(false);
+        });
+
+        // Globalny dostęp do otwarcia kalibracji z konsoli w razie potrzeby
+        window.toggleCalibration = () => {
+            document.getElementById('btn-open-calib')?.click();
+        };
+
+        // Bezpieczne zamykanie menu przy kliknięciu poza menu (nie zamyka przy otwieraniu!)
+        window.addEventListener('pointerdown', (e) => {
+            if (performance.now() - this.menuOpenedTime < 350) return;
+            if (!e.target.closest('#context-menu')) {
+                this.hideContextMenu();
+            }
+        });
+    }
+
+    onMouseMove(e) {
+        if (document.getElementById('modal-help')?.classList.contains('visible') || 
+            document.getElementById('modal-save-send')?.classList.contains('visible')) return;
+        this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+        this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+        const isShift = !!e.shiftKey;
+        if (this.barBuilder.isShiftDown !== isShift) {
+            this.barBuilder.setShiftModifier(isShift);
+        }
+
+        if (this.barBuilder.ghostModule) {
+            this.raycaster.setFromCamera(this.mouse, this.camera);
+            const intersectPoint = new THREE.Vector3();
+            if (this.raycaster.ray.intersectPlane(this.floorPlane, intersectPoint)) {
+                this.barBuilder.updateGhost(intersectPoint, isShift);
+            }
+        }
+    }
+
+    onPointerMove(e) {
+        // Jeśli palec przemieścił się o więcej niż 12px, anuluj długie dotknięcie (użytkownik obraca kamerę)
+        if (this.longPressTimer) {
+            const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
+            if (dist > 12) {
+                clearTimeout(this.longPressTimer);
+                this.longPressTimer = null;
+            }
+        }
+        this.onMouseMove(e);
+    }
+
+    onPointerCancel(e) {
+        if (this.longPressTimer) {
+            clearTimeout(this.longPressTimer);
+            this.longPressTimer = null;
+        }
+    }
+
+    onPointerDown(e) {
+        if (e.button !== 0 && e.pointerType !== 'touch') return;
+        if (document.getElementById('modal-help')?.classList.contains('visible') || 
+            document.getElementById('modal-save-send')?.classList.contains('visible')) return;
+        this.pointerDownPos = { x: e.clientX, y: e.clientY, time: performance.now(), pointerType: e.pointerType };
+
+        // Obsługa długiego dotknięcia (Long Press) na urządzeniach dotykowych -> symulacja PPM (wstawienie modułu pod palec)
+        if (e.pointerType === 'touch') {
+            if (this.longPressTimer) clearTimeout(this.longPressTimer);
+            if (!e.target.closest('.top-header') && !e.target.closest('.top-actions') && 
+                !e.target.closest('.bottom-controls') && !e.target.closest('.side-panel') && 
+                !e.target.closest('#context-menu') && !e.target.closest('#radial-action-menu') &&
+                !e.target.closest('.modal-overlay')) {
+                
+                this.longPressTimer = setTimeout(() => {
+                    this.onContextMenu(e);
+                    if (navigator.vibrate) navigator.vibrate(35);
+                }, 520);
+            }
+        }
+    }
+
+    onPointerUp(e) {
+        if (this.longPressTimer) {
+            clearTimeout(this.longPressTimer);
+            this.longPressTimer = null;
+        }
+
+        // Tylko LPM (przycisk 0) lub dotyk
+        if (e.button !== 0 && e.pointerType !== 'touch') return;
+
+        // Jeśli modal pomocy lub formularza jest otwarty, ignoruj interakcje ze sceną
+        if (document.getElementById('modal-help')?.classList.contains('visible') || 
+            document.getElementById('modal-save-send')?.classList.contains('visible')) return;
+
+        // Jeśli kliknięto w elementy UI, ignoruj
+        if (e.target.closest('.top-header') || e.target.closest('.top-actions') || 
+            e.target.closest('.bottom-controls') || e.target.closest('.side-panel') || 
+            e.target.closest('#context-menu') || e.target.closest('#radial-action-menu') ||
+            e.target.closest('.modal-overlay')) {
+            return;
+        }
+
+        // Sprawdź czy to było kliknięcie czy przeciąganie kamery
+        // Na ekranach dotykowych palec ma naturalny mikro-ruch przy tapnięciu, dlatego próg wynosi 22px
+        const threshold = (e.pointerType === 'touch' || this.pointerDownPos.pointerType === 'touch') ? 22 : 8;
+        const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
+        if (dist > threshold) {
+            return; // Użytkownik obracał kamerę (drag), nie wykonujemy akcji kliknięcia
+        }
+
+        this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+        this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        this.raycaster.setFromCamera(this.mouse, this.camera);
+
+        // 1. Jeśli jesteśmy w trybie stawiania ghosta -> postaw moduł w miejscu kliknięcia!
+        if (this.barBuilder.ghostModule) {
+            const intersectPoint = new THREE.Vector3();
+            if (this.raycaster.ray.intersectPlane(this.floorPlane, intersectPoint)) {
+                this.barBuilder.updateGhost(intersectPoint, e.shiftKey);
+            }
+            this.barBuilder.placeGhost();
+            this.showToast('Postawiono moduł.');
+            return;
+        }
+
+        // 2. Sprawdź kliknięcie w kropki połączeń (Socket Handles)
+        const socketIntersects = this.raycaster.intersectObjects(this.barBuilder.socketHandles, true);
+        if (socketIntersects.length > 0) {
+            let hitGroup = socketIntersects[0].object;
+            while (hitGroup.parent && !hitGroup.userData?.isSocketHandle) {
+                hitGroup = hitGroup.parent;
+            }
+
+            if (hitGroup.userData?.isSocketHandle) {
+                const data = hitGroup.userData;
+                this.openSocketAttachMenu(e.clientX, e.clientY, data.parentModule, data.socketDef);
+                return;
+            }
+        }
+
+        // 3. Sprawdź kliknięcie w moduły baru
+        const allMeshes = this.barBuilder.modules.map(m => m.mesh);
+        const moduleIntersects = this.raycaster.intersectObjects(allMeshes, true);
+
+        if (moduleIntersects.length > 0) {
+            let hit = moduleIntersects[0].object;
+            while (hit.parent && !hit.userData?.isBarModule) {
+                hit = hit.parent;
+            }
+
+            const foundModule = this.barBuilder.modules.find(m => m.mesh === hit);
+            if (foundModule) {
+                this.barBuilder.selectModule(foundModule);
+                return;
+            }
+        }
+
+        // 4. Kliknięcie w puste tło odznacza moduł
+        this.barBuilder.deselectModule();
+        this.hideContextMenu();
+        this.hideRadialMenu();
+    }
+
+    onContextMenu(e) {
+        e.preventDefault();
+
+        // Jeśli modal pomocy lub formularza jest otwarty, ignoruj
+        if (document.getElementById('modal-help')?.classList.contains('visible') || 
+            document.getElementById('modal-save-send')?.classList.contains('visible')) return;
+
+        // Jeśli jesteśmy w trybie ghosta, PPM anuluje ghosta
+        if (this.barBuilder.ghostModule) {
+            this.barBuilder.cancelGhost();
+            this.showToast(t('toast_module_cancelled'));
+            return;
+        }
+
+        this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+        this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        this.raycaster.setFromCamera(this.mouse, this.camera);
+
+        // 1. Sprawdź kliknięcie PPM w kropkę połączenia (Socket Handle)
+        const socketIntersects = this.raycaster.intersectObjects(this.barBuilder.socketHandles, true);
+        if (socketIntersects.length > 0) {
+            let hitGroup = socketIntersects[0].object;
+            while (hitGroup.parent && !hitGroup.userData?.isSocketHandle) {
+                hitGroup = hitGroup.parent;
+            }
+            if (hitGroup.userData?.isSocketHandle) {
+                const data = hitGroup.userData;
+                this.openSocketAttachMenu(e.clientX, e.clientY, data.parentModule, data.socketDef);
+                return;
+            }
+        }
+
+        // 2. Sprawdź kliknięcie PPM w istniejący moduł
+        const allMeshes = this.barBuilder.modules.map(m => m.mesh);
+        const moduleIntersects = this.raycaster.intersectObjects(allMeshes, true);
+        if (moduleIntersects.length > 0) {
+            let hit = moduleIntersects[0].object;
+            while (hit.parent && !hit.userData?.isBarModule) {
+                hit = hit.parent;
+            }
+            const mod = this.barBuilder.modules.find(m => m.mesh === hit);
+            if (mod) {
+                this.barBuilder.selectModule(mod);
+                this.activeSocketClickContext = null;
+                this.showContextMenu(e.clientX, e.clientY, `Moduł: ${this.getModuleLabel(mod.modelKey)}`, [
+                    { action: 'rotate', label: 'Obróć o 90° (R)', icon: '↻' },
+                    { action: 'delete', label: 'Usuń moduł (Del)', icon: '✕' }
+                ]);
+                return;
+            }
+        }
+
+        // 3. Kliknięcie PPM w siatkę / podłogę -> zapamiętaj pozycję 3D i otwórz menu wyboru modułu
+        const intersectPoint = new THREE.Vector3();
+        if (this.raycaster.ray.intersectPlane(this.floorPlane, intersectPoint)) {
+            const snap = 0.25;
+            this.lastContextMenuFloorPos = new THREE.Vector3(
+                Math.round(intersectPoint.x / snap) * snap,
+                0,
+                Math.round(intersectPoint.z / snap) * snap
+            );
+        } else {
+            this.lastContextMenuFloorPos = new THREE.Vector3(0, 0, 0);
+        }
+
+        this.activeSocketClickContext = null;
+        this.showContextMenu(e.clientX, e.clientY, 'Wstaw moduł na scenę', [
+            { key: 'BAR_STRAIGHT',     label: 'Moduł prosty baru (1.5m)',        icon: '▮' },
+            { key: 'BAR_CORNER',       label: 'Narożnik 90°',                    icon: '⌐' },
+            { key: 'BACK_SHELF',       label: 'Regał zaplecza (1.5m)',           icon: '☲' },
+            { key: 'BACK_FRIDGE',      label: 'Lodówka przeszklona 2D (1.0m)',   icon: '🗄' },
+            { key: 'BACK_FRIDGE_SLIM', label: 'Lodówka przeszklona 1D (0.5m)',   icon: '🗄' }
+        ]);
+    }
+
+    openSocketAttachMenu(clientX, clientY, parentModule, socketDef) {
+        this.activeSocketClickContext = { parentModule, socketDef };
+
+        const isShelfParent = parentModule?.modelKey === 'BACK_SHELF';
+
+        // Filtruj opcje do dozwolonych dla tego gniazda (narożnik jest zunifikowany)
+        const allOptions = [
+            { key: 'BAR_STRAIGHT',     label: 'Dostaw prosty bar (1.5m)', icon: '▮' },
+            { key: 'BAR_CORNER',       label: 'Dostaw narożnik 90°',      icon: '⌐' },
+            { key: 'BACK_SHELF',       label: isShelfParent ? 'Dostaw regał na wprost (1.5m)' : 'Dostaw regał zaplecza', icon: '☲' },
+            { key: 'BACK_SHELF_90',    label: 'Dostaw regał pod kątem 90°', icon: '⌐' },
+            { key: 'BACK_FRIDGE',      label: 'Dostaw lodówkę 2D (1.0m)', icon: '🗄' },
+            { key: 'BACK_FRIDGE_SLIM', label: 'Dostaw lodówkę 1D (0.5m)', icon: '🗄' }
+        ];
+
+        const filtered = allOptions.filter(opt => {
+            if (opt.key === 'BACK_SHELF_90') {
+                return isShelfParent;
+            }
+            if (opt.key === 'BAR_CORNER') {
+                return socketDef.compatible.includes('BAR_CORNER') ||
+                       socketDef.compatible.includes('BAR_CORNER_RIGHT') ||
+                       socketDef.compatible.includes('BAR_CORNER_LEFT');
+            }
+            return socketDef.compatible.includes(opt.key);
+        });
+
+        this.showContextMenu(clientX, clientY, `Dołącz do: ${socketDef.label}`, filtered);
+    }
+
+    showContextMenu(x, y, title, items) {
+        this.menuOpenedTime = performance.now();
+        const menu = document.getElementById('context-menu');
+        const titleElem = document.getElementById('context-menu-title');
+
+        titleElem.textContent = title;
+        menu.innerHTML = '';
+        menu.appendChild(titleElem);
+
+        items.forEach(item => {
+            const row = document.createElement('div');
+            row.className = 'popup-item';
+            row.dataset.choice = item.key || item.action;
+            row.innerHTML = `<span class="popup-item-icon">${item.icon}</span><span>${item.label}</span>`;
+            
+            row.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+            row.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                this.handleContextChoice(item);
+                this.hideContextMenu();
+            });
+            menu.appendChild(row);
+        });
+
+        // Pozycja w oknie - zabezpieczenie przed wyjściem poza ekran na smartfonach i tabletach
+        const menuW = Math.min(240, window.innerWidth - 20);
+        const menuH = 220;
+        const posX = Math.max(10, Math.min(window.innerWidth - menuW - 10, x));
+        const posY = Math.max(10, Math.min(window.innerHeight - menuH - 10, y));
+
+        menu.style.left = `${posX}px`;
+        menu.style.top = `${posY}px`;
+        menu.style.display = 'flex';
+    }
+
+    hideContextMenu() {
+        const menu = document.getElementById('context-menu');
+        if (menu) menu.style.display = 'none';
+        this.activeSocketClickContext = null;
+    }
+
+    handleContextChoice(item) {
+        if (!item) return;
+
+        if (item.action === 'rotate') {
+            this.barBuilder.rotateSelected();
+            return;
+        }
+        if (item.action === 'delete') {
+            this.barBuilder.removeSelected();
+            return;
+        }
+
+        const modelKey = item.key || item;
+
+        if (this.activeSocketClickContext) {
+            // Dołączenie do konkretnej kropki (gniazda)
+            const { parentModule, socketDef } = this.activeSocketClickContext;
+            const newMod = this.barBuilder.attachModuleToSocket(parentModule, socketDef, modelKey);
+            this.showToast(t('toast_module_snapped'));
+        } else {
+            // Uruchomienie trybu przyklejonego do kursora z automatycznym magnetycznym przyciąganiem do gniazd
+            this.barBuilder.startGhost(modelKey);
+            if (this.lastContextMenuFloorPos) {
+                this.barBuilder.updateGhost(this.lastContextMenuFloorPos);
+            }
+            this.showToast(t('toast_ghost_attached'));
+        }
+    }
+
+    getModuleLabel(key) {
+        switch (key) {
+            case 'BAR_STRAIGHT':     return t('context_straight');
+            case 'BAR_CORNER':
+            case 'BAR_CORNER_RIGHT':
+            case 'BAR_CORNER_LEFT':  return t('context_corner');
+            case 'BACK_SHELF':       return t('context_shelf');
+            case 'BACK_FRIDGE':      return t('context_fridge');
+            case 'BACK_FRIDGE_SLIM': return t('context_fridge_slim');
+            default: return key;
+        }
+    }
+
+    initUI() {
+        // Dostosowanie dymka podpowiedzi dla ekranów dotykowych (telefony/tablety)
+        if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+            const hint = document.querySelector('.canvas-hint');
+            if (hint) {
+                hint.innerHTML = t('canvas_hint_touch');
+            }
+        }
+
+        // Kalibrator offsetów (Admin Tool)
+        const calibContainer = document.getElementById('calibration-container');
+        this.calibrationTool = new CalibrationTool(this.registry, this.barBuilder, calibContainer);
+
+        // Obsługa horyzontalnego przewijania kółkiem myszy na komputerze w pasku narzędzi
+        const setupWheelScroll = (selector) => {
+            const el = document.querySelector(selector);
+            if (el) {
+                el.addEventListener('wheel', (e) => {
+                    if (e.deltaY !== 0 && el.scrollWidth > el.clientWidth) {
+                        e.preventDefault();
+                        el.scrollLeft += e.deltaY;
+                    }
+                }, { passive: false });
+            }
+        };
+        setupWheelScroll('.top-actions');
+        setupWheelScroll('.bottom-controls');
+
+        // Szybkie dodawanie modułów z dolnego paska
+        document.getElementById('btn-add-straight')?.addEventListener('click', () => {
+            this.barBuilder.startGhost('BAR_STRAIGHT');
+            this.showToast(t('toast_pick_straight'));
+        });
+        document.getElementById('btn-add-corner')?.addEventListener('click', () => {
+            this.barBuilder.startGhost('BAR_CORNER');
+            this.showToast(t('toast_pick_corner'));
+        });
+        document.getElementById('btn-add-shelf')?.addEventListener('click', () => {
+            this.barBuilder.startGhost('BACK_SHELF');
+            this.showToast(t('toast_pick_shelf'));
+        });
+        document.getElementById('btn-add-fridge')?.addEventListener('click', () => {
+            this.barBuilder.startGhost('BACK_FRIDGE');
+            this.showToast(t('toast_pick_fridge'));
+        });
+        document.getElementById('btn-add-fridge-slim')?.addEventListener('click', () => {
+            this.barBuilder.startGhost('BACK_FRIDGE_SLIM');
+            this.showToast(t('toast_pick_fridge_slim'));
+        });
+
+        // Przyciski widoków
+        document.getElementById('btn-view-orbit')?.addEventListener('click', (e) => {
+            this.setActiveViewBtn(e.currentTarget);
+            this.setCameraMode('perspective');
+            this.animateCamera(new THREE.Vector3(0, 6.5, 9.5), new THREE.Vector3(0, 0.6, 0));
+        });
+
+        document.getElementById('btn-view-top')?.addEventListener('click', (e) => {
+            this.setActiveViewBtn(e.currentTarget);
+            this.setCameraMode('perspective');
+            this.animateCamera(new THREE.Vector3(0, 15, 0.001), new THREE.Vector3(0, 0, 0));
+        });
+
+        document.getElementById('btn-view-ortho')?.addEventListener('click', (e) => {
+            this.setActiveViewBtn(e.currentTarget);
+            this.setCameraMode('orthographic');
+            // Kąt aksonometryczny pod kątem 45°
+            this.animateCamera(new THREE.Vector3(10, 8.5, 10), new THREE.Vector3(0, 0.5, 0));
+        });
+
+        // Obsługa przycisków menu półradialnego nad obiektem 3D
+        const radialMenuElem = document.getElementById('radial-action-menu');
+        radialMenuElem?.addEventListener('pointerdown', (e) => e.stopPropagation());
+        radialMenuElem?.addEventListener('click', (e) => e.stopPropagation());
+
+        document.getElementById('radial-btn-rotate')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.barBuilder.rotateSelected();
+            this.showToast(t('toast_rotated'));
+        });
+
+        document.getElementById('radial-btn-move')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const picked = this.barBuilder.pickupModule();
+            if (picked) {
+                this.hideRadialMenu();
+                this.showToast(t('toast_move_single'));
+            }
+        });
+
+        document.getElementById('radial-btn-move-all')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const picked = this.barBuilder.pickupGroup();
+            if (picked) {
+                this.hideRadialMenu();
+                const count = picked.modules ? picked.modules.length : 1;
+                this.showToast(t('toast_move_all', { count }));
+            }
+        });
+
+        document.getElementById('radial-btn-delete')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.barBuilder.removeSelected();
+            this.hideRadialMenu();
+            this.showToast(t('toast_module_removed'));
+        });
+
+        document.getElementById('radial-btn-delete-all')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const count = this.barBuilder.removeSelectedGroup();
+            this.hideRadialMenu();
+            if (count > 0) {
+                this.showToast(count > 1 ? t('toast_module_all_removed', { count }) : t('toast_module_removed'));
+            }
+        });
+
+        document.getElementById('btn-clear-scene').addEventListener('click', () => {
+            if (confirm(t('confirm_clear_scene'))) {
+                this.barBuilder.clearScene();
+                this.showToast(t('toast_scene_cleared'));
+            }
+        });
+
+        // Zapis konfiguracji układu z bitmapą do pliku JSON
+        document.getElementById('btn-save-project').addEventListener('click', () => {
+            try {
+                const brandingSettings = this.brandingManager.getSettings();
+                const ledSettings = this.ledManager.getSettings();
+                const projectData = this.barBuilder.exportProject(
+                    this.brandingManager.currentDataUrl,
+                    brandingSettings,
+                    ledSettings
+                );
+                projectData.floorSettings = {
+                    roughness: this.floorMesh?.material?.roughness ?? 0.50,
+                    metalness: this.floorMesh?.material?.metalness ?? 0.20
+                };
+                const jsonStr = JSON.stringify(projectData, null, 2);
+                const blob = new Blob([jsonStr], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                
+                const now = new Date();
+                const timestamp = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}_${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}`;
+                const filename = `artbar-uklad-${timestamp}.json`;
+
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                this.showToast(t('toast_layout_saved', { filename }));
+            } catch (err) {
+                console.error('Błąd zapisu projektu:', err);
+                this.showToast(t('toast_layout_save_error'));
+            }
+        });
+
+        // Wczytanie konfiguracji z pliku JSON
+        const projectFileInput = document.getElementById('project-file-input');
+        document.getElementById('btn-load-project').addEventListener('click', () => {
+            projectFileInput.value = '';
+            projectFileInput.click();
+        });
+
+        projectFileInput.addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                try {
+                    const projectData = JSON.parse(event.target.result);
+                    const imported = this.barBuilder.importProject(projectData);
+                    const savedBitmap = (typeof imported === 'string') ? imported : imported?.brandingDataUrl;
+                    const savedSettings = (typeof imported === 'object') ? imported?.brandingSettings : null;
+                    const savedLedSettings = (typeof imported === 'object') ? imported?.ledSettings : null;
+
+                    if (savedSettings) {
+                        this.brandingManager.applySettings(savedSettings);
+                        if (savedSettings.background && savedSettings.background.aiMetadata && savedSettings.background.url) {
+                            this.restoreAiGeneratorFromProject(savedSettings.background.aiMetadata, savedSettings.background.url);
+                        }
+                    }
+
+                    if (savedLedSettings) {
+                        this.ledManager.applySettings(savedLedSettings);
+                    }
+
+                    if (projectData.floorSettings) {
+                        const r = projectData.floorSettings.roughness;
+                        const m = projectData.floorSettings.metalness;
+                        if (r !== undefined && this.floorMesh?.material) {
+                            this.floorMesh.material.roughness = r;
+                            const slider = document.getElementById('slider-floor-roughness');
+                            if (slider) slider.value = r;
+                            const valLabel = document.getElementById('val-floor-roughness');
+                            if (valLabel) {
+                                let desc = (r < 0.25) ? ` (${t('scene_floor_high_gloss')})` : (r < 0.6 ? ` (${t('scene_floor_semi_matte')})` : ` (${t('scene_floor_full_matte')})`);
+                                valLabel.textContent = `${r.toFixed(2)}${desc}`;
+                            }
+                        }
+                        if (m !== undefined && this.floorMesh?.material) {
+                            this.floorMesh.material.metalness = m;
+                            const slider = document.getElementById('slider-floor-metalness');
+                            if (slider) slider.value = m;
+                            const valLabel = document.getElementById('val-floor-metalness');
+                            if (valLabel) valLabel.textContent = m.toFixed(2);
+                        }
+                    }
+
+                    if (savedBitmap) {
+                        this.brandingManager.loadGraphicFromDataUrl(savedBitmap, (dataUrl) => {
+                            document.getElementById('branding-preview-img').src = dataUrl;
+                            document.getElementById('branding-preview-box').style.display = 'flex';
+                            document.getElementById('branding-adjust-controls').style.display = 'block';
+                            const toggle = document.getElementById('branding-enable-toggle');
+                            if (toggle) toggle.checked = true;
+                            this.brandingManager.setEnabled(true);
+                        });
+                    } else {
+                        this.brandingManager.resetBranding();
+                        const toggle = document.getElementById('branding-enable-toggle');
+                        if (toggle) toggle.checked = false;
+                        this.brandingManager.setEnabled(false);
+                        document.getElementById('branding-preview-box').style.display = 'none';
+                        document.getElementById('branding-adjust-controls').style.display = 'none';
+                    }
+                    this.showToast(t('toast_layout_loaded'));
+                } catch (err) {
+                    console.error('Błąd wczytywania pliku projektu:', err);
+                    alert(t('alert_layout_load_failed'));
+                }
+            };
+            reader.readAsText(file);
+        });
+
+        // Panele boczne
+        this.setupSidePanel('btn-open-presets', 'panel-presets');
+        this.setupSidePanel('btn-open-branding', 'panel-branding');
+        this.setupSidePanel('btn-open-led', 'panel-led');
+        this.setupSidePanel('btn-open-scene-settings', 'panel-scene-settings');
+        this.setupSidePanel('btn-open-calib', 'panel-calibration');
+        this.setupSidePanel('btn-open-summary', 'panel-summary');
+
+        // Modal pomocy i instrukcji
+        this.setupHelpModal();
+
+        // Modal "Zapisz i wyślij" z formularzem kontaktowym
+        this.setupSaveAndSendModal();
+
+        // Presety gotowych układów baru
+        document.querySelectorAll('.preset-card').forEach(card => {
+            card.addEventListener('click', () => {
+                const preset = card.dataset.preset;
+                this.barBuilder.loadPreset(preset);
+                this.showToast(t('toast_preset_loaded', { name: card.querySelector('.preset-name').textContent }));
+            });
+        });
+
+        // ==========================================
+        // TŁO PANORAMICZNE (materiał 'front')
+        // ==========================================
+        const togglePanorama = document.getElementById('toggle-panorama-enable');
+        togglePanorama?.addEventListener('change', (e) => {
+            this.brandingManager.setBackgroundEnabled(e.target.checked);
+            if (e.target.checked) {
+                this.showToast(t('toast_pano_enabled'));
+            } else {
+                this.showToast(t('toast_pano_disabled'));
+            }
+        });
+
+        // Wybór trybu mapowania (ciągły pas vs powtarzanie modułu)
+        const btnModeChain = document.getElementById('btn-mode-chain');
+        const btnModeRepeat = document.getElementById('btn-mode-repeat');
+        const sliderPanoSpan = document.getElementById('slider-panorama-span');
+        const valPanoSpan = document.getElementById('val-panorama-span');
+        const rowPanoSpan = document.getElementById('row-panorama-span');
+
+        const sliderPanoShelfSpan = document.getElementById('slider-panorama-shelf-span');
+        const valPanoShelfSpan = document.getElementById('val-panorama-shelf-span');
+        const rowPanoShelfSpan = document.getElementById('row-panorama-shelf-span');
+
+        btnModeChain?.addEventListener('click', () => {
+            btnModeChain.classList.add('active');
+            btnModeRepeat?.classList.remove('active');
+            if (rowPanoSpan) rowPanoSpan.style.display = 'flex';
+            if (rowPanoShelfSpan) rowPanoShelfSpan.style.display = 'flex';
+            this.brandingManager.setBackgroundMode('chain');
+            this.showToast(t('toast_pano_chain'));
+        });
+
+        btnModeRepeat?.addEventListener('click', () => {
+            btnModeRepeat.classList.add('active');
+            btnModeChain?.classList.remove('active');
+            if (rowPanoSpan) rowPanoSpan.style.display = 'none';
+            if (rowPanoShelfSpan) rowPanoShelfSpan.style.display = 'none';
+            this.brandingManager.setBackgroundMode('repeat');
+            this.showToast(t('toast_pano_repeat'));
+        });
+
+        sliderPanoSpan?.addEventListener('input', (e) => {
+            const span = parseInt(e.target.value, 10);
+            if (valPanoSpan) valPanoSpan.textContent = formatBarSpan(span);
+            this.brandingManager.setBackgroundSpan(span);
+        });
+
+        sliderPanoShelfSpan?.addEventListener('input', (e) => {
+            const span = parseInt(e.target.value, 10);
+            if (valPanoShelfSpan) valPanoShelfSpan.textContent = formatShelfSpan(span);
+            this.brandingManager.setShelfSpan(span);
+        });
+
+        // Wybór z gotowych wzorów (karty miniatur)
+        const presetCards = document.querySelectorAll('.panorama-card');
+        presetCards.forEach(card => {
+            card.addEventListener('click', () => {
+                const presetId = card.dataset.preset;
+                presetCards.forEach(c => c.classList.remove('active'));
+                card.classList.add('active');
+
+                if (togglePanorama && !togglePanorama.checked) {
+                    togglePanorama.checked = true;
+                }
+
+                this.brandingManager.setBackgroundPreset(presetId, () => {
+                    const title = card.querySelector('.panorama-title')?.textContent || presetId;
+                    this.showToast(t('toast_pano_applied', { name: title }));
+                });
+            });
+        });
+
+        // Wgranie własnego pliku tła panoramicznego
+        const panoDropzone = document.getElementById('panorama-dropzone');
+        const panoFileInput = document.getElementById('panorama-file-input');
+        panoDropzone?.addEventListener('click', () => panoFileInput?.click());
+
+        panoFileInput?.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                this.handlePanoramaFile(e.target.files[0]);
+            }
+        });
+
+        panoDropzone?.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            panoDropzone.style.borderColor = '#FACB7D';
+        });
+        panoDropzone?.addEventListener('dragleave', () => {
+            panoDropzone.style.borderColor = '';
+        });
+        panoDropzone?.addEventListener('drop', (e) => {
+            e.preventDefault();
+            panoDropzone.style.borderColor = '';
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                this.handlePanoramaFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        // Reset tła panoramicznego do domyślnego materiału
+        document.getElementById('btn-reset-panorama')?.addEventListener('click', () => {
+            this.brandingManager.resetBackgroundGraphic();
+            if (togglePanorama) togglePanorama.checked = false;
+            presetCards.forEach(c => c.classList.remove('active'));
+            this.showToast(t('toast_pano_reset'));
+        });
+
+        // Synchronizacja UI przy zmianie stanu tła
+        this.brandingManager.onBackgroundChanged = (bg) => {
+            if (togglePanorama) togglePanorama.checked = bg.enabled;
+            presetCards.forEach(c => {
+                c.classList.toggle('active', c.dataset.preset === bg.presetId);
+            });
+            if (bg.mode === 'chain') {
+                btnModeChain?.classList.add('active');
+                btnModeRepeat?.classList.remove('active');
+                if (rowPanoSpan) rowPanoSpan.style.display = 'flex';
+                if (rowPanoShelfSpan) rowPanoShelfSpan.style.display = 'flex';
+            } else {
+                btnModeRepeat?.classList.add('active');
+                btnModeChain?.classList.remove('active');
+                if (rowPanoSpan) rowPanoSpan.style.display = 'none';
+                if (rowPanoShelfSpan) rowPanoShelfSpan.style.display = 'none';
+            }
+            if (sliderPanoSpan && bg.spanModules) {
+                sliderPanoSpan.value = bg.spanModules;
+                if (valPanoSpan) valPanoSpan.textContent = formatBarSpan(bg.spanModules);
+            }
+            if (sliderPanoShelfSpan && bg.shelfSpanModules) {
+                sliderPanoShelfSpan.value = bg.shelfSpanModules;
+                if (valPanoShelfSpan) valPanoShelfSpan.textContent = formatShelfSpan(bg.shelfSpanModules);
+            }
+        };
+
+        // Inicjalizacja Generatora Tła AI (Stable Diffusion)
+        this.setupAiGenerator();
+
+        // ==========================================
+        // LOGOTYP / BRANDING NAKŁADKOWY
+        // ==========================================
+        const brandingToggle = document.getElementById('branding-enable-toggle');
+        brandingToggle?.addEventListener('change', (e) => {
+            this.brandingManager.setEnabled(e.target.checked);
+            if (e.target.checked) {
+                this.showToast(t('toast_logo_applied'));
+            } else {
+                this.showToast(t('toast_logo_removed'));
+            }
+        });
+
+        // Branding Upload
+        const dropzone = document.getElementById('branding-dropzone');
+        const fileInput = document.getElementById('branding-file-input');
+        dropzone.addEventListener('click', () => fileInput.click());
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                this.handleBrandingFile(e.target.files[0]);
+            }
+        });
+
+        dropzone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropzone.style.borderColor = '#FACB7D';
+        });
+
+        dropzone.addEventListener('dragleave', () => {
+            dropzone.style.borderColor = '';
+        });
+
+        dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropzone.style.borderColor = '';
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                this.handleBrandingFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        document.getElementById('btn-apply-branding').addEventListener('click', () => {
+            const toggle = document.getElementById('branding-enable-toggle');
+            if (toggle && !toggle.checked) {
+                toggle.checked = true;
+                this.brandingManager.setEnabled(true);
+            }
+            this.brandingManager.applyToAllFronts();
+            this.showToast(t('toast_logo_applied'));
+        });
+
+        document.getElementById('btn-reset-branding').addEventListener('click', () => {
+            this.brandingManager.resetBranding();
+            document.getElementById('branding-preview-box').style.display = 'none';
+            const adjustControls = document.getElementById('branding-adjust-controls');
+            if (adjustControls) adjustControls.style.display = 'none';
+            this.showToast(t('toast_logo_removed'));
+        });
+
+        // Kontrolki dopasowania i skali brandingu
+        const sliderScale = document.getElementById('slider-branding-scale');
+        const valScale = document.getElementById('val-branding-scale');
+        const sliderWidth = document.getElementById('slider-branding-width');
+        const valWidth = document.getElementById('val-branding-width');
+        const sliderHeight = document.getElementById('slider-branding-height');
+        const valHeight = document.getElementById('val-branding-height');
+        const sliderPosY = document.getElementById('slider-branding-posy');
+        const valPosY = document.getElementById('val-branding-posy');
+        const toggleLockAspect = document.getElementById('toggle-branding-lock-aspect');
+        const btnAutoAspect = document.getElementById('btn-auto-aspect');
+
+        // Callback synchronizacji suwaków z modelem danych
+        this.brandingManager.onDimensionsChanged = (dims) => {
+            if (sliderScale && valScale) {
+                sliderScale.value = dims.scale;
+                valScale.textContent = `${dims.scale}%`;
+            }
+            if (sliderWidth && valWidth) {
+                sliderWidth.value = dims.width.toFixed(2);
+                valWidth.textContent = `${dims.width.toFixed(2)} m`;
+            }
+            if (sliderHeight && valHeight) {
+                sliderHeight.value = dims.height.toFixed(2);
+                valHeight.textContent = `${dims.height.toFixed(2)} m`;
+            }
+            if (sliderPosY && valPosY) {
+                sliderPosY.value = dims.offsetY.toFixed(2);
+                valPosY.textContent = `${dims.offsetY.toFixed(2)} m`;
+            }
+            if (toggleLockAspect) {
+                toggleLockAspect.checked = dims.lockAspect;
+            }
+        };
+
+        sliderScale?.addEventListener('input', (e) => {
+            this.brandingManager.setScale(parseFloat(e.target.value));
+        });
+
+        sliderWidth?.addEventListener('input', (e) => {
+            this.brandingManager.setWidth(parseFloat(e.target.value));
+        });
+
+        sliderHeight?.addEventListener('input', (e) => {
+            this.brandingManager.setHeight(parseFloat(e.target.value));
+        });
+
+        sliderPosY?.addEventListener('input', (e) => {
+            this.brandingManager.setOffsetY(parseFloat(e.target.value));
+        });
+
+        toggleLockAspect?.addEventListener('change', (e) => {
+            this.brandingManager.setLockAspect(e.target.checked);
+        });
+
+        btnAutoAspect?.addEventListener('click', () => {
+            this.brandingManager.resetAspect();
+            this.showToast('Dopasowano rozmiar do oryginalnych proporcji pliku graficznego.');
+        });
+
+        // ==========================================
+        // USTAWIENIA LED
+        // ==========================================
+        const ledToggle = document.getElementById('led-enable-toggle');
+        ledToggle?.addEventListener('change', (e) => {
+            this.ledManager.setEnabled(e.target.checked);
+            this.showToast(e.target.checked ? 'Włączono podświetlenie LED.' : 'Wyłączono podświetlenie LED.');
+        });
+
+        const ledChips = document.querySelectorAll('#panel-led .led-chip');
+        const ledCustomInput = document.getElementById('led-color-custom');
+        ledChips.forEach(chip => {
+            chip.addEventListener('click', () => {
+                ledChips.forEach(c => c.classList.remove('active'));
+                chip.classList.add('active');
+                const col = chip.dataset.color;
+                if (ledCustomInput) ledCustomInput.value = col;
+                this.ledManager.setColor(col);
+            });
+        });
+
+        ledCustomInput?.addEventListener('input', (e) => {
+            ledChips.forEach(c => c.classList.remove('active'));
+            this.ledManager.setColor(e.target.value);
+        });
+
+        const ledSlider = document.getElementById('slider-led-intensity');
+        const valLedIntensity = document.getElementById('val-led-intensity');
+        ledSlider?.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            if (valLedIntensity) valLedIntensity.textContent = val.toFixed(1);
+            this.ledManager.setIntensity(val);
+        });
+
+        // Wygląd elementów LED po wyłączeniu (niewidoczne vs czarny profil)
+        const btnLedOffInvisible = document.getElementById('btn-led-off-invisible');
+        const btnLedOffBlack = document.getElementById('btn-led-off-black');
+
+        btnLedOffInvisible?.addEventListener('click', () => {
+            btnLedOffInvisible.classList.add('active');
+            btnLedOffBlack?.classList.remove('active');
+            this.ledManager.setOffAppearance('invisible');
+            this.showToast('Gdy LED wyłączony: elementy są niewidoczne.');
+        });
+
+        btnLedOffBlack?.addEventListener('click', () => {
+            btnLedOffBlack.classList.add('active');
+            btnLedOffInvisible?.classList.remove('active');
+            this.ledManager.setOffAppearance('black');
+            this.showToast('Gdy LED wyłączony: czarny profil matowy.');
+        });
+
+        // Synchronizacja UI przy zmianie ustawień LED (np. po wczytaniu projektu)
+        this.ledManager.onLedChanged = (settings) => {
+            if (ledToggle) ledToggle.checked = !!settings.enabled;
+            if (valLedIntensity) valLedIntensity.textContent = Number(settings.intensity).toFixed(1);
+            if (ledSlider) ledSlider.value = settings.intensity;
+            if (ledCustomInput) ledCustomInput.value = settings.color;
+
+            if (settings.offAppearance === 'black') {
+                btnLedOffBlack?.classList.add('active');
+                btnLedOffInvisible?.classList.remove('active');
+            } else {
+                btnLedOffInvisible?.classList.add('active');
+                btnLedOffBlack?.classList.remove('active');
+            }
+
+            ledChips.forEach(chip => {
+                if ((chip.dataset.color || '').toLowerCase() === (settings.color || '').toLowerCase()) {
+                    chip.classList.add('active');
+                } else {
+                    chip.classList.remove('active');
+                }
+            });
+        };
+
+        // Ustawienia Sceny (Tło, Światło, Kierunek)
+        const sceneColorChips = document.querySelectorAll('#panel-scene-settings .color-chip');
+        const bgCustomInput = document.getElementById('scene-bg-custom');
+
+        sceneColorChips.forEach(chip => {
+            chip.addEventListener('click', () => {
+                sceneColorChips.forEach(c => c.classList.remove('active'));
+                chip.classList.add('active');
+                const col = chip.dataset.color;
+                if (bgCustomInput) bgCustomInput.value = col;
+                this.setSceneBackgroundColor(col);
+            });
+        });
+
+        bgCustomInput?.addEventListener('input', (e) => {
+            sceneColorChips.forEach(c => c.classList.remove('active'));
+            this.setSceneBackgroundColor(e.target.value);
+        });
+
+        const lightMainSlider = document.getElementById('scene-light-main');
+        const valLightMain = document.getElementById('val-light-main');
+        lightMainSlider?.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            if (valLightMain) valLightMain.textContent = val.toFixed(1);
+            if (this.mainLight) this.mainLight.intensity = val;
+        });
+
+        const lightAmbientSlider = document.getElementById('scene-light-ambient');
+        const valLightAmbient = document.getElementById('val-light-ambient');
+        lightAmbientSlider?.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            if (valLightAmbient) valLightAmbient.textContent = val.toFixed(1);
+            if (this.ambientLight) this.ambientLight.intensity = val;
+        });
+
+        const lightAzimuthSlider = document.getElementById('scene-light-azimuth');
+        const valLightAzimuth = document.getElementById('val-light-azimuth');
+        lightAzimuthSlider?.addEventListener('input', (e) => {
+            const val = parseInt(e.target.value, 10);
+            this.lightAzimuth = val;
+            if (valLightAzimuth) valLightAzimuth.textContent = `${val}°`;
+            this.updateMainLightPosition();
+        });
+
+        const lightElevationSlider = document.getElementById('scene-light-elevation');
+        const valLightElevation = document.getElementById('val-light-elevation');
+        lightElevationSlider?.addEventListener('input', (e) => {
+            const val = parseInt(e.target.value, 10);
+            this.lightElevation = val;
+            if (valLightElevation) valLightElevation.textContent = `${val}°`;
+            this.updateMainLightPosition();
+        });
+
+        // Właściwości materiału podłogi (Połysk / Chropowatość i Refleksyjność)
+        const floorRoughnessSlider = document.getElementById('slider-floor-roughness');
+        const valFloorRoughness = document.getElementById('val-floor-roughness');
+        floorRoughnessSlider?.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            if (this.floorMesh?.material) {
+                this.floorMesh.material.roughness = val;
+                this.floorMesh.material.needsUpdate = true;
+            }
+            if (valFloorRoughness) {
+                let desc = '';
+                if (val < 0.25) desc = ' (Wysoki połysk)';
+                else if (val < 0.6) desc = ' (Półmat)';
+                else desc = ' (Matowa)';
+                valFloorRoughness.textContent = `${val.toFixed(2)}${desc}`;
+            }
+        });
+
+        const floorMetalnessSlider = document.getElementById('slider-floor-metalness');
+        const valFloorMetalness = document.getElementById('val-floor-metalness');
+        floorMetalnessSlider?.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            if (this.floorMesh?.material) {
+                this.floorMesh.material.metalness = val;
+                this.floorMesh.material.needsUpdate = true;
+            }
+            if (valFloorMetalness) {
+                valFloorMetalness.textContent = val.toFixed(2);
+            }
+        });
+
+        // Drukuj zestawienie
+        document.getElementById('btn-print-spec').addEventListener('click', () => {
+            window.print();
+        });
+    }
+
+    handleBrandingFile(file) {
+        this.brandingManager.loadGraphicFromFile(file, (dataUrl) => {
+            document.getElementById('branding-preview-img').src = dataUrl;
+            document.getElementById('branding-preview-box').style.display = 'flex';
+            const adjustControls = document.getElementById('branding-adjust-controls');
+            if (adjustControls) adjustControls.style.display = 'block';
+            const toggle = document.getElementById('branding-enable-toggle');
+            if (toggle && !toggle.checked) {
+                toggle.checked = true;
+                this.brandingManager.setEnabled(true);
+            }
+            this.showToast(t('toast_logo_loaded'));
+        });
+    }
+
+    handlePanoramaFile(file) {
+        this.brandingManager.loadBackgroundFromFile(file, () => {
+            const toggle = document.getElementById('toggle-panorama-enable');
+            if (toggle && !toggle.checked) toggle.checked = true;
+            document.querySelectorAll('.panorama-card').forEach(c => c.classList.remove('active'));
+            this.showToast(t('toast_pano_custom_loaded'));
+        });
+    }
+
+    setupSidePanel(btnId, panelId) {
+        const btn = document.getElementById(btnId);
+        const panel = document.getElementById(panelId);
+        const closeBtn = panel.querySelector('.panel-close-btn');
+
+        btn.addEventListener('click', () => {
+            const isCurrentlyOpen = panel.style.display === 'flex';
+            // Zamknij inne panele
+            document.querySelectorAll('.side-panel').forEach(p => p.style.display = 'none');
+            document.querySelectorAll('.btn-tool').forEach(b => b.classList.remove('active'));
+
+            if (!isCurrentlyOpen) {
+                // Zamknij modal pomocy jeśli był otwarty
+                document.getElementById('modal-help')?.classList.remove('visible');
+                document.getElementById('btn-open-help')?.classList.remove('active');
+
+                panel.style.display = 'flex';
+                btn.classList.add('active');
+            }
+        });
+
+        if (closeBtn) {
+            closeBtn.addEventListener('click', () => {
+                panel.style.display = 'none';
+                btn.classList.remove('active');
+            });
+        }
+    }
+
+    setupHelpModal() {
+        const modalHelp = document.getElementById('modal-help');
+        const btnOpen = document.getElementById('btn-open-help');
+        const btnClose = document.getElementById('btn-close-help');
+        const btnDismiss = document.getElementById('btn-help-dismiss');
+        const chkDontShow = document.getElementById('chk-dont-show-help');
+
+        if (!modalHelp) return;
+
+        this.openHelpModal = () => {
+            // Zamknij ewentualnie otwarte panele boczne
+            document.querySelectorAll('.side-panel').forEach(p => p.style.display = 'none');
+            document.querySelectorAll('.btn-tool').forEach(b => b.classList.remove('active'));
+            btnOpen?.classList.add('active');
+
+            const hasSeen = localStorage.getItem('artbar_has_seen_help') === '1';
+            if (chkDontShow) chkDontShow.checked = hasSeen;
+            modalHelp.classList.add('visible');
+        };
+
+        this.closeHelpModal = () => {
+            if (chkDontShow && chkDontShow.checked) {
+                localStorage.setItem('artbar_has_seen_help', '1');
+            } else {
+                localStorage.removeItem('artbar_has_seen_help');
+            }
+            modalHelp.classList.remove('visible');
+            btnOpen?.classList.remove('active');
+        };
+
+        btnOpen?.addEventListener('click', () => {
+            if (modalHelp.classList.contains('visible')) {
+                this.closeHelpModal();
+            } else {
+                this.openHelpModal();
+            }
+        });
+
+        btnClose?.addEventListener('click', () => {
+            this.closeHelpModal();
+        });
+
+        btnDismiss?.addEventListener('click', () => {
+            this.closeHelpModal();
+        });
+
+        // Kliknięcie w tło modala (poza oknem) zamyka okno
+        modalHelp.addEventListener('click', (e) => {
+            if (e.target === modalHelp) {
+                this.closeHelpModal();
+            }
+        });
+
+        // Sprawdzenie pierwszego wejścia do konfiguratora
+        const hasSeenHelp = localStorage.getItem('artbar_has_seen_help');
+        if (!hasSeenHelp) {
+            // Pierwsze wejście: otwórz okno pomocy z zaznaczonym domyślnie checkboxem "Nie pokazuj przy uruchomieniu"
+            if (chkDontShow) chkDontShow.checked = true;
+            modalHelp.classList.add('visible');
+            btnOpen?.classList.add('active');
+        }
+    }
+
+    setupSaveAndSendModal() {
+        const modalSaveSend = document.getElementById('modal-save-send');
+        const btnSaveSend = document.getElementById('btn-save-send');
+        const btnSummarySend = document.getElementById('btn-summary-send');
+        const btnClose = document.getElementById('btn-close-save-send');
+        const btnQuoteDone = document.getElementById('btn-quote-done');
+        const btnDownloadJson = document.getElementById('btn-quote-download-json');
+        const formSaveSend = document.getElementById('form-save-send');
+        const successScreen = document.getElementById('quote-success-screen');
+
+        if (!modalSaveSend) return;
+
+        this.openSaveAndSendModal = () => {
+            const stats = this.barBuilder.getStats();
+            const totalCount = stats.BAR_STRAIGHT + stats.BAR_CORNER + stats.BACK_SHELF + stats.BACK_FRIDGE + stats.BACK_FRIDGE_SLIM;
+
+            if (totalCount === 0) {
+                this.showToast(t('toast_quote_empty_hint'));
+            }
+
+            // Zamknij ewentualnie otwarte panele boczne i inne okna dialogowe
+            document.querySelectorAll('.side-panel').forEach(p => p.style.display = 'none');
+            document.querySelectorAll('.btn-tool').forEach(b => b.classList.remove('active'));
+            document.getElementById('modal-help')?.classList.remove('visible');
+            btnSaveSend?.classList.add('active');
+
+            // Przygotowanie danych projektu do zapisu
+            const brandingSettings = this.brandingManager.getSettings();
+            const ledSettings = this.ledManager.getSettings();
+            const projectData = this.barBuilder.exportProject(
+                this.brandingManager.currentDataUrl,
+                brandingSettings,
+                ledSettings
+            );
+            projectData.floorSettings = {
+                roughness: this.floorMesh?.material?.roughness ?? 0.50,
+                metalness: this.floorMesh?.material?.metalness ?? 0.20
+            };
+            this.currentExportedData = projectData;
+
+            // Zrzut ekranu 3D aktualnego widoku baru
+            try {
+                this.renderer.render(this.scene, this.camera);
+                const screenshotUrl = this.canvas.toDataURL('image/jpeg', 0.85);
+                const previewImg = document.getElementById('quote-preview-img');
+                if (previewImg) previewImg.src = screenshotUrl;
+            } catch (err) {
+                console.warn('Nie udało się wygenerować zrzutu ekranu 3D:', err);
+            }
+
+            const now = new Date();
+            const dateEl = document.getElementById('quote-preview-date');
+            if (dateEl) {
+                const dateLocale = this.currentLang === 'en' ? 'en-US' : 'pl-PL';
+                dateEl.textContent = `${now.toLocaleDateString(dateLocale)} ${now.toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit' })}`;
+            }
+
+            // Wypełnienie parametrów w karcie specyfikacji technicznej
+            const lengthEl = document.getElementById('quote-spec-length');
+            if (lengthEl) {
+                const lenStr = this.currentLang === 'en'
+                    ? stats.totalFrontMeters.toFixed(1)
+                    : stats.totalFrontMeters.toFixed(1).replace('.', ',');
+                lengthEl.textContent = `${lenStr} m`;
+            }
+
+            const modulesEl = document.getElementById('quote-spec-modules');
+            if (modulesEl) {
+                const totalBar = stats.BAR_STRAIGHT + stats.BAR_CORNER;
+                modulesEl.textContent = t('modules_breakdown', { total: totalBar, straight: stats.BAR_STRAIGHT, corners: stats.BAR_CORNER });
+            }
+
+            const shelvesEl = document.getElementById('quote-spec-shelves');
+            if (shelvesEl) shelvesEl.textContent = `${stats.BACK_SHELF}`;
+
+            const fridgesEl = document.getElementById('quote-spec-fridges');
+            if (fridgesEl) {
+                const totalFridges = stats.BACK_FRIDGE + stats.BACK_FRIDGE_SLIM;
+                fridgesEl.textContent = `${totalFridges}`;
+            }
+
+            // Podświetlenie LED (tylko kropka z kolorem bez kodu)
+            const ledColor = ledSettings?.color || '#facb7d';
+            const ledEl = document.getElementById('quote-spec-led');
+            if (ledEl) {
+                ledEl.innerHTML = `<span style="display:inline-block;width:13px;height:13px;border-radius:50%;background:${ledColor};vertical-align:middle;box-shadow:0 0 8px ${ledColor};border:1px solid rgba(255,255,255,0.35);"></span>`;
+            }
+
+            // Reset stanu formularza (pokazanie pól wejściowych, schowanie ekranu sukcesu)
+            if (formSaveSend) formSaveSend.style.display = 'flex';
+            if (successScreen) successScreen.style.display = 'none';
+
+            // Otwórz okno modalne
+            modalSaveSend.classList.add('visible');
+            this.showToast(t('toast_quote_opened'));
+        };
+
+        this.closeSaveSendModal = () => {
+            modalSaveSend.classList.remove('visible');
+            btnSaveSend?.classList.remove('active');
+            btnSummarySend?.classList.remove('active');
+        };
+
+        // Podpięcie przycisków otwierających modal
+        btnSaveSend?.addEventListener('click', () => {
+            if (modalSaveSend.classList.contains('visible')) {
+                this.closeSaveSendModal();
+            } else {
+                this.openSaveAndSendModal();
+            }
+        });
+
+        btnSummarySend?.addEventListener('click', () => {
+            this.openSaveAndSendModal();
+        });
+
+        // Przyciski zamykające
+        btnClose?.addEventListener('click', () => {
+            this.closeSaveSendModal();
+        });
+
+        btnQuoteDone?.addEventListener('click', () => {
+            this.closeSaveSendModal();
+        });
+
+        modalSaveSend.addEventListener('click', (e) => {
+            if (e.target === modalSaveSend) {
+                this.closeSaveSendModal();
+            }
+        });
+
+        // Pobranie kopii pliku projektu .json na dysk użytkownika
+        btnDownloadJson?.addEventListener('click', () => {
+            if (!this.currentExportedData) {
+                this.showToast(t('toast_quote_no_data'));
+                return;
+            }
+            try {
+                const jsonStr = JSON.stringify(this.currentExportedData, null, 2);
+                const blob = new Blob([jsonStr], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const now = new Date();
+                const timestamp = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}_${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}`;
+                const filename = `artbar-uklad-${timestamp}.json`;
+
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                this.showToast(t('toast_quote_downloaded', { filename }));
+            } catch (err) {
+                console.error('Błąd pobierania pliku JSON:', err);
+                this.showToast(t('toast_layout_save_error'));
+            }
+        });
+
+        // Pobranie specyfikacji technicznej jako PDF (okno druku -> Zapisz jako PDF)
+        const btnDownloadPdf = document.getElementById('btn-quote-download-pdf');
+        btnDownloadPdf?.addEventListener('click', () => {
+            const stats = this.barBuilder.getStats();
+            const ledColor = this.ledManager.getSettings()?.color || '#facb7d';
+            const previewSrc = document.getElementById('quote-preview-img')?.src || '';
+            const totalBar = stats.BAR_STRAIGHT + stats.BAR_CORNER;
+            const totalFridges = stats.BACK_FRIDGE + stats.BACK_FRIDGE_SLIM;
+            const lenStr = this.currentLang === 'en'
+                ? stats.totalFrontMeters.toFixed(1)
+                : stats.totalFrontMeters.toFixed(1).replace('.', ',');
+            const isEn = this.currentLang === 'en';
+            const dateStr = new Date().toLocaleDateString(isEn ? 'en-US' : 'pl-PL');
+
+            const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[c]));
+            const emptyVal = isEn ? '—' : '—';
+
+            const name = document.getElementById('quote-name')?.value.trim() || '';
+            const company = document.getElementById('quote-company')?.value.trim() || '';
+            const email = document.getElementById('quote-email')?.value.trim() || '';
+            const phone = document.getElementById('quote-phone')?.value.trim() || '';
+            const eventType = document.getElementById('quote-event-type')?.value || '';
+            const guests = document.getElementById('quote-guests')?.value.trim() || '';
+            const eventDate = document.getElementById('quote-event-date')?.value || '';
+            const days = document.getElementById('quote-days')?.value || '1';
+            const location = document.getElementById('quote-location')?.value.trim() || '';
+            const graphicsChoice = document.querySelector('input[name="quote-graphics"]:checked')?.value || 'standard';
+            const graphicsFileName = document.getElementById('quote-gfx-file-input')?.files?.[0]?.name || '';
+            const services = Array.from(document.querySelectorAll('input[name="quote-services"]:checked')).map(cb => cb.value);
+            const notes = document.getElementById('quote-notes')?.value.trim() || '';
+
+            const graphicsText = graphicsChoice === 'own'
+                ? (isEn ? `Own artwork${graphicsFileName ? ' (' + graphicsFileName + ')' : ''}` : `Mam własną grafikę${graphicsFileName ? ' (' + graphicsFileName + ')' : ''}`)
+                : graphicsChoice === 'design'
+                    ? (isEn ? 'I need graphic design from you' : 'Potrzebuję projektu grafiki od Was')
+                    : (isEn ? 'Standard Art Bar graphics' : 'Chcę standardową grafikę Art Bar');
+
+            const servicesText = services.length > 0 ? services.join(', ') : emptyVal;
+
+            const printWin = window.open('', '_blank', 'width=850,height=950');
+            if (!printWin) {
+                window.print();
+                return;
+            }
+            printWin.document.write(`<!DOCTYPE html>
+<html lang="${isEn ? 'en' : 'pl'}">
+<head>
+<meta charset="UTF-8">
+<title>ArtBar Solutions - ${isEn ? 'Bar 3D Specification' : 'Specyfikacja Baru 3D'}</title>
+<style>
+  body { font-family: Arial, sans-serif; color: #111; margin: 28px 36px; line-height: 1.45; font-size: 13px; }
+  .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #c39f65; padding-bottom: 10px; margin-bottom: 18px; }
+  .brand { font-size: 20px; font-weight: 700; letter-spacing: 1px; color: #111; }
+  .brand span { color: #b58938; }
+  .date { font-size: 12px; color: #666; }
+  h1 { font-size: 17px; margin: 0 0 14px; text-transform: uppercase; letter-spacing: 0.5px; }
+  h2 { font-size: 12px; margin: 18px 0 6px; text-transform: uppercase; letter-spacing: 1px; color: #8c6723; border-bottom: 1px solid #e2d3b5; padding-bottom: 4px; }
+  .preview { width: 100%; max-height: 280px; object-fit: contain; background: #0a0a0a; border-radius: 8px; margin-bottom: 14px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #ececec; font-size: 13px; vertical-align: top; }
+  th { color: #555; font-weight: 600; width: 40%; }
+  .led-dot { display: inline-block; width: 13px; height: 13px; border-radius: 50%; background: ${ledColor}; border: 1px solid #999; vertical-align: middle; }
+  .notes-box { background: #fafafa; border: 1px solid #e5e5e5; border-radius: 6px; padding: 8px 12px; margin-top: 6px; white-space: pre-wrap; }
+  .footer { margin-top: 24px; font-size: 11px; color: #777; border-top: 1px solid #eee; padding-top: 8px; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">ART<span>BAR</span> SOLUTIONS</div>
+    <div class="date">${dateStr}</div>
+  </div>
+  <h1>${isEn ? '3D Bar Project Specification' : 'Specyfikacja techniczna projektu baru 3D'}</h1>
+  ${previewSrc ? `<img class="preview" src="${previewSrc}" alt="3D Bar">` : ''}
+
+  <h2>${isEn ? 'YOUR PROJECT' : 'TWÓJ PROJEKT'}</h2>
+  <table>
+    <tr><th>${isEn ? 'Front length' : 'Długość frontu'}</th><td><strong>${lenStr} m</strong></td></tr>
+    <tr><th>${isEn ? 'Modules' : 'Moduły'}</th><td><strong>${esc(t('modules_breakdown', { total: totalBar, straight: stats.BAR_STRAIGHT, corners: stats.BAR_CORNER }))}</strong></td></tr>
+    <tr><th>${isEn ? 'Back shelves' : 'Regały zaplecza'}</th><td><strong>${stats.BACK_SHELF}</strong></td></tr>
+    <tr><th>${isEn ? 'Fridges' : 'Lodówki'}</th><td><strong>${totalFridges}</strong></td></tr>
+    <tr><th>${isEn ? 'LED lighting' : 'Podświetlenie LED'}</th><td><span class="led-dot"></span></td></tr>
+  </table>
+
+  <h2>${isEn ? 'CONTACT DETAILS' : 'DANE KONTAKTOWE'}</h2>
+  <table>
+    <tr><th>${isEn ? 'Full name' : 'Imię i nazwisko'}</th><td>${esc(name) || emptyVal}</td></tr>
+    <tr><th>${isEn ? 'Company / organizer' : 'Firma / organizator'}</th><td>${esc(company) || emptyVal}</td></tr>
+    <tr><th>${isEn ? 'E-mail' : 'E-mail'}</th><td>${esc(email) || emptyVal}</td></tr>
+    <tr><th>${isEn ? 'Phone' : 'Telefon'}</th><td>${esc(phone) || emptyVal}</td></tr>
+  </table>
+
+  <h2>${isEn ? 'EVENT' : 'WYDARZENIE'}</h2>
+  <table>
+    <tr><th>${isEn ? 'Event type' : 'Rodzaj eventu'}</th><td>${esc(eventType) || emptyVal}</td></tr>
+    <tr><th>${isEn ? 'Estimated guests' : 'Szacowana liczba gości'}</th><td>${esc(guests) || emptyVal}</td></tr>
+    <tr><th>${isEn ? 'Start date' : 'Data rozpoczęcia'}</th><td>${esc(eventDate) || emptyVal}</td></tr>
+    <tr><th>${isEn ? 'Rental days' : 'Liczba dni wynajmu'}</th><td>${esc(days) || emptyVal}</td></tr>
+    <tr><th>${isEn ? 'Event location' : 'Miejsce wydarzenia'}</th><td>${esc(location) || emptyVal}</td></tr>
+  </table>
+
+  <h2>${isEn ? 'GRAPHICS & ADDITIONAL SERVICES' : 'GRAFIKA I DODATKOWE USŁUGI'}</h2>
+  <table>
+    <tr><th>${isEn ? 'Bar front graphics' : 'Grafika na frontach baru'}</th><td>${esc(graphicsText)}</td></tr>
+    <tr><th>${isEn ? 'Additional services' : 'Dodatkowe usługi'}</th><td>${esc(servicesText)}</td></tr>
+  </table>
+
+  <h2>${isEn ? 'NOTES' : 'UWAGI'}</h2>
+  <div class="notes-box">${esc(notes) || emptyVal}</div>
+
+  <div class="footer">ArtBar Solutions · https://artbar.com.pl · eventy@artbar.com.pl</div>
+</body>
+</html>`);
+            printWin.document.close();
+            printWin.focus();
+            setTimeout(() => { printWin.print(); }, 250);
+        });
+
+        // Obsługa przycisku [ Dodaj plik ] dla własnej grafiki w formularzu wyceny
+        const btnGfxFile = document.getElementById('btn-quote-gfx-file');
+        const inputGfxFile = document.getElementById('quote-gfx-file-input');
+        const labelGfxFile = document.getElementById('quote-gfx-file-name');
+        const radioGfxOwn = document.getElementById('quote-gfx-own');
+
+        btnGfxFile?.addEventListener('click', () => {
+            if (radioGfxOwn) radioGfxOwn.checked = true;
+            inputGfxFile?.click();
+        });
+        inputGfxFile?.addEventListener('change', () => {
+            const file = inputGfxFile.files?.[0];
+            if (file && labelGfxFile) {
+                labelGfxFile.textContent = file.name;
+                labelGfxFile.removeAttribute('data-i18n');
+            }
+        });
+
+        // Obsługa wysłania formularza kontaktowego
+        formSaveSend?.addEventListener('submit', (e) => {
+            e.preventDefault();
+
+            const name = document.getElementById('quote-name')?.value.trim() || '';
+            const company = document.getElementById('quote-company')?.value.trim() || '';
+            const email = document.getElementById('quote-email')?.value.trim() || '';
+            const phone = document.getElementById('quote-phone')?.value.trim() || '';
+            const eventType = document.getElementById('quote-event-type')?.value || '';
+            const guests = document.getElementById('quote-guests')?.value.trim() || '';
+            const date = document.getElementById('quote-event-date')?.value || '';
+            const days = document.getElementById('quote-days')?.value || '1';
+            const location = document.getElementById('quote-location')?.value.trim() || '';
+            const graphicsChoice = document.querySelector('input[name="quote-graphics"]:checked')?.value || 'standard';
+            const graphicsFileName = inputGfxFile?.files?.[0]?.name || '';
+            const services = Array.from(document.querySelectorAll('input[name="quote-services"]:checked')).map(cb => cb.value);
+            const notes = document.getElementById('quote-notes')?.value.trim() || '';
+            const marketingConsent = !!document.getElementById('quote-marketing-consent')?.checked;
+
+            const stats = this.barBuilder.getStats();
+            const ledSettings = this.ledManager.getSettings();
+            const ledColor = ledSettings?.color || '#facb7d';
+
+            const quotePayload = {
+                client: { name, company, email, phone, eventType, guests, date, days, location, graphicsChoice, graphicsFileName, services, notes, marketingConsent },
+                spec: {
+                    totalFrontMeters: stats.totalFrontMeters.toFixed(1),
+                    modulesCount: stats.BAR_STRAIGHT + stats.BAR_CORNER,
+                    straightModules: stats.BAR_STRAIGHT,
+                    cornerModules: stats.BAR_CORNER,
+                    backShelves: stats.BACK_SHELF,
+                    backFridges: stats.BACK_FRIDGE + stats.BACK_FRIDGE_SLIM,
+                    ledColor: ledColor
+                },
+                projectData: this.currentExportedData,
+                timestamp: new Date().toISOString()
+            };
+
+            // Zapisz kopię w pamięci przeglądarki
+            try {
+                localStorage.setItem('artbar_last_quote', JSON.stringify(quotePayload));
+            } catch (_) {}
+
+            // Przygotowanie linku mailto (zgodnego ze wszystkimi klientami pocztowymi)
+            const mailtoHref = getTranslatedMailto({
+                name,
+                company,
+                email,
+                phone,
+                eventType,
+                guests,
+                date,
+                days,
+                location,
+                graphicsChoice,
+                graphicsFileName,
+                services,
+                notes,
+                stats,
+                ledColor
+            });
+
+            const mailtoLink = document.getElementById('quote-mailto-link');
+            if (mailtoLink) {
+                mailtoLink.href = mailtoHref;
+            }
+
+            // Komunikacja z oknem rodzica (jeśli konfigurator jest osadzony w iframe na stronie głównej)
+            if (window.parent && window.parent !== window) {
+                try {
+                    window.parent.postMessage({ type: 'ARTBAR_QUOTE_SUBMITTED', payload: quotePayload }, '*');
+                } catch (_) {}
+            }
+
+            // Przełączenie na ekran potwierdzenia sukcesu
+            formSaveSend.style.display = 'none';
+            if (successScreen) successScreen.style.display = 'flex';
+            this.showToast(t('toast_quote_submitted'));
+        });
+    }
+
+    setActiveViewBtn(btn) {
+        document.querySelectorAll('#btn-view-orbit, #btn-view-top, #btn-view-ortho').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+    }
+
+    animateCamera(targetPos, targetLookAt) {
+        const startPos = this.camera.position.clone();
+        const startTarget = this.controls.target.clone();
+        const duration = 600;
+        const startTime = performance.now();
+
+        const anim = (now) => {
+            const elapsed = now - startTime;
+            const progress = Math.min(elapsed / duration, 1.0);
+            const ease = 0.5 - Math.cos(progress * Math.PI) / 2; // InOutQuad
+
+            this.camera.position.lerpVectors(startPos, targetPos, ease);
+            this.controls.target.lerpVectors(startTarget, targetLookAt, ease);
+            this.controls.update();
+
+            if (progress < 1.0) {
+                requestAnimationFrame(anim);
+            }
+        };
+        requestAnimationFrame(anim);
+    }
+
+    updateUIStats(stats) {
+        const unit = t('unit_pcs');
+        // Panel podsumowania
+        const sumStraight = document.getElementById('sum-straight');
+        if (sumStraight) sumStraight.textContent = `${stats.BAR_STRAIGHT} ${unit}`;
+
+        const sumCorners = document.getElementById('sum-corners');
+        if (sumCorners) sumCorners.textContent = `${stats.BAR_CORNER} ${unit}`;
+
+        const sumShelves = document.getElementById('sum-shelves');
+        if (sumShelves) sumShelves.textContent = `${stats.BACK_SHELF} ${unit}`;
+
+        const sumFridges = document.getElementById('sum-fridges');
+        if (sumFridges) sumFridges.textContent = `${stats.BACK_FRIDGE} ${unit}`;
+
+        const sumFridgesSlim = document.getElementById('sum-fridges-slim');
+        if (sumFridgesSlim) sumFridgesSlim.textContent = `${stats.BACK_FRIDGE_SLIM || 0} ${unit}`;
+
+        const sumTotalLength = document.getElementById('sum-total-length');
+        if (sumTotalLength) sumTotalLength.textContent = `${stats.totalFrontMeters.toFixed(1)} m`;
+
+        // Automatycznie zaktualizuj podział panoramy na ciągach barów po każdej zmianie na scenie
+        if (this.brandingManager && this.brandingManager.isBackgroundEnabled) {
+            this.brandingManager.updateFrontPanoramas();
+        }
+    }
+
+    showToast(message) {
+        const container = document.getElementById('toast-container');
+        const toast = document.createElement('div');
+        toast.className = 'toast';
+        toast.textContent = message;
+        container.appendChild(toast);
+
+        setTimeout(() => {
+            toast.style.opacity = '0';
+            toast.style.transform = 'translateY(10px)';
+            toast.style.transition = 'all 0.3s ease';
+            setTimeout(() => toast.remove(), 300);
+        }, 3200);
+    }
+
+    onResize() {
+        const aspect = window.innerWidth / window.innerHeight;
+        this.perspCamera.aspect = aspect;
+        this.perspCamera.updateProjectionMatrix();
+        this.updateOrthoFrustum();
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    updateRadialMenuPosition() {
+        const menu = document.getElementById('radial-action-menu');
+        if (!menu) return;
+
+        if (!this.barBuilder.selectedModule) {
+            if (menu.classList.contains('visible')) {
+                menu.classList.remove('visible');
+            }
+            return;
+        }
+
+        const anchor = this.barBuilder.getSelectedModuleAnchor();
+        if (!anchor) {
+            menu.classList.remove('visible');
+            return;
+        }
+
+        const projected = anchor.clone().project(this.camera);
+
+        // Jeśli punkt znajduje się za płaszczyzną kamery (niewidoczny), ukryj
+        if (projected.z > 1.0) {
+            menu.classList.remove('visible');
+            return;
+        }
+
+        const rawX = (projected.x * 0.5 + 0.5) * window.innerWidth;
+        const rawY = (-(projected.y * 0.5) + 0.5) * window.innerHeight;
+
+        // Marginesy ekranowe dostosowane do rozmiaru wyświetlacza (smartfon vs desktop)
+        const isMobile = window.innerWidth <= 768;
+        const marginX = isMobile ? 105 : 135;
+        const marginTop = isMobile ? 115 : 140;
+        const marginBottom = isMobile ? 75 : 85;
+
+        const screenX = Math.max(marginX, Math.min(window.innerWidth - marginX, rawX));
+        const screenY = Math.max(marginTop, Math.min(window.innerHeight - marginBottom, rawY));
+
+        menu.style.left = `${screenX}px`;
+        menu.style.top = `${screenY}px`;
+        if (!menu.classList.contains('visible')) {
+            menu.classList.add('visible');
+        }
+    }
+
+    hideRadialMenu() {
+        const menu = document.getElementById('radial-action-menu');
+        if (menu) menu.classList.remove('visible');
+    }
+
+    setupAiGenerator() {
+        const stylesContainer = document.getElementById('ai-styles-container');
+        const promptInput = document.getElementById('ai-prompt-input');
+        const btnGenerate = document.getElementById('btn-ai-generate');
+        const btnGenerateTxt = document.getElementById('ai-generate-btn-text');
+        const progressBox = document.getElementById('ai-progress-box');
+        const progressFill = document.getElementById('ai-progress-fill');
+        const progressStatus = document.getElementById('ai-progress-status');
+
+        const previewBox = document.getElementById('ai-preview-box');
+        const previewImg = document.getElementById('ai-preview-img');
+        const btnApply = document.getElementById('btn-ai-apply');
+        const btnReroll = document.getElementById('btn-ai-reroll');
+        const btnDownload = document.getElementById('btn-ai-download');
+
+        const historySection = document.getElementById('ai-history-section');
+        const historyContainer = document.getElementById('ai-history-container');
+
+        const btnToggleSettings = document.getElementById('btn-ai-toggle-settings');
+        const settingsPanel = document.getElementById('ai-settings-panel');
+        const selectProvider = document.getElementById('ai-select-provider');
+        
+        // ComfyUI elementy
+        const rowComfyUrl = document.getElementById('ai-row-comfy-url');
+        const inputComfyUrl = document.getElementById('ai-input-comfy-url');
+        const rowComfyCkpt = document.getElementById('ai-row-comfy-ckpt');
+        const selectComfyCkpt = document.getElementById('ai-select-comfy-ckpt');
+
+        // Chmura i SD WebUI
+        const rowCloudKey = document.getElementById('ai-row-cloud-key');
+        const inputApiKey = document.getElementById('ai-input-api-key');
+        const rowLocalUrl = document.getElementById('ai-row-local-url');
+        const inputLocalUrl = document.getElementById('ai-input-local-url');
+        
+        const toggleSeamless = document.getElementById('ai-toggle-seamless');
+        const selectAspect = document.getElementById('ai-select-aspect');
+
+        const updateProviderRows = (prov) => {
+            if (rowComfyUrl) rowComfyUrl.style.display = prov === 'comfyui' ? 'flex' : 'none';
+            if (rowComfyCkpt) rowComfyCkpt.style.display = prov === 'comfyui' ? 'flex' : 'none';
+            if (rowCloudKey) rowCloudKey.style.display = prov === 'cloud' ? 'flex' : 'none';
+            if (rowLocalUrl) rowLocalUrl.style.display = prov === 'automatic1111' ? 'flex' : 'none';
+        };
+
+        const statusBadge = document.getElementById('ai-comfy-status-badge');
+        const btnRefreshComfy = document.getElementById('ai-btn-refresh-comfy');
+
+        const updateComfyStatusUI = async () => {
+            if (statusBadge) {
+                statusBadge.className = 'ai-comfy-badge';
+                statusBadge.textContent = '🔄 Wykrywanie instancji ComfyUI...';
+            }
+            const info = await this.aiTextureService.checkComfyUiConnection();
+            if (info.ok) {
+                if (statusBadge) {
+                    statusBadge.className = 'ai-comfy-badge connected';
+                    const devName = info.devices?.[0]?.name ? info.devices[0].name.replace(/^cuda:\d+\s*/, '').split(':')[0].trim() : 'GPU';
+                    statusBadge.textContent = `🟢 Połączono: ${info.type} (port ${info.port}) • ${devName}`;
+                }
+                if (inputComfyUrl) inputComfyUrl.value = this.aiTextureService.comfyUiUrl;
+            } else {
+                if (statusBadge) {
+                    statusBadge.className = 'ai-comfy-badge disconnected';
+                    statusBadge.textContent = `🔴 ComfyUI nie odpowiada (sprawdź czy aplikacja jest włączona)`;
+                }
+            }
+            await loadComfyCheckpoints();
+        };
+
+        const loadComfyCheckpoints = async () => {
+            if (!selectComfyCkpt) return;
+            selectComfyCkpt.innerHTML = '<option value="">(Wyszukiwanie modeli na ComfyUI...)</option>';
+            const models = await this.aiTextureService.fetchComfyUiCheckpoints();
+            if (models && models.length > 0) {
+                selectComfyCkpt.innerHTML = '';
+                models.forEach(item => {
+                    const name = typeof item === 'object' ? item.name : item;
+                    const label = typeof item === 'object' ? item.label : item;
+                    const opt = document.createElement('option');
+                    opt.value = name;
+                    opt.textContent = label;
+                    if (name === this.aiTextureService.comfyUiCheckpoint) opt.selected = true;
+                    selectComfyCkpt.appendChild(opt);
+                });
+            } else {
+                selectComfyCkpt.innerHTML = '<option value="">(Brak modeli - umieść model w models/checkpoints)</option>';
+            }
+        };
+
+        btnRefreshComfy?.addEventListener('click', (e) => {
+            e.preventDefault();
+            updateComfyStatusUI();
+        });
+
+        // Inicjalizacja pól ustawień z AiTextureService
+        if (selectProvider) {
+            selectProvider.value = this.aiTextureService.provider;
+            updateProviderRows(this.aiTextureService.provider);
+            if (this.aiTextureService.provider === 'comfyui') {
+                updateComfyStatusUI();
+            }
+        }
+        if (inputComfyUrl) inputComfyUrl.value = this.aiTextureService.comfyUiUrl;
+        if (inputApiKey) inputApiKey.value = this.aiTextureService.stabilityApiKey;
+        if (inputLocalUrl) inputLocalUrl.value = this.aiTextureService.localWebUiUrl;
+        if (toggleSeamless) toggleSeamless.checked = this.aiTextureService.isSeamless;
+        if (selectAspect) selectAspect.value = this.aiTextureService.aspectRatioId;
+
+        // Renderowanie kafelków stylów architektonicznych
+        if (stylesContainer) {
+            stylesContainer.innerHTML = '';
+            AI_STYLE_PRESETS.forEach(style => {
+                const card = document.createElement('div');
+                card.className = `ai-style-card ${style.id === this.aiTextureService.activeStyleId ? 'active' : ''}`;
+                card.dataset.styleId = style.id;
+                card.title = `${style.desc}`;
+                card.innerHTML = `
+                    <div class="ai-style-icon">${style.icon}</div>
+                    <div class="ai-style-name">${style.name}</div>
+                `;
+                card.addEventListener('click', () => {
+                    stylesContainer.querySelectorAll('.ai-style-card').forEach(c => c.classList.remove('active'));
+                    card.classList.add('active');
+                    this.aiTextureService.setStyle(style.id);
+                });
+                stylesContainer.appendChild(card);
+            });
+        }
+
+        // Przełączanie widoczności panelu ustawień silnika
+        btnToggleSettings?.addEventListener('click', () => {
+            const isOpen = settingsPanel.style.display === 'flex';
+            settingsPanel.style.display = isOpen ? 'none' : 'flex';
+            btnToggleSettings.classList.toggle('active', !isOpen);
+            if (!isOpen && this.aiTextureService.provider === 'comfyui') {
+                updateComfyStatusUI();
+            }
+        });
+
+        // Zmiana dostawcy (ComfyUI / Cloud / Automatic1111 / Demo)
+        selectProvider?.addEventListener('change', (e) => {
+            const prov = e.target.value;
+            this.aiTextureService.setProvider(prov);
+            updateProviderRows(prov);
+
+            if (prov === 'comfyui') {
+                updateComfyStatusUI();
+                this.showToast('Wybrano lokalne ComfyUI (GPU).');
+            } else if (prov === 'cloud') {
+                this.showToast('Wybrano chmurę Stability AI (SDXL). Wprowadź klucz API.');
+            } else if (prov === 'automatic1111') {
+                this.showToast('Wybrano lokalne WebUI AUTOMATIC1111 (http://127.0.0.1:7860).');
+            } else {
+                this.showToast('Wybrano szybki tryb demonstracyjny (nie wymaga kluczy ani GPU).');
+            }
+        });
+
+        // Zapis wartości konfiguracyjnych
+        inputComfyUrl?.addEventListener('input', (e) => {
+            this.aiTextureService.setComfyUiUrl(e.target.value);
+        });
+        selectComfyCkpt?.addEventListener('change', (e) => {
+            this.aiTextureService.setComfyUiCheckpoint(e.target.value);
+        });
+        inputApiKey?.addEventListener('input', (e) => {
+            this.aiTextureService.setApiKey(e.target.value);
+        });
+        inputLocalUrl?.addEventListener('input', (e) => {
+            this.aiTextureService.setLocalUrl(e.target.value);
+        });
+
+        // Bezszwowość i format
+        toggleSeamless?.addEventListener('change', (e) => {
+            this.aiTextureService.isSeamless = e.target.checked;
+        });
+        selectAspect?.addEventListener('change', (e) => {
+            this.aiTextureService.setAspectRatio(e.target.value);
+        });
+
+        // Wskaźnik postępu
+        this.aiTextureService.onStatusUpdate = ({ message, percent }) => {
+            if (progressFill) progressFill.style.width = `${percent}%`;
+            if (progressStatus) progressStatus.textContent = message;
+        };
+
+        const renderHistory = () => {
+            if (!historyContainer || !historySection) return;
+            if (this.aiTextureService.history.length === 0) {
+                historySection.style.display = 'none';
+                return;
+            }
+            historySection.style.display = 'flex';
+            historyContainer.innerHTML = '';
+            this.aiTextureService.history.forEach((item, idx) => {
+                const hCard = document.createElement('div');
+                hCard.className = `ai-history-card ${idx === 0 ? 'active' : ''}`;
+                hCard.title = `${item.prompt} (${new Date(item.timestamp).toLocaleTimeString()})`;
+                hCard.innerHTML = `<img src="${item.dataUrl}" alt="Wariant AI ${idx + 1}">`;
+                hCard.addEventListener('click', () => {
+                    historyContainer.querySelectorAll('.ai-history-card').forEach(c => c.classList.remove('active'));
+                    hCard.classList.add('active');
+                    this.aiTextureService.currentResult = item;
+                    if (previewImg) previewImg.src = item.dataUrl;
+                    if (previewBox) previewBox.style.display = 'flex';
+                    this.brandingManager.applyAiTexture(item.dataUrl, item, () => {
+                        const toggle = document.getElementById('toggle-panorama-enable');
+                        if (toggle && !toggle.checked) toggle.checked = true;
+                        document.querySelectorAll('.panorama-card').forEach(c => c.classList.remove('active'));
+                        this.showToast('Zastosowano grafikę z historii na 3D.');
+                    });
+                });
+                historyContainer.appendChild(hCard);
+            });
+        };
+
+        // Metoda przywracająca stan generatora AI przy wczytaniu pliku projektu .json
+        this.restoreAiGeneratorFromProject = (aiMeta, dataUrl) => {
+            if (!aiMeta || !dataUrl) return;
+            const item = {
+                dataUrl: dataUrl,
+                prompt: aiMeta.prompt || 'Projekt Artbar AI',
+                styleId: aiMeta.styleId || 'marble_gold',
+                isSeamless: aiMeta.isSeamless !== false,
+                aspectRatioId: aiMeta.aspectRatioId || 'bar_1x',
+                spanModules: aiMeta.spanModules || 1,
+                provider: aiMeta.provider || 'comfyui',
+                timestamp: aiMeta.timestamp || Date.now()
+            };
+            this.aiTextureService.currentResult = item;
+            this.aiTextureService.addToHistory(item);
+            if (previewImg) previewImg.src = dataUrl;
+            if (previewBox) previewBox.style.display = 'flex';
+            if (promptInput && aiMeta.prompt) promptInput.value = aiMeta.prompt;
+            if (aiMeta.styleId) {
+                this.aiTextureService.setStyle(aiMeta.styleId);
+                stylesContainer?.querySelectorAll('.ai-style-card').forEach(c => {
+                    c.classList.toggle('active', c.dataset.styleId === aiMeta.styleId);
+                });
+            }
+            if (aiMeta.aspectRatioId && selectAspect) {
+                selectAspect.value = aiMeta.aspectRatioId;
+                this.aiTextureService.setAspectRatio(aiMeta.aspectRatioId);
+            }
+            renderHistory();
+        };
+
+        const doGenerate = async () => {
+            if (this.aiTextureService.isGenerating) return;
+
+            const userText = promptInput?.value || '';
+            if (btnGenerate) btnGenerate.disabled = true;
+            if (btnGenerateTxt) btnGenerateTxt.textContent = 'Generowanie tła AI...';
+            if (progressBox) progressBox.style.display = 'flex';
+            if (progressFill) progressFill.style.width = '10%';
+
+            try {
+                const result = await this.aiTextureService.generateTexture(userText);
+
+                // Pokaż podgląd
+                if (previewBox) previewBox.style.display = 'flex';
+                if (previewImg) previewImg.src = result.dataUrl;
+
+                // Automatycznie zastosuj na bary 3D w scenie
+                this.brandingManager.applyAiTexture(result.dataUrl, result, () => {
+                    const toggle = document.getElementById('toggle-panorama-enable');
+                    if (toggle && !toggle.checked) toggle.checked = true;
+                    document.querySelectorAll('.panorama-card').forEach(c => c.classList.remove('active'));
+                    
+                    // Dopasuj długość fali/modułów do wybranej proporcji (1 moduł, 2 moduły lub 3 moduły)
+                    if (result.spanModules) {
+                        this.brandingManager.setBackgroundSpan(result.spanModules);
+                        const sliderSpan = document.getElementById('slider-panorama-span');
+                        const valSpan = document.getElementById('val-panorama-span');
+                        if (sliderSpan) sliderSpan.value = result.spanModules;
+                        if (valSpan) valSpan.textContent = `${result.spanModules} barów (${(result.spanModules * 1.5).toFixed(1)} m)`;
+                    }
+                });
+
+                renderHistory();
+                this.showToast('Tło AI zostało pomyślnie wygenerowane i nałożone na bary 3D!');
+            } catch (err) {
+                console.error('Błąd generacji AI:', err);
+                this.showToast(`Błąd generacji AI: ${err.message}`);
+                alert(`Błąd generacji AI: ${err.message}`);
+            } finally {
+                if (btnGenerate) btnGenerate.disabled = false;
+                if (btnGenerateTxt) btnGenerateTxt.textContent = 'Generuj tło frontu AI';
+                setTimeout(() => {
+                    if (progressBox) progressBox.style.display = 'none';
+                }, 1200);
+            }
+        };
+
+        btnGenerate?.addEventListener('click', doGenerate);
+        btnReroll?.addEventListener('click', doGenerate);
+
+        btnApply?.addEventListener('click', () => {
+            const cur = this.aiTextureService.currentResult;
+            if (cur && cur.dataUrl) {
+                this.brandingManager.applyAiTexture(cur.dataUrl, cur, () => {
+                    const toggle = document.getElementById('toggle-panorama-enable');
+                    if (toggle && !toggle.checked) toggle.checked = true;
+                    document.querySelectorAll('.panorama-card').forEach(c => c.classList.remove('active'));
+                    this.showToast('Zastosowano grafikę AI na frontach baru.');
+                });
+            }
+        });
+
+        btnDownload?.addEventListener('click', () => {
+            const cur = this.aiTextureService.currentResult;
+            if (cur && cur.dataUrl) {
+                const timestamp = new Date().toISOString().slice(0, 10);
+                this.aiTextureService.downloadImage(cur.dataUrl, `artbar-tlo-ai-${cur.styleId}-${timestamp}.png`);
+                this.showToast('Pobieranie grafiki AI w wysokiej rozdzielczości...');
+            }
+        });
+    }
+
+    animate() {
+        requestAnimationFrame(() => this.animate());
+
+        this.controls.update();
+        this.barBuilder.update(0.016);
+        this.updateRadialMenuPosition();
+        this.renderer.render(this.scene, this.camera);
+    }
+}
+
+// Bezpieczne uruchomienie aplikacji (działa natychmiast, nawet jeśli DOMContentLoaded już minął)
+function startApp() {
+    if (!window.app) {
+        console.log('[ARTBAR] Inicjalizacja ArtbarApp...');
+        window.app = new ArtbarApp();
+        window.showToast = (msg) => window.app.showToast(msg);
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startApp);
+} else {
+    startApp();
+}

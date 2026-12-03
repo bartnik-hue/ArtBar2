@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Konfigurator baru 3D | Art Bar Solutions</title>
+  <meta name="description" content="Zaprojektuj bar modułowy w 3D. Wybierz układ, wykończenie i oświetlenie, a następnie pobierz specyfikację projektu.">
+  <link rel="icon" href="assets/logos/cropped-ArtBar-Solutions_jpg_10-32x32.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/site-pages.css">
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: #080808;
+      color: #f5efe6;
+      font: 400 1rem/1.6 Montserrat, system-ui, sans-serif;
+    }
+
+    main {
+      width: min(100% - 48px, 1680px);
+      margin-inline: auto;
+      padding-block: clamp(24px, 4vw, 56px) 32px;
+    }
+
+    .configurator-heading {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px 32px;
+      align-items: flex-end;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      margin: 0;
+      font: 700 clamp(2rem, 4vw, 3.75rem)/1.12 "Playfair Display", Georgia, serif;
+    }
+
+    .configurator-heading p {
+      max-width: 62ch;
+      margin: 10px 0 0;
+      color: #d3c8b9;
+    }
+
+    .configurator-new-tab {
+      color: #facb7d;
+      padding: 8px 14px;
+      border: 1px solid rgb(250 203 125 / 45%);
+      border-radius: 6px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .configurator-new-tab:hover,
+    .configurator-new-tab:focus-visible {
+      background: #facb7d;
+      color: #080808;
+    }
+
+    .configurator-frame {
+      display: block;
+      width: 100%;
+      height: clamp(640px, 78svh, 1150px);
+      border: 1px solid rgb(250 203 125 / 28%);
+      border-radius: 12px;
+      background: #111;
+    }
+
+    @media (max-width: 700px) {
+      main { width: calc(100% - 20px); }
+      .configurator-heading { padding-inline: 4px; }
+      .configurator-frame { height: max(540px, 78svh); }
+    }
+  </style>
+  <script src="assets/configurator-contact.js" defer></script>
+</head>
+<body>
+  <header class="site-page-header">
+    <div class="site-page-header-inner">
+      <a class="site-page-brand" href="index.html">
+        <img src="assets/logos/ArtBar-Solutions_svg_6.svg" alt="Art Bar Solutions — strona główna" width="70" height="56">
+      </a>
+      <nav class="site-page-nav" aria-label="Nawigacja główna">
+        <a href="index.html#aktualnosci">Aktualności</a>
+        <a href="index.html#o-nas">O nas</a>
+        <a href="index.html#oferta">Oferta</a>
+        <a href="konfigurator.html" aria-current="page">Konfigurator baru 3D</a>
+        <a href="realizacje/">Realizacje</a>
+        <a href="index.html#kontakt">Kontakt</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <div class="configurator-heading">
+      <div>
+        <h1>Konfigurator baru 3D</h1>
+        <p>Wybierz układ, dodaj moduły, ustaw oświetlenie LED i dopasuj grafikę do swojego wydarzenia.</p>
+      </div>
+      <a class="configurator-new-tab" href="konfigurator/index.html?lang=pl&amp;v=92" target="_blank" rel="noopener noreferrer">Otwórz w nowej karcie</a>
+    </div>
+    <iframe id="configurator-iframe" class="configurator-frame" src="konfigurator/index.html?lang=pl&amp;v=92" title="Interaktywny konfigurator baru 3D" allow="fullscreen"></iframe>
+  </main>
+</body>
+</html>

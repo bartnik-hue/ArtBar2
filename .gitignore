@@ -1,0 +1,44 @@
+# Operating System
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 3D working files
+*.blend
+*.blend1
+
+# Unused original large media backups
+*-original.mp4
+*.zip
+_ARCHIWUM/
+assets/aktualnosci_materialy/
+
+# Dependencies and caches
+node_modules/
+__pycache__/
+*.pyc
+
+# Narzedzia pomocnicze i robocze (offline)
+scratch/
+archive/
+*-test.html
+*-preview.html
+*-opcje.html
+bar-tuning.html
+linie-artbar.html
+menu-piktogramy-opcje.html
+namioty-kadrowanie-opcje.html
+preview_partner_logos.html
+ramki-artbar.html
+server-3d.js
+symbol.svg
+package.json
+package-lock.json
+porownywarka-aktualnosci.html
+aktualizuj-porownywarke.bat
+aktualizuj-porownywarke.py
+comparison_data.json
+narzedzie-kadrowania.html
+foto-selektor.html
+nowakoncepcja/
+Pobrane_Pliki_DOC_Aktualnosci_2026/
