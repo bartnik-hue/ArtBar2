@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="pl" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kontakt i wycena — Art Bar Solutions</title>
+  <link rel="canonical" href="https://artbar.com.pl/kontakt.html">
+  <meta name="description" content="Porozmawiajmy o Twoim evencie. Zapytaj o wycenę strefy barowej, produkcji wydarzenia, namiotów lub lodu.">
+  <link rel="icon" type="image/jpeg" href="assets/logos/cropped-ArtBar-Solutions_jpg_10-32x32.jpg">
+
+
+
+  <!-- Import Map dla Three.js (moduły 3D MDS) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+
+  <!-- Google Fonts: Cinzel & Montserrat -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,300&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,600;1,700&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          screens: {
+            '3xl': '1920px',
+            '4k': '2560px',
+            'uhd': '3840px'
+          }
+        }
+      }
+    };
+  </script>
+
+  <link rel="stylesheet" href="assets/main-header.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <script defer src="assets/main-header.js"></script>
+
+</head>
+<body data-page="kontakt" class="selection:bg-[#FACB7D] selection:text-black">
+  <!-- ══════════════════════════════════════════════
+       PRELOADER STRONY (ZŁOTE KWADRATY ARTBAR)
+  ══════════════════════════════════════════════ -->
+  <!-- ══════════════════════════════════════════════
+       NAWIGACJA / HEADER
+  ══════════════════════════════════════════════ -->
+  <header id="main-header" class="fixed top-0 left-0 right-0 z-50 transition-all duration-300 bg-[#030303]/85 backdrop-blur-md border-b border-[#FACB7D]/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-24 flex items-center justify-between gap-4">
+      
+      <!-- LOGO (POWIĘKSZONE 2x) -->
+      <a href="index.html" class="flex items-center gap-3 group py-1 shrink-0">
+        <img src="assets/logos/ArtBar-Solutions_svg_6.svg" alt="ArtBar Solutions Logo" class="h-14 sm:h-16 lg:h-16 xl:h-20 w-auto transition-transform duration-300 group-hover:scale-105 filter brightness-110 drop-shadow-[0_0_18px_rgba(250,203,125,0.45)]">
+      </a>
+
+      <!-- MENU DESKTOP -->
+      <nav class="hidden lg:flex items-center header-desktop-nav uppercase font-medium text-[#f5efe6]/70 shrink-0">
+        <a href="index.html#oferta" class="hover:text-[#FACB7D] transition-colors whitespace-nowrap">Oferta</a>
+        <a href="aktualnosci.html" class="hover:text-[#FACB7D] transition-colors whitespace-nowrap">Aktualności</a>
+        <a href="o-nas.html" class="hover:text-[#FACB7D] transition-colors whitespace-nowrap">O nas</a>
+        <a href="konfigurator.html" class="hover:text-[#FACB7D] transition-colors whitespace-nowrap">Konfigurator baru 3D</a>
+        <a href="realizacje/" class="hover:text-[#FACB7D] transition-colors whitespace-nowrap">Realizacje</a>
+        <a href="kontakt.html" aria-current="page" class="text-[#FACB7D] hover:text-[#FACB7D] transition-colors whitespace-nowrap">Kontakt</a>
+      </nav>
+
+      <!-- PRAWA STRONA: JĘZYK + TELEFON & SOCIAL MEDIA + PRZYCISK 3D -->
+      <div class="hidden lg:flex items-center gap-3 xl:gap-5 shrink-0">
+        
+        <!-- PRZEŁĄCZNIK JĘZYKA (PL / EN) DESKTOP -->
+        <div class="flex items-center rounded-full bg-white/5 border border-[#FACB7D]/30 p-0.5 text-[11px] font-mono tracking-wider select-none">
+          <span class="px-2.5 py-1 rounded-full bg-[#FACB7D] text-black font-bold shadow-sm" title="Język: Polski">PL</span>
+          <span class="px-2.5 py-1 rounded-full text-[#f5efe6]/35 cursor-not-allowed select-none" title="Wersja angielska w przygotowaniu">EN</span>
+        </div>
+
+        <!-- BLOK: SOCIAL MEDIA (PO LEWEJ) + TELEFONY JEDEN POD DRUGIM (PO PRAWEJ) -->
+        <div class="flex items-center gap-2.5 xl:gap-3.5 shrink-0">
+          
+          <!-- Przyciski social media na lewo od telefonów (Facebook & Instagram) -->
+          <div class="flex items-center gap-1.5">
+            <a href="https://www.facebook.com/ArtBarSolutions" target="_blank" rel="noopener noreferrer" aria-label="Facebook ArtBar" class="w-7 h-7 rounded-full bg-white/5 border border-[#FACB7D]/30 flex items-center justify-center text-[#FACB7D] hover:bg-[#FACB7D] hover:text-black transition-all hover:scale-110 shadow-sm" title="Facebook @ArtBarSolutions">
+              <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+            </a>
+            <a href="https://www.instagram.com/ArtBarSolutions" target="_blank" rel="noopener noreferrer" aria-label="Instagram ArtBar" class="w-7 h-7 rounded-full bg-white/5 border border-[#FACB7D]/30 flex items-center justify-center text-[#FACB7D] hover:bg-[#FACB7D] hover:text-black transition-all hover:scale-110 shadow-sm" title="Instagram @ArtBarSolutions">
+              <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
+            </a>
+          </div>
+
+          <!-- Numery telefonów jeden pod drugim z symbolem słuchawki na środku -->
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-full bg-white/5 border border-[#FACB7D]/30 flex items-center justify-center text-[#FACB7D] flex-shrink-0 shadow-sm">
+              <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M6.62 10.79a15.053 15.053 0 006.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>
+            </div>
+            <div class="flex flex-col text-xs font-mono tracking-wider text-[#FACB7D] leading-[1.35]">
+              <a href="tel:+48880626783" class="hover:underline hover:text-white transition-colors whitespace-nowrap">
+                <span>880 626 783</span>
+              </a>
+              <a href="tel:+48602377502" class="hover:underline hover:text-white transition-colors whitespace-nowrap">
+                <span>602 377 502</span>
+              </a>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+
+      <!-- PRAWA STRONA MOBILE: SOCIALE + JĘZYK + HAMBURGER -->
+      <div class="flex lg:hidden items-center gap-2 sm:gap-3 shrink-0">
+        <!-- Przełącznik języka na pasku mobilnym -->
+        <div class="flex items-center rounded-full bg-white/5 border border-[#FACB7D]/30 p-0.5 text-[10px] font-mono tracking-wider select-none">
+          <span class="px-2 py-0.5 rounded-full bg-[#FACB7D] text-black font-bold shadow-sm">PL</span>
+          <span class="px-2 py-0.5 rounded-full text-[#f5efe6]/35 cursor-not-allowed" title="Wersja angielska w przygotowaniu">EN</span>
+        </div>
+
+        <!-- Ikony social media na pasku mobilnym -->
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <a href="https://www.instagram.com/ArtBarSolutions" target="_blank" rel="noopener noreferrer" aria-label="Instagram ArtBar" class="w-9 h-9 rounded-full bg-white/5 border border-[#FACB7D]/30 flex items-center justify-center text-[#FACB7D] hover:bg-[#FACB7D] hover:text-black transition-all">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
+          </a>
+          <a href="https://www.facebook.com/ArtBarSolutions" target="_blank" rel="noopener noreferrer" aria-label="Facebook ArtBar" class="w-9 h-9 rounded-full bg-white/5 border border-[#FACB7D]/30 flex items-center justify-center text-[#FACB7D] hover:bg-[#FACB7D] hover:text-black transition-all">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+          </a>
+        </div>
+
+        <!-- HAMBURGER MOBILE -->
+        <button id="mobile-menu-btn" type="button" class="text-[#FACB7D] p-2" aria-label="Menu mobilne" aria-controls="mobile-menu" aria-expanded="false">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"></path></svg>
+        </button>
+      </div>
+
+    </div>
+
+    <!-- MOBILE MENU DRAWER -->
+    <div id="mobile-menu" class="hidden lg:hidden bg-[#0a0a0a] border-b border-[#FACB7D]/20 px-6 py-6 space-y-4 text-center">
+      <a href="index.html#oferta" class="block text-sm tracking-widest uppercase hover:text-[#FACB7D]">Oferta</a>
+      <a href="aktualnosci.html" class="block text-sm tracking-widest uppercase hover:text-[#FACB7D]">Aktualności</a>
+      <a href="o-nas.html" class="block text-sm tracking-widest uppercase hover:text-[#FACB7D]">O nas</a>
+      <a href="konfigurator.html" class="block text-sm tracking-widest uppercase hover:text-[#FACB7D]">Konfigurator baru 3D</a>
+      <a href="realizacje/" class="block text-sm tracking-widest uppercase hover:text-[#FACB7D]">Realizacje</a>
+      <a href="kontakt.html" aria-current="page" class="text-[#FACB7D] block text-sm tracking-widest uppercase hover:text-[#FACB7D]">Kontakt</a>
+      <div class="pt-4 border-t border-white/10 space-y-3">
+        <!-- Przełącznik języka w drawerze -->
+        <div class="flex items-center justify-center gap-2 pt-1 pb-2 select-none">
+          <span class="px-4 py-1.5 rounded-full bg-[#FACB7D] text-black font-bold text-xs font-mono shadow-sm">PL</span>
+          <span class="px-4 py-1.5 rounded-full bg-white/5 border border-white/10 text-[#f5efe6]/35 text-xs font-mono cursor-not-allowed" title="Wersja angielska w przygotowaniu">EN</span>
+        </div>
+        <div class="flex flex-col gap-1 text-sm font-mono text-[#FACB7D] mb-2">
+          <a href="tel:+48880626783" class="hover:underline">+48 880 626 783</a>
+          <a href="tel:+48602377502" class="hover:underline">+48 602 377 502</a>
+        </div>
+        <a href="konfigurator.html" class="solid-gold-btn block w-full py-3 rounded text-xs font-bold tracking-wider uppercase mb-3">Konfigurator baru 3D</a>
+        <!-- Rząd sociali w menu mobilnym (bez YouTube) -->
+        <div class="flex items-center justify-center gap-3 pt-2">
+          <a href="https://www.instagram.com/ArtBarSolutions" target="_blank" rel="noopener noreferrer" aria-label="Instagram ArtBar" class="w-9 h-9 rounded-full bg-white/5 border border-[#FACB7D]/30 flex items-center justify-center text-[#FACB7D] hover:bg-[#FACB7D] hover:text-black transition-all">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
+          </a>
+          <a href="https://www.facebook.com/ArtBarSolutions" target="_blank" rel="noopener noreferrer" aria-label="Facebook ArtBar" class="w-9 h-9 rounded-full bg-white/5 border border-[#FACB7D]/30 flex items-center justify-center text-[#FACB7D] hover:bg-[#FACB7D] hover:text-black transition-all">
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+          </a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+  <section id="kontakt" class="pt-36 sm:pt-40 pb-24 bg-[#030303] relative">
+    <div class="max-w-7xl mx-auto px-6">
+      
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-16 items-start">
+        
+        <!-- LEWA KOLUMNA: DANE I MISJA -->
+        <div>
+          <span class="text-[#FACB7D] text-xs font-semibold tracking-[0.3em] uppercase block mb-3">Zaplanujmy Twój event</span>
+          <h2 class="font-serif-luxury text-4xl sm:text-5xl font-bold tracking-tight mb-6">
+            Porozmawiajmy o <span class="text-[#FACB7D]">Twoim Evencie</span>
+          </h2>
+          <p class="text-sm text-[#f5efe6]/70 leading-relaxed mb-8 font-light">
+            Bierzemy na siebie organizację, logistykę, technikę, lód i obsługę barów. Niezależnie od tego, czy planujesz kameralny bankiet, czy trzydniowy festiwal na 20 000 osób, przygotujemy całą realizację.
+          </p>
+
+          <div class="space-y-6">
+            <div class="flex items-start gap-4">
+              <div class="w-10 h-10 rounded bg-[#FACB7D]/10 border border-[#FACB7D]/25 flex items-center justify-center text-[#FACB7D] shrink-0 mt-0.5">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path></svg>
+              </div>
+              <div class="space-y-3">
+                <div class="text-[10px] uppercase tracking-wider text-[#f5efe6]/50">Kontakt bezpośredni</div>
+                <div>
+                  <div class="text-xs font-semibold text-white">Mateusz Hycki, <span class="font-light text-[#f5efe6]/70">współzałożyciel</span></div>
+                  <div class="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-[#FACB7D]">
+                    <a href="tel:+48880626783" class="hover:underline font-mono">+48 880 626 783</a>
+                    <span class="text-white/30">·</span>
+                    <a href="mailto:mateusz@artbar.com.pl" class="hover:underline">mateusz@artbar.com.pl</a>
+                  </div>
+                </div>
+                <div>
+                  <div class="text-xs font-semibold text-white">Damian Łukawski, <span class="font-light text-[#f5efe6]/70">współzałożyciel</span></div>
+                  <div class="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-[#FACB7D]">
+                    <a href="tel:+48602377502" class="hover:underline font-mono">+48 602 377 502</a>
+                    <span class="text-white/30">·</span>
+                    <a href="mailto:damian@artbar.com.pl" class="hover:underline">damian@artbar.com.pl</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-4">
+              <div class="w-10 h-10 rounded bg-[#FACB7D]/10 border border-[#FACB7D]/25 flex items-center justify-center text-[#FACB7D] shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+              </div>
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-[#f5efe6]/50">Zapytania ogólne</div>
+                <a href="mailto:eventy@artbar.com.pl" class="text-sm font-semibold text-[#FACB7D] hover:underline">eventy@artbar.com.pl</a>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-4">
+              <div class="w-10 h-10 rounded bg-[#FACB7D]/10 border border-[#FACB7D]/25 flex items-center justify-center text-[#FACB7D] shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+              </div>
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-[#f5efe6]/50">Siedziba</div>
+                <div class="text-xs text-[#f5efe6]/80 font-light">Art Bar Sp. z o.o. · ul. Ogrodowa 48/54, 00-876 Warszawa</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Linia dekoracyjna ArtBar pod danymi kontaktowymi (Wariant C3: równe odstępy 14px, wolnostojące słupki) -->
+          <div class="w-full mt-8 filter drop-shadow-[0_0_6px_rgba(250,203,125,0.25)]">
+            <svg class="w-full overflow-visible" height="18" viewBox="0 0 500 18" fill="none" preserveAspectRatio="none">
+              <line x1="0" y1="15" x2="438" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
+              <line x1="452" y1="12" x2="452" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
+              <line x1="466" y1="8" x2="466" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
+              <line x1="480" y1="4" x2="480" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
+              <line x1="494" y1="0" x2="494" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
+            </svg>
+          </div>
+        </div>
+
+        <!-- PRAWA KOLUMNA: FORMULARZ -->
+        <div class="py-2 px-2 sm:px-6 relative flex flex-col justify-between">
+          
+          <!-- Zawartość formularza -->
+          <div class="relative z-10">
+            <h3 class="font-serif-luxury text-xl sm:text-2xl font-bold text-white mb-2">Formularz kontaktowy</h3>
+            <p class="text-sm text-[#f5efe6]/80 mb-6">Wypełnij pola, aby przygotować wiadomość do wysłania ze swojej poczty.</p>
+
+            <form id="contact-form" class="space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label for="contact-name" class="block text-[11px] uppercase tracking-wider text-[#f5efe6]/70 mb-1">Imię i nazwisko *</label>
+                  <input type="text" required class="w-full bg-[#050505] border border-white/10 rounded px-3.5 py-2.5 text-base text-white focus:border-[#FACB7D]" id="contact-name" name="name" autocomplete="name" placeholder="Jan Kowalski">
+                </div>
+                <div>
+                  <label for="contact-company" class="block text-[11px] uppercase tracking-wider text-[#f5efe6]/70 mb-1">Firma lub organizator</label>
+                  <input type="text" class="w-full bg-[#050505] border border-white/10 rounded px-3.5 py-2.5 text-base text-white focus:border-[#FACB7D]" id="contact-company" name="company" autocomplete="organization" placeholder="Agencja Eventowa">
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label for="contact-email" class="block text-[11px] uppercase tracking-wider text-[#f5efe6]/70 mb-1">E-mail *</label>
+                  <input type="email" required class="w-full bg-[#050505] border border-white/10 rounded px-3.5 py-2.5 text-base text-white focus:border-[#FACB7D]" id="contact-email" name="email" autocomplete="email" placeholder="kontakt@firma.pl">
+                </div>
+                <div>
+                  <label for="contact-phone" class="block text-[11px] uppercase tracking-wider text-[#f5efe6]/70 mb-1">Telefon</label>
+                  <input type="tel" class="w-full bg-[#050505] border border-white/10 rounded px-3.5 py-2.5 text-base text-white focus:border-[#FACB7D]" id="contact-phone" name="phone" autocomplete="tel" placeholder="+48 123 456 789">
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label for="contact-eventLocation" class="block text-[11px] uppercase tracking-wider text-[#f5efe6]/70 mb-1">Data i miejsce wydarzenia</label>
+                  <input type="text" class="w-full bg-[#050505] border border-white/10 rounded px-3.5 py-2.5 text-base text-white focus:border-[#FACB7D]" id="contact-eventLocation" name="eventLocation" placeholder="np. 15–17 sierpnia, Warszawa">
+                </div>
+                <div>
+                  <label for="contact-eventType" class="block text-[11px] uppercase tracking-wider text-[#f5efe6]/70 mb-1">Rodzaj wydarzenia i liczba gości</label>
+                  <input type="text" class="w-full bg-[#050505] border border-white/10 rounded px-3.5 py-2.5 text-base text-white focus:border-[#FACB7D]" id="contact-eventType" name="eventType" placeholder="np. Festiwal 3-dniowy, ok. 5000 osób / Gala 200 osób">
+                </div>
+              </div>
+
+              <div>
+                <label for="contact-notes" class="block text-[11px] uppercase tracking-wider text-[#f5efe6]/70 mb-1">Wiadomość *</label>
+                <textarea rows="4" required class="w-full bg-[#050505] border border-white/10 rounded px-3.5 py-2.5 text-base text-white focus:border-[#FACB7D]" id="contact-notes" name="notes" placeholder="Opisz swoje potrzeby, preferowany styl baru lub wymiary przestrzeni..."></textarea>
+              </div>
+
+              <div class="text-xs text-[#f5efe6]/75 leading-normal">
+                Dane z wiadomości wykorzystamy do przygotowania oferty zgodnie z <button type="button" onclick="openPrivacyModal()" class="text-[#FACB7D] underline hover:text-[#fdd596] transition-colors cursor-pointer">polityką prywatności</button> Art Bar Sp. z o.o.
+              </div>
+
+              <button type="submit" disabled class="solid-gold-btn w-full py-3.5 rounded text-xs font-bold tracking-[0.2em] uppercase mt-2">
+                Przygotuj e-mail
+              </button>
+              <p id="contact-draft-ready" class="text-sm text-[#f5efe6]/85" aria-live="polite" hidden>
+                <a id="contact-draft-link" class="font-semibold text-[#FACB7D] underline">Otwórz wiadomość w poczcie</a> i wyślij ją na <span class="break-words">eventy@artbar.com.pl</span>.
+              </p>
+              <noscript><p class="text-sm">Wyślij zapytanie na <a href="mailto:eventy@artbar.com.pl" class="underline">eventy@artbar.com.pl</a>.</p></noscript>
+            </form>
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+  </section>
+  </main>
+  <script src="assets/configurator-contact.js" defer></script>
+  <!-- ══════════════════════════════════════════════
+       MODAL: POLITYKA PRYWATNOŚCI
+  ══════════════════════════════════════════════ -->
+  <div id="privacy-modal" class="hidden fixed inset-0 z-[120] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 sm:p-6" onclick="if(event.target === this) closePrivacyModal()">
+    <div class="relative w-full max-w-3xl max-h-[88vh] flex flex-col bg-[#080808] border border-[#FACB7D]/30 rounded-xl shadow-[0_0_50px_rgba(0,0,0,0.95)] overflow-hidden">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-[#050505]">
+        <div>
+          <span class="text-[10px] uppercase tracking-[0.25em] text-[#FACB7D] font-semibold block">RODO · Art Bar Sp. z o.o.</span>
+          <h3 class="font-serif-luxury text-xl sm:text-2xl font-bold text-white">Polityka prywatności serwisu Art Bar</h3>
+        </div>
+        <button type="button" onclick="closePrivacyModal()" aria-label="Zamknij politykę prywatności" class="w-9 h-9 rounded-full border border-white/15 text-[#f5efe6]/80 hover:text-[#FACB7D] hover:border-[#FACB7D]/60 flex items-center justify-center transition-colors cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="overflow-y-auto px-6 py-5 space-y-4 text-xs sm:text-sm text-[#f5efe6]/80 leading-relaxed font-light">
+        <p>Ta polityka wyjaśnia, jakie dane osobowe zbieramy przez naszą stronę i formularz kontaktowy, w jakim celu z nich korzystamy i jakie prawa Ci przysługują. Realizuje obowiązek informacyjny z art. 13 RODO, czyli rozporządzenia Parlamentu Europejskiego i Rady (UE) 2016/679.</p>
+
+        <div>
+          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">1. Administrator danych</h4>
+          <p>Administratorem Twoich danych osobowych jest Art Bar Sp. z o.o. z siedzibą w Warszawie, ul. Ogrodowa 48/54, 00-876 Warszawa, wpisana do rejestru przedsiębiorców KRS pod numerem KRS: 0001090847, NIP: 9522253153, REGON: 527933488.</p>
+          <p class="mt-1.5">W sprawach dotyczących danych osobowych możesz napisać na adres <a href="mailto:eventy@artbar.com.pl" class="text-[#FACB7D] underline">eventy@artbar.com.pl</a> albo listownie na adres siedziby. Nie powołaliśmy inspektora ochrony danych.</p>
+        </div>
+
+        <div>
+          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">2. Jakie dane zbieramy</h4>
+          <p>Gdy wysyłasz zapytanie przez formularz, przekazujesz nam: imię i nazwisko, nazwę firmy, adres e-mail, numer telefonu, datę i miejsce wydarzenia, rodzaj wydarzenia, przewidywaną liczbę gości oraz treść wiadomości. Te same dane możemy otrzymać, gdy piszesz do nas bezpośrednio e-mailem lub dzwonisz.</p>
+          <p class="mt-1.5">Podanie danych jest dobrowolne, ale bez adresu e-mail lub telefonu nie będziemy mogli odpowiedzieć na zapytanie.</p>
+        </div>
+
+        <div>
+          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">3. W jakim celu i na jakiej podstawie przetwarzamy dane</h4>
+          <p>Dane wykorzystujemy wyłącznie na własne potrzeby Art Bar. Nie sprzedajemy ich, nie użyczamy i nie udostępniamy innym firmom do ich własnych celów, w tym marketingowych.</p>
+          <p class="mt-1.5">Ofertę i informacje marketingowe przesyłamy e-mailem lub telefonicznie tylko wtedy, gdy sam(a) o to poprosisz albo wyrazisz na to zgodę. Zgodę możesz wycofać w każdej chwili, pisząc na <a href="mailto:eventy@artbar.com.pl" class="text-[#FACB7D] underline">eventy@artbar.com.pl</a>. Wycofanie zgody nie wpływa na zgodność z prawem działań podjętych przed jej wycofaniem.</p>
+        </div>
+
+        <div>
+          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">4. Analiza i profilowanie</h4>
+          <p>Analiza, o której mowa w pkt 3, służy nam do zrozumienia, kto i z jakimi wydarzeniami się do nas zwraca. Nie podejmujemy na jej podstawie decyzji, które wywoływałyby wobec Ciebie skutki prawne lub w podobny sposób istotnie na Ciebie wpływały. Nie stosujemy zautomatyzowanego podejmowania decyzji w rozumieniu art. 22 RODO.</p>
+        </div>
+
+        <div>
+          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">5. Jak długo przechowujemy dane</h4>
+          <ul class="list-disc pl-5 space-y-1">
+            <li>Zapytania, które nie zakończyły się zamówieniem: przez 24 miesiące od ostatniego kontaktu, a potem je usuwamy lub anonimizujemy.</li>
+            <li>Jeśli zawrzemy umowę: przez czas jej wykonania, a następnie do upływu terminu przedawnienia roszczeń oraz przez okres wymagany przepisami podatkowymi i rachunkowymi (zwykle 5 lat od końca roku, w którym minął termin płatności podatku).</li>
+            <li>Marketing oparty na prawnie uzasadnionym interesie: do czasu zgłoszenia sprzeciwu.</li>
+            <li>Marketing oparty na zgodzie: do czasu jej wycofania.</li>
+            <li>Analiza wewnętrzna: nie dłużej niż przechowujemy samo zapytanie; zestawienia zbiorcze tworzymy na danych zanonimizowanych.</li>
+          </ul>
+        </div>
+
+        <div>
+          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">6. Komu przekazujemy dane</h4>
+          <p>Nie przekazujemy danych innym firmom do ich własnych celów. Żeby strona i poczta działały, korzystamy jednak z usług zewnętrznych dostawców, którzy przetwarzają dane wyłącznie na nasze polecenie i na podstawie umów powierzenia albo standardowych warunków usług (hosting strony, poczta e-mail, obsługa formularza kontaktowego oraz dostawcy usług IT, księgowych i prawnych, jeśli jest to potrzebne do obsługi zapytania lub umowy). Dane mogą też otrzymać organy publiczne, jeśli wymaga tego prawo.</p>
+        </div>
+
+        <div>
+          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">7. Przekazywanie danych poza Europejski Obszar Gospodarczy</h4>
+          <p>Część naszych dostawców, np. GitHub i Google, ma siedzibę w USA lub korzysta z serwerów poza EOG. W takim przypadku dane są przekazywane na podstawie decyzji Komisji Europejskiej stwierdzającej odpowiedni stopień ochrony (EU-US Data Privacy Framework) albo standardowych klauzul umownych zatwierdzonych przez Komisję Europejskiej. Kopię zabezpieczeń możesz otrzymać, pisząc na <a href="mailto:eventy@artbar.com.pl" class="text-[#FACB7D] underline">eventy@artbar.com.pl</a>.</p>
+        </div>
+
+        <div>
+          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">8. Twoje prawa</h4>
+          <p class="mb-1.5">Masz prawo do:</p>
+          <ul class="list-disc pl-5 space-y-1">
+            <li>dostępu do swoich danych i otrzymania ich kopii,</li>
+            <li>sprostowania danych,</li>
+            <li>usunięcia danych,</li>
+            <li>ograniczenia przetwarzania,</li>
+            <li>przenoszenia danych, w zakresie danych przetwarzanych na podstawie zgody lub umowy,</li>
+            <li>wycofania zgody w dowolnym momencie,</li>
+            <li>wniesienia skargi do Prezesa Urzędu Ochrony Danych Osobowych, ul. Stawki 2, 00-193 Warszawa.</li>
+          </ul>
+          <p class="mt-2"><strong class="text-white font-semibold">Prawo sprzeciwu.</strong> W każdej chwili możesz sprzeciwić się przetwarzaniu Twoich danych w celach marketingowych. Po zgłoszeniu sprzeciwu przestaniemy wykorzystywać dane w tym celu. Możesz też sprzeciwić się przetwarzaniu opartemu na naszym prawnie uzasadnionym interesie z przyczyn związanych z Twoją szczególną sytuacją. Aby skorzystać z praw, napisz na <a href="mailto:eventy@artbar.com.pl" class="text-[#FACB7D] underline">eventy@artbar.com.pl</a>. Odpowiemy bez zbędnej zwłoki, nie później niż w ciągu miesiąca.</p>
+        </div>
+
+        <div>
+          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">9. Pliki cookies i podobne technologie</h4>
+          <p class="mb-1.5">Nasza strona nie używa narzędzi analitycznych ani reklamowych i sama nie zapisuje plików cookies śledzących Twoją aktywność.</p>
+          <ul class="list-disc pl-5 space-y-1">
+            <li>Konfigurator zapisuje w pamięci przeglądarki wybrany język i ustawienia widoku. Po przygotowaniu zapytania przechowuje też jego kopię w przeglądarce. Po przejściu do sekcji Kontakt w tej samej karcie może uzupełnić pola formularza danymi z zapytania.</li>
+            <li>Czcionki na stronie pobieramy z usługi Google Fonts. Przy wyświetleniu strony Twoja przeglądarka łączy się z serwerami Google, które otrzymują Twój adres IP.</li>
+            <li>Filmy w aktualnościach osadzamy z YouTube w trybie rozszerzonej prywatności. Po uruchomieniu filmu YouTube (Google) może zapisać w Twojej przeglądarce własne pliki cookies na zasadach określonych w swojej polityce prywatności.</li>
+          </ul>
+          <p class="mt-1.5">Ustawienia cookies i pamięci przeglądarki możesz zmienić lub je wyczyścić w każdej chwili w ustawieniach swojej przeglądarki.</p>
+        </div>
+
+        <div>
+          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">10. Bezpieczeństwo</h4>
+          <p>Stosujemy środki techniczne i organizacyjne odpowiednie do ryzyka, w tym szyfrowane połączenie (HTTPS) i ograniczony dostęp do skrzynki, na którą trafiają zapytania.</p>
+        </div>
+
+        <div>
+          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">11. Zmiany polityki</h4>
+          <p>Politykę możemy aktualizować, np. po dodaniu nowych funkcji strony. Aktualna wersja jest zawsze dostępna na tej stronie wraz z datą obowiązywania.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    function openPrivacyModal() {
+      const m = document.getElementById('privacy-modal');
+      if (m) {
+        m.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+      }
+    }
+    function closePrivacyModal() {
+      const m = document.getElementById('privacy-modal');
+      if (m) {
+        m.classList.add('hidden');
+        document.body.style.overflow = '';
+      }
+    }
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        const m = document.getElementById('privacy-modal');
+        if (m && !m.classList.contains('hidden')) closePrivacyModal();
+      }
+    });
+  </script>
+
+  <!-- ══════════════════════════════════════════════
+       FOOTER
+  ══════════════════════════════════════════════ -->
+  <footer class="bg-[#020202] border-t border-[#FACB7D]/10 py-16 text-xs text-[#f5efe6]/60">
+    <div class="max-w-7xl mx-auto px-6">
+      
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-10 mb-12">
+        
+        <!-- KOLUMNA 1: INFO -->
+        <div class="md:col-span-2">
+          <img src="assets/logos/ArtBar-Solutions_svg_6.svg" alt="ArtBar Logo" class="h-8 w-auto mb-4 filter brightness-110">
+          <p class="max-w-sm text-xs leading-relaxed font-light text-[#f5efe6]/50 mb-6">
+            Kompleksowo realizujemy eventy, od stref barowych, przez technikę, namioty, lód, po logistykę i produkcję. Wszystko z jednego miejsca i w jednym harmonogramie.
+          </p>
+          <div class="flex items-center gap-4 text-sm text-[#FACB7D]">
+            <a href="https://www.facebook.com/ArtBarSolutions" target="_blank" class="hover:text-white transition-colors">Facebook</a>
+            <span class="w-1.5 h-1.5 bg-[#FACB7D]/60 inline-block"></span>
+            <a href="https://www.instagram.com/ArtBarSolutions" target="_blank" class="hover:text-white transition-colors">Instagram</a>
+          </div>
+        </div>
+
+        <!-- KOLUMNA 2: MENU NA SKRÓTY -->
+        <div>
+          <div class="flex items-center gap-2 font-bold text-white uppercase tracking-wider text-xs sm:text-sm font-sans mb-4">
+            <span class="w-2 h-2 bg-[#FACB7D] shrink-0 inline-block shadow-[0_0_6px_rgba(250,203,125,0.6)]"></span>
+            <span>Na skróty</span>
+          </div>
+          <ul class="space-y-2.5 text-xs">
+            <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 bg-[#FACB7D] shrink-0 inline-block"></span><a href="index.html" class="hover:text-[#FACB7D] transition-colors">Strona główna</a></li>
+            <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 bg-[#FACB7D] shrink-0 inline-block"></span><a href="index.html#oferta" class="hover:text-[#FACB7D] transition-colors">Oferta</a></li>
+            <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 bg-[#FACB7D] shrink-0 inline-block"></span><a href="aktualnosci.html" class="hover:text-[#FACB7D] transition-colors">Aktualności</a></li>
+            <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 bg-[#FACB7D] shrink-0 inline-block"></span><a href="o-nas.html" class="hover:text-[#FACB7D] transition-colors">O nas</a></li>
+            <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 bg-[#FACB7D] shrink-0 inline-block"></span><a href="konfigurator.html" class="hover:text-[#FACB7D] transition-colors">Konfigurator baru 3D</a></li>
+            <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 bg-[#FACB7D] shrink-0 inline-block"></span><a href="realizacje/" class="hover:text-[#FACB7D] transition-colors">Galeria realizacji</a></li>
+            <li class="flex items-center gap-2.5"><span class="w-1.5 h-1.5 bg-[#FACB7D] shrink-0 inline-block"></span><a href="kontakt.html" class="hover:text-[#FACB7D] transition-colors">Kontakt i wycena</a></li>
+          </ul>
+        </div>
+
+        <!-- KOLUMNA 3: DANE REJESTROWE -->
+        <div>
+          <div class="flex items-center gap-2 font-bold text-white uppercase tracking-wider text-xs sm:text-sm font-sans mb-4">
+            <span class="w-2 h-2 bg-[#FACB7D] shrink-0 inline-block shadow-[0_0_6px_rgba(250,203,125,0.6)]"></span>
+            <span>Informacje Prawne</span>
+          </div>
+          <div class="space-y-2 text-[11px] leading-relaxed text-[#f5efe6]/50">
+            <div class="flex items-start gap-2"><span class="w-1.5 h-1.5 bg-[#FACB7D]/60 shrink-0 inline-block mt-1.5"></span><span>Art Bar Sp. z o.o. · ul. Ogrodowa 48/54, 00-876 Warszawa</span></div>
+            <div class="flex items-start gap-2"><span class="w-1.5 h-1.5 bg-[#FACB7D]/60 shrink-0 inline-block mt-1.5"></span><span>Sąd Rejonowy dla m.st. Warszawy, IV Wydział Gospodarczy KRS · KRS: 0001090847 · NIP: 9522253153 · REGON: 527933488 · Kapitał zakładowy: 6000 zł</span></div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="pt-8 border-t border-white/5 flex items-center justify-center text-center text-[11px] text-[#f5efe6]/40">
+        <div>Art Bar Solutions © 2026. Wszelkie prawa zastrzeżone. · <a href="polityka-prywatnosci.html" class="hover:text-[#FACB7D] underline underline-offset-2">Polityka prywatności</a></div>
+      </div>
+
+    </div>
+  </footer>
+  <script src="assets/js/site.js"></script>
+
+</body>
+</html>

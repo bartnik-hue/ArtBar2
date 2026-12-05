@@ -34,7 +34,7 @@
   if (!form) return;
 
   function restoreDraft() {
-    if (location.hash !== '#kontakt') return;
+    if (location.hash !== '#kontakt' && !/kontakt\.html$/.test(location.pathname)) return;
 
     try {
       const draft = JSON.parse(sessionStorage.getItem(draftKey));
