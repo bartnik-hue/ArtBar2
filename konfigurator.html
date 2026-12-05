@@ -10,7 +10,19 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
-  <script>tailwind.config = { corePlugins: { preflight: false } };</script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          screens: {
+            '3xl': '1920px',
+            '4k': '2560px',
+            'uhd': '3840px'
+          }
+        }
+      }
+    };
+  </script>
   <link rel="stylesheet" href="assets/main-header.css">
   <script defer src="assets/main-header.js"></script>
   <style>
@@ -27,7 +39,7 @@
     main {
       width: 100%;
       margin: 0;
-      padding: 0;
+      padding: 6rem 0 0; /* wysokość stałego nagłówka strony (h-24) */
     }
 
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -142,14 +154,10 @@
       overflow: hidden;
     }
 
-    @media (max-width: 700px) {
-      main { width: calc(100% - 20px); }
-      .configurator-heading { padding-inline: 4px; }
-    }
   </style>
   <script src="assets/configurator-contact.js" defer></script>
 </head>
-<body class="portfolio">
+<body data-page="konfigurator" class="selection:bg-[#FACB7D] selection:text-black">
   <header id="main-header" class="fixed top-0 left-0 right-0 z-50 transition-all duration-300 bg-[#030303]/85 backdrop-blur-md border-b border-[#FACB7D]/10">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 h-24 flex items-center justify-between gap-4">
       
