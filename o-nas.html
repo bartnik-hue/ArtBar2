@@ -1,59 +1,23 @@
-<!DOCTYPE html>
-<html lang="pl" class="scroll-smooth">
+<!doctype html>
+<html lang="pl">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0e0e0e">
   <title>O nas — Art Bar Solutions</title>
   <link rel="canonical" href="https://artbar.com.pl/o-nas.html">
   <meta name="description" content="Poznaj Art Bar Solutions: zespół, historia i sposób pracy. Od stref barowych po kompleksową produkcję festiwali.">
   <link rel="icon" type="image/jpeg" href="assets/logos/cropped-ArtBar-Solutions_jpg_10-32x32.jpg">
-
-
-
-  <!-- Import Map dla Three.js (moduły 3D MDS) -->
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
-      }
-    }
-  </script>
-
-
-  <!-- Google Fonts: Cinzel & Montserrat -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,300&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,600;1,700&display=swap" rel="stylesheet">
-
-  <!-- Tailwind CSS -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap">
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          screens: {
-            '3xl': '1920px',
-            '4k': '2560px',
-            'uhd': '3840px'
-          }
-        }
-      }
-    };
-  </script>
-
   <link rel="stylesheet" href="assets/main-header.css">
-  <link rel="stylesheet" href="assets/css/site.css">
   <script defer src="assets/main-header.js"></script>
-
+  <link rel="stylesheet" href="assets/realizacje.css">
+  <link rel="stylesheet" href="assets/o-nas.css">
 </head>
-<body data-page="o-nas" class="selection:bg-[#FACB7D] selection:text-black">
-  <!-- ══════════════════════════════════════════════
-       PRELOADER STRONY (ZŁOTE KWADRATY ARTBAR)
-  ══════════════════════════════════════════════ -->
-  <!-- ══════════════════════════════════════════════
-       NAWIGACJA / HEADER
-  ══════════════════════════════════════════════ -->
+<body class="portfolio">
   <header id="main-header" class="fixed top-0 left-0 right-0 z-50 transition-all duration-300 bg-[#030303]/85 backdrop-blur-md border-b border-[#FACB7D]/10">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 h-24 flex items-center justify-between gap-4">
       
@@ -170,530 +134,114 @@
       </div>
     </div>
   </header>
-
-  <main id="main">
-  <section id="o-nas" class="pt-36 sm:pt-40 pb-16 sm:pb-20 bg-[#040404] relative overflow-hidden">
-    <!-- DYNAMICZNE ZDJĘCIE W TLE SEKCJI O NAS (22% WIDOCZNOŚCI - PRZYCIEMNIONE DLA CZYTELNOŚCI TEKSTU) -->
-    <div class="absolute inset-0 z-0 pointer-events-none overflow-hidden select-none">
-      <img id="about-bg-img-1" src="assets/images/aktualnosci/mlynowa/mlynowa-Kopia IMG20250417184559.webp" alt="" class="absolute inset-0 w-full h-full object-cover transition-opacity duration-1000 ease-in-out filter contrast-105" style="opacity: 0.22;">
-      <img id="about-bg-img-2" src="assets/images/aktualnosci/mlynowa/mlynowa-Kopia IMG20250417184559.webp" alt="" class="absolute inset-0 w-full h-full object-cover transition-opacity duration-1000 ease-in-out filter contrast-105" style="opacity: 0;">
-      <!-- Gradienty wtapiające w czarne tło sąsiednich sekcji -->
-      <div class="absolute inset-0 bg-gradient-to-b from-[#040404] via-transparent to-[#040404]"></div>
-      <div class="absolute inset-0 bg-gradient-to-r from-[#040404]/80 via-transparent to-[#040404]/80"></div>
-    </div>
-
-    <!-- Subtelna poświata w tle -->
-    <div class="absolute w-[500px] h-[500px] rounded-full bg-[#FACB7D]/5 blur-[140px] pointer-events-none -top-20 -right-20"></div>
-    <div class="absolute w-[400px] h-[400px] rounded-full bg-[#FACB7D]/4 blur-[120px] pointer-events-none -bottom-20 -left-20"></div>
-
-    <div class="max-w-7xl mx-auto px-6 relative z-10">
-      
-      <!-- CZĘŚĆ 1: GŁÓWNA NARRACJA I SLIDESHOW REALIZACJI -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center mb-16 lg:mb-20">
-        
-        <!-- Lewa kolumna: Opis i Misja (7 kolumn) -->
-        <div class="lg:col-span-7">
-          <span class="text-[#FACB7D] text-xs font-semibold tracking-[0.3em] uppercase block mb-3">O nas</span>
-          <h2 class="font-serif-luxury text-2xl sm:text-3xl lg:text-4xl xl:text-[2.6rem] font-bold tracking-tight mb-1 leading-[1.2]">
-            Bary to nasza specjalizacja.<br>
-            <span class="text-[#FACB7D]">Z&nbsp;czasem staliśmy się partnerem, który realizuje całe wydarzenia.</span>
-          </h2>
-
-          <!-- Linia dekoracyjna ArtBar zaraz pod tytułem na pełną szerokość aż do zdjęcia (Wariant C3: równe odstępy 14px, wolnostojące słupki) -->
-          <div class="w-full mt-1.5 mb-7 filter drop-shadow-[0_0_8px_rgba(250,203,125,0.25)]">
-            <svg class="w-full overflow-visible" height="18" viewBox="0 0 700 18" fill="none" preserveAspectRatio="none">
-              <line x1="0" y1="15" x2="638" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-              <line x1="652" y1="12" x2="652" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-              <line x1="666" y1="8" x2="666" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-              <line x1="680" y1="4" x2="680" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-              <line x1="694" y1="0" x2="694" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-            </svg>
-          </div>
-
-          <p class="text-sm sm:text-base text-[#f5efe6]/85 font-light leading-relaxed mb-8">
-            <strong class="font-bold text-white">Art Bar Solutions</strong> zaczynało od stref barowych i&nbsp;to one wciąż są w&nbsp;centrum tego, co robimy. Realizujemy je kompleksowo na festiwalach, eventach masowych i&nbsp;wydarzeniach premium. Wraz z&nbsp;rozwojem firmy zakres naszej pracy urósł: dziś realizujemy eventy całościowo, od koncepcji, przez produkcję i&nbsp;logistykę, po obsługę na miejscu.
-          </p>
-
-          <!-- Przyciski CTA -->
-          <div class="flex flex-wrap items-center gap-4">
-            <a href="#oferta" class="solid-gold-btn px-6 py-3 rounded text-xs font-bold tracking-[0.15em] uppercase flex items-center gap-2">
-              <span>Poznaj Filary Oferty</span>
-              <span>→</span>
-            </a>
-            <a href="#kontakt" class="glass-gold-btn px-6 py-3 rounded text-xs font-semibold text-[#FACB7D] uppercase tracking-wider">
-              Skontaktuj się z nami
-            </a>
-          </div>
-        </div>
-
-        <!-- Prawa kolumna: Czysty pokaz zdjęć z realizacji (Slideshow) -->
-        <div class="lg:col-span-5 relative">
-          <button type="button" id="about-slideshow-container" class="relative block w-full rounded-2xl overflow-hidden border border-[#FACB7D]/30 aspect-[4/3] sm:aspect-[16/11] bg-black cursor-pointer" aria-label="Powiększ zdjęcia stref barowych" aria-haspopup="dialog">
-            <img id="about-slideshow-img-1" src="assets/images/aktualnosci/mlynowa/mlynowa-Kopia IMG20250417184559.webp" alt="" loading="lazy" class="absolute inset-0 w-full h-full object-cover transition-opacity duration-1000 ease-in-out opacity-100">
-            <img id="about-slideshow-img-2" src="assets/images/aktualnosci/mlynowa/mlynowa-Kopia IMG20250417184559.webp" alt="" loading="lazy" class="absolute inset-0 w-full h-full object-cover transition-opacity duration-1000 ease-in-out opacity-0">
-          </button>
-
-          <!-- Element dekoracyjny pod zdjęciem -->
-          <div class="absolute -bottom-6 -right-6 w-32 h-32 border-r-2 border-b-2 border-[#FACB7D]/30 rounded-br-2xl pointer-events-none hidden sm:block"></div>
-        </div>
-
-      </div>
-
-      <!-- CZĘŚĆ 2: 4 FILARY STRATEGICZNE (CZYSTA FORMACJA BEZ RAMEK Z LINIAMI ARTBAR — WARIANT C3) -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-10 lg:gap-14 mb-16 lg:mb-20">
-        
-        <!-- Filar 1 -->
-        <div class="flex flex-col justify-between group">
-          <div>
-            <h3 class="font-serif-luxury text-lg sm:text-xl lg:text-[1.32rem] font-bold text-white mb-0 leading-snug group-hover:text-[#FACB7D] transition-colors pr-12 sm:pr-16">
-              Bary, które są częścią scenografii
-            </h3>
-            <!-- Linia zaraz pod tytułem ze zmniejszonym o połowę odstępem i 4 wolnostojącymi słupkami -->
-            <div class="w-full -mt-1 mb-5 filter drop-shadow-[0_0_6px_rgba(250,203,125,0.25)]">
-              <svg class="w-full overflow-visible" height="18" viewBox="0 0 500 18" fill="none" preserveAspectRatio="none">
-                <line x1="0" y1="15" x2="438" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="452" y1="12" x2="452" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="466" y1="8" x2="466" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="480" y1="4" x2="480" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="494" y1="0" x2="494" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-              </svg>
-            </div>
-            <p class="text-xs sm:text-sm text-[#f5efe6]/75 font-light leading-relaxed mb-4">
-              Łączymy scenografię, infrastrukturę barową i&nbsp;technologię sprzedaży w&nbsp;spójne rozwiązania, które podnoszą jakość obsługi i&nbsp;wizualny poziom wydarzenia. Bar traktujemy jako integralny element przestrzeni eventowej. Projektujemy go tak, aby był częścią scenografii, budował klimat i&nbsp;wzmacniał doświadczenie uczestników.
-            </p>
-            <p class="text-xs sm:text-sm text-[#f5efe6]/65 font-light leading-relaxed">
-              Każda realizacja powstaje od podstaw: od koncepcji kreatywnej i&nbsp;identyfikacji wizualnej, przez produkcję konstrukcji barowych i&nbsp;elementów dekoracyjnych, po pełne wdrożenie operacyjne na miejscu wydarzenia.
-            </p>
-          </div>
-        </div>
-
-        <!-- Filar 2 -->
-        <div class="flex flex-col justify-between group">
-          <div>
-            <h3 class="font-serif-luxury text-lg sm:text-xl lg:text-[1.32rem] font-bold text-white mb-0 leading-snug group-hover:text-[#FACB7D] transition-colors pr-12 sm:pr-16">
-              Od strefy barowej do całego eventu
-            </h3>
-            <!-- Linia zaraz pod tytułem ze zmniejszonym o połowę odstępem i 4 wolnostojącymi słupkami -->
-            <div class="w-full -mt-1 mb-5 filter drop-shadow-[0_0_6px_rgba(250,203,125,0.25)]">
-              <svg class="w-full overflow-visible" height="18" viewBox="0 0 500 18" fill="none" preserveAspectRatio="none">
-                <line x1="0" y1="15" x2="438" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="452" y1="12" x2="452" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="466" y1="8" x2="466" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="480" y1="4" x2="480" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="494" y1="0" x2="494" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-              </svg>
-            </div>
-            <p class="text-xs sm:text-sm text-[#f5efe6]/75 font-light leading-relaxed mb-4">
-              Doświadczenie zdobyte przy produkcji barów pozwoliło nam przejąć kolejne obszary wydarzenia. Dziś jako jeden partner odpowiadamy za koncepcję, produkcję, zadaszenia, lód, logistykę, montaż i&nbsp;koordynację pracy podczas eventu.
-            </p>
-            <p class="text-xs sm:text-sm text-[#f5efe6]/65 font-light leading-relaxed">
-              Organizator ma <strong class="text-[#FACB7D] font-medium">jeden kontakt i&nbsp;jedną odpowiedzialność za całość</strong>, eliminując chaos dziesiątek podwykonawców.
-            </p>
-          </div>
-        </div>
-
-        <!-- Filar 3 -->
-        <div class="flex flex-col justify-between group">
-          <div>
-            <h3 class="font-serif-luxury text-lg sm:text-xl lg:text-[1.32rem] font-bold text-white mb-0 leading-snug group-hover:text-[#FACB7D] transition-colors pr-12 sm:pr-16">
-              Niezależność, czyli wszystko na własnych zasobach
-            </h3>
-            <!-- Linia zaraz pod tytułem ze zmniejszonym o połowę odstępem i 4 wolnostojącymi słupkami -->
-            <div class="w-full -mt-1 mb-5 filter drop-shadow-[0_0_6px_rgba(250,203,125,0.25)]">
-              <svg class="w-full overflow-visible" height="18" viewBox="0 0 500 18" fill="none" preserveAspectRatio="none">
-                <line x1="0" y1="15" x2="438" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="452" y1="12" x2="452" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="466" y1="8" x2="466" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="480" y1="4" x2="480" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="494" y1="0" x2="494" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-              </svg>
-            </div>
-            <p class="text-xs sm:text-sm text-[#f5efe6]/75 font-light leading-relaxed mb-4">
-              To nasz największy atut. Dysponujemy własną infrastrukturą barową, fabryką lodu, namiotami stretch, systemami POS oraz zapleczem produkcyjnym i&nbsp;magazynowym. Mamy zespół specjalistów od logistyki, montażu, obsługi barowej i&nbsp;koordynacji.
-            </p>
-            <p class="text-xs sm:text-sm text-[#f5efe6]/65 font-light leading-relaxed">
-              Dzięki własnym systemom sprzedaży POS odpowiadamy również za fiskalizację, pełną kontrolę nad sprzedażą i&nbsp;raportowanie w&nbsp;czasie rzeczywistym.
-            </p>
-          </div>
-        </div>
-
-        <!-- Filar 4 -->
-        <div class="flex flex-col justify-between group">
-          <div>
-            <h3 class="font-serif-luxury text-lg sm:text-xl lg:text-[1.32rem] font-bold text-white mb-0 leading-snug group-hover:text-[#FACB7D] transition-colors pr-12 sm:pr-16">
-              Gdzie nas spotkasz
-            </h3>
-            <!-- Linia zaraz pod tytułem ze zmniejszonym o połowę odstępem i 4 wolnostojącymi słupkami -->
-            <div class="w-full -mt-1 mb-5 filter drop-shadow-[0_0_6px_rgba(250,203,125,0.25)]">
-              <svg class="w-full overflow-visible" height="18" viewBox="0 0 500 18" fill="none" preserveAspectRatio="none">
-                <line x1="0" y1="15" x2="438" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="452" y1="12" x2="452" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="466" y1="8" x2="466" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="480" y1="4" x2="480" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="494" y1="0" x2="494" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-              </svg>
-            </div>
-            <p class="text-xs sm:text-sm text-[#f5efe6]/75 font-light leading-relaxed mb-4">
-              Nasze realizacje to duże festiwale muzyczne, eventy, koncerty, strefy sponsorskie i&nbsp;projekty specjalne dla marek. Siedziba mieści się w&nbsp;Warszawie, ale realizacje wykonujemy na terenie całego kraju.
-            </p>
-            <p class="text-xs sm:text-sm text-[#f5efe6]/65 font-light leading-relaxed">
-              Naszym celem są strefy barowe i&nbsp;całe wydarzenia, które działają sprawnie, sprzedają wydajnie i&nbsp;robią wrażenie na uczestnikach.
-            </p>
-          </div>
-        </div>
-
-      </div>
-
-      <!-- CZĘŚĆ 3: BANER KLAMROWY / MANIFEST (WARIANT C3 — ODBICIE PION + POZIOM) -->
-      <div class="mb-20 sm:mb-24 py-4 px-2 sm:px-6 max-w-4xl mx-auto relative text-center">
-        
-        <!-- Linia górna (Słupki: 4, Odstęp: 18px, Wysokość: 28px, Grubość: 1.3px) -->
-        <div class="w-full mb-[34px] overflow-visible pointer-events-none filter drop-shadow-[0_0_8px_rgba(250,203,125,0.3)]">
-          <svg class="artbar-frame-svg w-full overflow-visible" height="34" viewBox="0 0 700 34" fill="none" preserveAspectRatio="none">
-            <line x1="0" y1="31" x2="622" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-            <line x1="640" y1="25" x2="640" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-            <line x1="658" y1="18" x2="658" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-            <line x1="676" y1="10" x2="676" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-            <line x1="694" y1="3" x2="694" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-          </svg>
-        </div>
-
-        <!-- Treść manifestu -->
-        <div class="py-2 relative">
-          <div class="absolute -top-10 left-1/2 -translate-x-1/2 w-72 h-20 bg-[#FACB7D]/12 blur-3xl pointer-events-none"></div>
-          <p class="text-xs sm:text-sm md:text-base text-[#f5efe6]/90 font-light leading-relaxed mb-4 max-w-2xl mx-auto drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
-            Art Bar Solutions to połączenie produkcji eventowej, designu przestrzeni i&nbsp;wieloletniego doświadczenia w&nbsp;branży barowo-eventowej.
-          </p>
-          <div class="text-xl sm:text-2xl md:text-3xl font-bold text-[#FACB7D] tracking-[0.14em] uppercase drop-shadow-[0_2px_14px_rgba(0,0,0,0.95)]" style="font-family: 'Montserrat', sans-serif; font-weight: 700;">
-            JEDEN PARTNER = CAŁY EVENT
-          </div>
-        </div>
-
-        <!-- Linia dolna (Odbicie lustrzane w pionie i w poziomie) -->
-        <div class="w-full mt-[34px] overflow-visible pointer-events-none filter drop-shadow-[0_0_8px_rgba(250,203,125,0.3)]">
-          <svg class="artbar-frame-svg w-full overflow-visible" height="34" viewBox="0 0 700 34" fill="none" preserveAspectRatio="none">
-            <line x1="60" y1="3" x2="60" y2="9" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-            <line x1="42" y1="3" x2="42" y2="16" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-            <line x1="24" y1="3" x2="24" y2="24" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-            <line x1="6" y1="3" x2="6" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-            <line x1="78" y1="3" x2="700" y2="3" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-          </svg>
-        </div>
-
-      </div>
-
-      <!-- CZĘŚĆ 4: ZA ART BAR SOLUTIONS STOJĄ (PREZENTACJA WSPÓŁWŁAŚCICIELI — WARIANT C3) -->
+  <main class="portfolio-main about-main">
+    <header class="portfolio-intro">
       <div>
-        <div class="text-center max-w-3xl mx-auto mb-12 sm:mb-16">
-          <span class="text-[#FACB7D] text-xs font-semibold tracking-[0.3em] uppercase block mb-3">Doświadczenie i pasja</span>
-          <h3 class="font-serif-luxury text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-white leading-tight">
-            Za Art Bar Solutions <span class="text-[#FACB7D]">stoją:</span>
-          </h3>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-14 items-stretch">
-          
-          <!-- Karta 1: Mateusz Hycki (Ramka: słupki po zewnętrznej LEWEJ stronie) -->
-          <div class="py-2 px-2 sm:px-5 relative group flex flex-col justify-between">
-            
-            <!-- Linia górna (Słupki po zewnętrznej LEWEJ stronie, skierowane w górę) -->
-            <div class="w-full mb-6 sm:mb-8 overflow-visible pointer-events-none filter drop-shadow-[0_0_8px_rgba(250,203,125,0.3)]">
-              <svg class="artbar-frame-svg w-full overflow-visible" height="34" viewBox="0 0 700 34" fill="none" preserveAspectRatio="none">
-                <line x1="6" y1="3" x2="6" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="24" y1="10" x2="24" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="42" y1="18" x2="42" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="60" y1="25" x2="60" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="78" y1="31" x2="700" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-              </svg>
-            </div>
-
-            <!-- Subtelna poświata w tle -->
-            <div class="absolute -top-6 left-1/2 -translate-x-1/2 w-64 h-24 bg-[#FACB7D]/[0.08] blur-3xl pointer-events-none"></div>
-
-            <!-- Treść: Zdjęcie + Biogram + Cytat -->
-            <div class="flex-1 flex flex-col justify-between relative z-10">
-              <div>
-                <!-- Zdjęcie opływane przez tekst (float-left) -->
-                <div class="float-left mr-5 sm:mr-6 mb-3 sm:mb-4 w-28 h-40 sm:w-36 sm:h-52 flex-shrink-0 relative rounded-xl overflow-hidden bg-[#1a140b] border border-[#FACB7D]/45 shadow-[0_10px_30px_rgba(0,0,0,0.8),0_0_25px_rgba(250,203,125,0.22)] group-hover:border-[#FACB7D]/70 group-hover:shadow-[0_10px_35px_rgba(0,0,0,0.9),0_0_35px_rgba(250,203,125,0.35)] transition-all duration-500">
-                  <!-- Złote tło bez cieni na zdjęciu -->
-                  <div class="absolute inset-0 bg-gradient-to-b from-[#FACB7D]/45 via-[#E5B869]/30 to-[#FACB7D]/25"></div>
-                  <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-36 h-48 sm:w-44 sm:h-56 bg-[#FACB7D]/35 rounded-full blur-2xl pointer-events-none"></div>
-                  <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_45%,rgba(250,203,125,0.4)_0%,rgba(197,155,75,0.2)_60%,transparent_100%)] pointer-events-none"></div>
-                  <!-- Portret -->
-                  <img src="assets/images/about/mateusz-hycki.webp" alt="Mateusz Hycki" class="relative z-10 w-full h-full object-cover object-top filter brightness-100 group-hover:scale-105 transition-transform duration-500">
-                </div>
-
-                <!-- Imię i nazwisko -->
-                <h4 class="font-serif-luxury text-2xl sm:text-3xl font-bold text-white mb-3 sm:mb-4 leading-tight group-hover:text-[#FACB7D] transition-colors">
-                  Mateusz Hycki
-                </h4>
-
-                <!-- Biogram (zaczyna się zaraz pod nazwiskiem i opływa zdjęcie) -->
-                <div class="space-y-3.5 sm:space-y-4 text-xs sm:text-sm text-[#f5efe6]/75 font-light leading-relaxed">
-                  <p>
-                    Od <strong class="font-medium text-white">20 lat</strong> związany z&nbsp;branżą barowo-alkoholową, od 8 lat w&nbsp;pełni skoncentrowany na realizacjach eventowych. Współtwórca <strong class="font-medium text-white">Art Bar Solutions</strong> i&nbsp;producent jednych z&nbsp;największych stref barowych w&nbsp;Polsce. Łączy operacyjne know-how z&nbsp;kreatywnym podejściem do przestrzeni eventowej.
-                  </p>
-                  <p>
-                    Projektował, budował i&nbsp;prowadził strefy barowe na wydarzeniach od <strong class="font-medium text-white">1000</strong> do ponad <strong class="font-medium text-white">30&nbsp;000</strong> uczestników. Odpowiadał w&nbsp;nich za całość: sprzedaż, logistykę, zespoły barowe i&nbsp;wrażenia gości.
-                  </p>
-                  <p>
-                    Ma za sobą setki eventów w&nbsp;całej Polsce, w&nbsp;tym <strong class="font-medium text-white">FEST Festival, Wisłoujście, Summer Contrast, ING Silesia Beats, Festiwal Whisky i&nbsp;Festivaland</strong>. Były wśród nich duże festiwale muzyczne, rozbudowane strefy sponsorskie, koncerty i&nbsp;wydarzenia masowe.
-                  </p>
-                  <p>
-                    Łączy gastronomię eventową z&nbsp;designem i&nbsp;scenografią. Tworzy autorskie koncepcje barów, przestrzeni tematycznych i&nbsp;instalacji wizualnych, w&nbsp;których funkcjonalność spotyka się z&nbsp;<strong class="font-medium text-white">efektem „wow”</strong>. Wie, że nowoczesna strefa barowa to nie tylko punkt sprzedaży – to element narracji wydarzenia, narzędzie budowania wizerunku partnerów i&nbsp;realne źródło przychodu dla organizatora.
-                  </p>
-                  <p class="text-[#f5efe6]/65">
-                    Specjalizuje się w&nbsp;projektach, w&nbsp;których skala i&nbsp;tempo pracy muszą iść w&nbsp;parze z&nbsp;estetyką, wydajnością operacyjną i&nbsp;dopracowaną logistyką.
-                  </p>
-                </div>
-                <div class="clear-both"></div>
-              </div>
-
-              <!-- Cytat -->
-              <div class="mt-4 sm:mt-6 pb-1 text-right text-base sm:text-lg text-[#FACB7D] font-serif-luxury italic leading-snug sm:leading-relaxed pr-0.5 sm:pr-1">
-                „Nie ma rzeczy niemożliwych. Są tylko takie, które wymagają lepszej logistyki, kreatywności i&nbsp;determinacji.”
-              </div>
-            </div>
-
-            <!-- Linia dolna (Słupki po zewnętrznej LEWEJ stronie, skierowane w dół) -->
-            <div class="w-full mt-1 sm:mt-1.5 overflow-visible pointer-events-none filter drop-shadow-[0_0_8px_rgba(250,203,125,0.3)]">
-              <svg class="artbar-frame-svg w-full overflow-visible" height="34" viewBox="0 0 700 34" fill="none" preserveAspectRatio="none">
-                <line x1="6" y1="3" x2="6" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="24" y1="3" x2="24" y2="24" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="42" y1="3" x2="42" y2="16" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="60" y1="3" x2="60" y2="9" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="78" y1="3" x2="700" y2="3" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-              </svg>
-            </div>
-
-          </div>
-
-          <!-- Karta 2: Damian Łukawski (Ramka: słupki po zewnętrznej PRAWEJ stronie — odbicie lustrzane w poziomie) -->
-          <div class="py-2 px-2 sm:px-5 relative group flex flex-col justify-between">
-            
-            <!-- Linia górna (Słupki po zewnętrznej PRAWEJ stronie, skierowane w górę) -->
-            <div class="w-full mb-6 sm:mb-8 overflow-visible pointer-events-none filter drop-shadow-[0_0_8px_rgba(250,203,125,0.3)]">
-              <svg class="artbar-frame-svg w-full overflow-visible" height="34" viewBox="0 0 700 34" fill="none" preserveAspectRatio="none">
-                <line x1="0" y1="31" x2="622" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="640" y1="25" x2="640" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="658" y1="18" x2="658" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="676" y1="10" x2="676" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="694" y1="3" x2="694" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-              </svg>
-            </div>
-
-            <!-- Subtelna poświata w tle -->
-            <div class="absolute -top-6 left-1/2 -translate-x-1/2 w-64 h-24 bg-[#FACB7D]/[0.08] blur-3xl pointer-events-none"></div>
-
-            <!-- Treść: Zdjęcie + Biogram + Cytat -->
-            <div class="flex-1 flex flex-col justify-between relative z-10">
-              <div>
-                <!-- Zdjęcie opływane przez tekst (float-left) -->
-                <div class="float-left mr-5 sm:mr-6 mb-3 sm:mb-4 w-28 h-40 sm:w-36 sm:h-52 flex-shrink-0 relative rounded-xl overflow-hidden bg-[#1a140b] border border-[#FACB7D]/45 shadow-[0_10px_30px_rgba(0,0,0,0.8),0_0_25px_rgba(250,203,125,0.22)] group-hover:border-[#FACB7D]/70 group-hover:shadow-[0_10px_35px_rgba(0,0,0,0.9),0_0_35px_rgba(250,203,125,0.35)] transition-all duration-500">
-                  <!-- Złote tło bez cieni na zdjęciu -->
-                  <div class="absolute inset-0 bg-gradient-to-b from-[#FACB7D]/45 via-[#E5B869]/30 to-[#FACB7D]/25"></div>
-                  <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-36 h-48 sm:w-44 sm:h-56 bg-[#FACB7D]/35 rounded-full blur-2xl pointer-events-none"></div>
-                  <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_45%,rgba(250,203,125,0.4)_0%,rgba(197,155,75,0.2)_60%,transparent_100%)] pointer-events-none"></div>
-                  <!-- Portret -->
-                  <img src="assets/images/about/damian-lukawski.webp" alt="Damian Łukawski" class="relative z-10 w-full h-full object-cover object-top filter brightness-100 group-hover:scale-105 transition-transform duration-500">
-                </div>
-
-                <!-- Imię i nazwisko -->
-                <h4 class="font-serif-luxury text-2xl sm:text-3xl font-bold text-white mb-3 sm:mb-4 leading-tight group-hover:text-[#FACB7D] transition-colors">
-                  Damian Łukawski
-                </h4>
-
-                <!-- Biogram (zaczyna się zaraz pod nazwiskiem i opływa zdjęcie) -->
-                <div class="space-y-3.5 sm:space-y-4 text-xs sm:text-sm text-[#f5efe6]/75 font-light leading-relaxed">
-                  <p>
-                    Ma ponad <strong class="font-medium text-white">16 lat</strong> doświadczenia w&nbsp;gastronomii i&nbsp;eventach. Przeszedł wszystkie szczeble operacyjne: od baru, przez stanowiska kierownicze, po pełne zarządzanie restauracjami.
-                  </p>
-                  <p>
-                    Brał udział w&nbsp;realizacji jednych z&nbsp;największych festiwali i&nbsp;wydarzeń w&nbsp;Polsce. Zdobył tam praktyczne doświadczenie w&nbsp;organizacji i&nbsp;zarządzaniu strefami barowymi oraz w&nbsp;produkcji na dużą skalę.
-                  </p>
-                  <p>
-                    Jako współtwórca Art Bar Solutions rozwija innowacyjną koncepcję <strong class="font-medium text-white">kompleksowych eventów od A do Z</strong>: od projektu, przez produkcję, obsługę operacyjną i&nbsp;system sprzedaży, po logistykę i&nbsp;analitykę prowadzonych działań. Firma wyrosła ze stref barowych, a&nbsp;dzięki rozwojowi i&nbsp;powiększaniu zasobów realizuje dziś całe wydarzenia. Damian stawia na rozwiązania najwyższej jakości, które łączą <strong class="font-medium text-white">funkcjonalność, estetykę i&nbsp;efektywność operacyjną</strong>.
-                  </p>
-                  <p>
-                    Jego mocną stroną jest analityka i&nbsp;<strong class="font-medium text-white">praca z&nbsp;danymi w&nbsp;Excelu</strong>. W&nbsp;branży eventowej, gdzie liczy się każda godzina, daje to pełną kontrolę nad budżetem i&nbsp;przekłada plany na wyniki.
-                  </p>
-                </div>
-                <div class="clear-both"></div>
-              </div>
-
-              <!-- Cytat -->
-              <div class="mt-4 sm:mt-6 pb-1 text-right text-base sm:text-lg text-[#FACB7D] font-serif-luxury italic leading-snug sm:leading-relaxed pl-2" style="padding-right: 11.14%;">
-                „Zanim ruszy montaż, event musi się zgadzać w&nbsp;Excelu.”
-              </div>
-            </div>
-
-            <!-- Linia dolna (Słupki po zewnętrznej PRAWEJ stronie, skierowane w dół) -->
-            <div class="w-full mt-1 sm:mt-1.5 overflow-visible pointer-events-none filter drop-shadow-[0_0_8px_rgba(250,203,125,0.3)]">
-              <svg class="artbar-frame-svg w-full overflow-visible" height="34" viewBox="0 0 700 34" fill="none" preserveAspectRatio="none">
-                <line x1="0" y1="3" x2="622" y2="3" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="640" y1="3" x2="640" y2="9" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="658" y1="3" x2="658" y2="16" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="676" y1="3" x2="676" y2="24" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-                <line x1="694" y1="3" x2="694" y2="31" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square" vector-effect="non-scaling-stroke"/>
-              </svg>
-            </div>
-
-          </div>
-
+        <p class="section-label">O&nbsp;nas</p>
+        <h1>Bary to nasza specjalizacja. <span>Z&nbsp;czasem staliśmy się partnerem, który realizuje całe wydarzenia.</span></h1>
+        <div class="orn " aria-hidden="true"><span class="orn-line"></span><svg width="58" height="18" viewBox="0 0 58 18" fill="none"><line x1="14" y1="12" x2="14" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square"/><line x1="28" y1="8" x2="28" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square"/><line x1="42" y1="4" x2="42" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square"/><line x1="56" y1="0" x2="56" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square"/></svg></div>
+      </div>
+      <div class="intro-side">
+        <p class="intro-copy"><strong>Art Bar Solutions</strong> zaczynało od stref barowych i&nbsp;to one wciąż są w&nbsp;centrum tego, co robimy. Realizujemy je kompleksowo na festiwalach, eventach masowych i&nbsp;wydarzeniach premium. Wraz z&nbsp;rozwojem firmy zakres naszej pracy urósł: dziś realizujemy eventy całościowo, od koncepcji, przez produkcję i&nbsp;logistykę, po obsługę na miejscu.</p>
+        <div class="event-links">
+          <a class="event-button" href="index.html#oferta">Poznaj Filary Oferty →</a>
+          <a class="event-text-link" href="kontakt.html">Skontaktuj się z&nbsp;nami</a>
         </div>
       </div>
+    </header>
 
-    </div>
-  </section>
-  <section id="katalog-pdf" class="py-12 bg-[#040404] relative overflow-hidden border-b border-[#FACB7D]/10">
-    <div class="max-w-7xl mx-auto px-6 relative z-10">
-      <div class="p-6 obsidian-card rounded-xl flex flex-col sm:flex-row items-center justify-between gap-6 border-dashed border-[#FACB7D]/30">
-        <div class="flex items-center gap-4">
-          <div class="w-12 h-12 rounded-full bg-[#FACB7D]/10 border border-[#FACB7D]/30 flex items-center justify-center text-[#FACB7D]">
-            <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-          </div>
-          <div>
-            <div class="font-serif-luxury text-sm sm:text-base font-bold text-white mb-1">Chcesz poznać pełny cennik i&nbsp;katalog rozwiązań?</div>
-            <div class="text-xs sm:text-sm text-[#f5efe6]/60">Pobierz oficjalną ofertę PDF przygotowaną dla organizatorów wydarzeń.</div>
-          </div>
+    
+      <article class="portfolio-card portfolio-featured about-pillar">
+        <div class="card-media">
+          <img src="assets/images/realizacje/festivaland-2-sylwester-2024/okladka-mala.webp" srcset="assets/images/realizacje/festivaland-2-sylwester-2024/okladka-mala.webp 850w, assets/images/realizacje/festivaland-2-sylwester-2024/okladka.webp 1920w" sizes="(max-width: 720px) 90vw, 55vw" alt="" fetchpriority="high">
         </div>
-        <div class="flex flex-wrap gap-3">
-          <a href="assets/pdf/artbar_solution_oferta_v5_compr.pdf" target="_blank" class="glass-gold-btn px-5 py-2.5 rounded text-xs font-semibold text-[#FACB7D] uppercase tracking-wider">
-            Oferta Kompleksowa (PDF)
-          </a>
-          <a href="assets/pdf/artbart_artpos_oferta_v3_compr.pdf" target="_blank" class="glass-gold-btn px-5 py-2.5 rounded text-xs font-semibold text-[#FACB7D] uppercase tracking-wider">
-            Oferta ArtPOS (PDF)
-          </a>
+        <div class="card-body">
+          <h2>Bary, które są częścią scenografii</h2>
+          <p class="card-summary">Łączymy scenografię, infrastrukturę barową i&nbsp;technologię sprzedaży w&nbsp;spójne rozwiązania, które podnoszą jakość obsługi i&nbsp;wizualny poziom wydarzenia. Bar traktujemy jako integralny element przestrzeni eventowej. Projektujemy go tak, aby był częścią scenografii, budował klimat i&nbsp;wzmacniał doświadczenie uczestników.</p>
+          <p class="card-summary card-summary-2">Każda realizacja powstaje od podstaw: od koncepcji kreatywnej i&nbsp;identyfikacji wizualnej, przez produkcję konstrukcji barowych i&nbsp;elementów dekoracyjnych, po pełne wdrożenie operacyjne na miejscu wydarzenia.</p>
+        </div>
+      </article>
+
+    <div class="portfolio-grid">
+      <article class="portfolio-card about-pillar">
+        <div class="card-media">
+          <img src="assets/images/realizacje/festiwal-whisky-sopot-2026/okladka-mala.webp" srcset="assets/images/realizacje/festiwal-whisky-sopot-2026/okladka-mala.webp 850w, assets/images/realizacje/festiwal-whisky-sopot-2026/okladka.webp 1920w" sizes="(max-width: 544px) 90vw, (max-width: 960px) 45vw, 30vw" alt="" loading="lazy" decoding="async">
+        </div>
+        <div class="card-body">
+          <h3>Od strefy barowej do całego eventu</h3>
+          <p class="card-summary">Doświadczenie zdobyte przy produkcji barów pozwoliło nam przejąć kolejne obszary wydarzenia. Dziś jako jeden partner odpowiadamy za koncepcję, produkcję, zadaszenia, lód, logistykę, montaż i&nbsp;koordynację pracy podczas eventu.</p>
+          <p class="card-summary card-summary-2">Organizator ma <strong>jeden kontakt i&nbsp;jedną odpowiedzialność za całość</strong>, eliminując chaos dziesiątek podwykonawców.</p>
+        </div>
+      </article>
+      <article class="portfolio-card about-pillar">
+        <div class="card-media">
+          <img src="assets/images/realizacje/targi-fbe-2026/okladka-mala.webp" srcset="assets/images/realizacje/targi-fbe-2026/okladka-mala.webp 850w, assets/images/realizacje/targi-fbe-2026/okladka.webp 1920w" sizes="(max-width: 544px) 90vw, (max-width: 960px) 45vw, 30vw" alt="" loading="lazy" decoding="async">
+        </div>
+        <div class="card-body">
+          <h3>Niezależność, czyli wszystko na własnych zasobach</h3>
+          <p class="card-summary">To nasz największy atut. Dysponujemy własną infrastrukturą barową, fabryką lodu, namiotami stretch, systemami POS oraz zapleczem produkcyjnym i&nbsp;magazynowym. Mamy zespół specjalistów od logistyki, montażu, obsługi barowej i&nbsp;koordynacji.</p>
+          <p class="card-summary card-summary-2">Dzięki własnym systemom sprzedaży POS odpowiadamy również za fiskalizację, pełną kontrolę nad sprzedażą i&nbsp;raportowanie w&nbsp;czasie rzeczywistym.</p>
+        </div>
+      </article>
+      <article class="portfolio-card about-pillar">
+        <div class="card-media">
+          <img src="assets/images/realizacje/rap-poludnie-2026/okladka-mala.webp" srcset="assets/images/realizacje/rap-poludnie-2026/okladka-mala.webp 850w, assets/images/realizacje/rap-poludnie-2026/okladka.webp 1920w" sizes="(max-width: 544px) 90vw, (max-width: 960px) 45vw, 30vw" alt="" loading="lazy" decoding="async">
+        </div>
+        <div class="card-body">
+          <h3>Gdzie nas spotkasz</h3>
+          <p class="card-summary">Nasze realizacje to duże festiwale muzyczne, eventy, koncerty, strefy sponsorskie i&nbsp;projekty specjalne dla marek. Siedziba mieści się w&nbsp;Warszawie, ale realizacje wykonujemy na terenie całego kraju.</p>
+          <p class="card-summary card-summary-2">Naszym celem są strefy barowe i&nbsp;całe wydarzenia, które działają sprawnie, sprzedają wydajnie i&nbsp;robią wrażenie na uczestnikach.</p>
+        </div>
+      </article>
+    </div>
+
+    <section class="event-section about-manifest" aria-label="Manifest">
+      <div class="event-contact">
+        <div class="orn " aria-hidden="true"><span class="orn-line"></span><svg width="58" height="18" viewBox="0 0 58 18" fill="none"><line x1="14" y1="12" x2="14" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square"/><line x1="28" y1="8" x2="28" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square"/><line x1="42" y1="4" x2="42" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square"/><line x1="56" y1="0" x2="56" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square"/></svg></div>
+        <p class="manifest-copy">Art Bar Solutions to połączenie produkcji eventowej, designu przestrzeni i&nbsp;wieloletniego doświadczenia w&nbsp;branży barowo-eventowej.</p>
+        <h2 class="manifest-title">JEDEN PARTNER = CAŁY EVENT</h2>
+        <div class="orn flip down" aria-hidden="true"><span class="orn-line"></span><svg width="58" height="18" viewBox="0 0 58 18" fill="none"><line x1="14" y1="12" x2="14" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square"/><line x1="28" y1="8" x2="28" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square"/><line x1="42" y1="4" x2="42" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square"/><line x1="56" y1="0" x2="56" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square"/></svg></div>
+      </div>
+    </section>
+
+    <section class="event-section" aria-labelledby="team-title">
+      <p class="section-label">Doświadczenie i&nbsp;pasja</p>
+      <h2 id="team-title">Za Art Bar Solutions <span class="gold">stoją:</span></h2>
+      <div class="orn " aria-hidden="true"><span class="orn-line"></span><svg width="58" height="18" viewBox="0 0 58 18" fill="none"><line x1="14" y1="12" x2="14" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square"/><line x1="28" y1="8" x2="28" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square"/><line x1="42" y1="4" x2="42" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square"/><line x1="56" y1="0" x2="56" y2="15" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square"/></svg></div>
+      <div class="team-grid">
+        <article class="team-card">
+          <img class="team-photo" src="assets/images/about/mateusz-hycki.webp" alt="Mateusz Hycki" width="468" height="642" loading="lazy" decoding="async">
+          <div class="team-text">
+            <h3>Mateusz Hycki</h3>
+            <p>Od <strong>20 lat</strong> związany z&nbsp;branżą barowo-alkoholową, od 8 lat w&nbsp;pełni skoncentrowany na realizacjach eventowych. Współtwórca <strong>Art Bar Solutions</strong> i&nbsp;producent jednych z&nbsp;największych stref barowych w&nbsp;Polsce. Łączy operacyjne know-how z&nbsp;kreatywnym podejściem do przestrzeni eventowej.</p><p>Projektował, budował i&nbsp;prowadził strefy barowe na wydarzeniach od <strong>1000</strong> do ponad <strong>30&nbsp;000</strong> uczestników. Odpowiadał w&nbsp;nich za całość: sprzedaż, logistykę, zespoły barowe i&nbsp;wrażenia gości.</p><p>Ma za sobą setki eventów w&nbsp;całej Polsce, w&nbsp;tym <strong>FEST Festival, Wisłoujście, Summer Contrast, ING Silesia Beats, Festiwal Whisky i&nbsp;Festivaland</strong>. Były wśród nich duże festiwale muzyczne, rozbudowane strefy sponsorskie, koncerty i&nbsp;wydarzenia masowe.</p><p>Łączy gastronomię eventową z&nbsp;designem i&nbsp;scenografią. Tworzy autorskie koncepcje barów, przestrzeni tematycznych i&nbsp;instalacji wizualnych, w&nbsp;których funkcjonalność spotyka się z&nbsp;<strong>efektem „wow”</strong>. Wie, że nowoczesna strefa barowa to nie tylko punkt sprzedaży – to element narracji wydarzenia, narzędzie budowania wizerunku partnerów i&nbsp;realne źródło przychodu dla organizatora.</p><p>Specjalizuje się w&nbsp;projektach, w&nbsp;których skala i&nbsp;tempo pracy muszą iść w&nbsp;parze z&nbsp;estetyką, wydajnością operacyjną i&nbsp;dopracowaną logistyką.</p>
+            <blockquote class="team-quote">„Nie ma rzeczy niemożliwych. Są tylko takie, które wymagają lepszej logistyki, kreatywności i&nbsp;determinacji.”</blockquote>
+          </div>
+        </article>
+        <article class="team-card">
+          <img class="team-photo" src="assets/images/about/damian-lukawski.webp" alt="Damian Łukawski" width="670" height="1000" loading="lazy" decoding="async">
+          <div class="team-text">
+            <h3>Damian Łukawski</h3>
+            <p>Ma ponad <strong>16 lat</strong> doświadczenia w&nbsp;gastronomii i&nbsp;eventach. Przeszedł wszystkie szczeble operacyjne: od baru, przez stanowiska kierownicze, po pełne zarządzanie restauracjami.</p><p>Brał udział w&nbsp;realizacji jednych z&nbsp;największych festiwali i&nbsp;wydarzeń w&nbsp;Polsce. Zdobył tam praktyczne doświadczenie w&nbsp;organizacji i&nbsp;zarządzaniu strefami barowymi oraz w&nbsp;produkcji na dużą skalę.</p><p>Jako współtwórca Art Bar Solutions rozwija innowacyjną koncepcję <strong>kompleksowych eventów od A&nbsp;do Z</strong>: od projektu, przez produkcję, obsługę operacyjną i&nbsp;system sprzedaży, po logistykę i&nbsp;analitykę prowadzonych działań. Firma wyrosła ze stref barowych, a&nbsp;dzięki rozwojowi i&nbsp;powiększaniu zasobów realizuje dziś całe wydarzenia. Damian stawia na rozwiązania najwyższej jakości, które łączą <strong>funkcjonalność, estetykę i&nbsp;efektywność operacyjną</strong>.</p><p>Jego mocną stroną jest analityka i&nbsp;<strong>praca z&nbsp;danymi w&nbsp;Excelu</strong>. W&nbsp;branży eventowej, gdzie liczy się każda godzina, daje to pełną kontrolę nad budżetem i&nbsp;przekłada plany na wyniki.</p>
+            <blockquote class="team-quote">„Zanim ruszy montaż, event musi się zgadzać w&nbsp;Excelu.”</blockquote>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="event-section" id="katalog-pdf" aria-labelledby="pdf-title">
+      <div class="event-contact">
+        <div>
+          <h2 id="pdf-title">Chcesz poznać pełny cennik i&nbsp;katalog rozwiązań?</h2>
+          <p>Pobierz oficjalną ofertę PDF przygotowaną dla organizatorów wydarzeń.</p>
+        </div>
+        <div class="event-links">
+          <a class="event-button" href="assets/pdf/artbar_solution_oferta_v5_compr.pdf" target="_blank" rel="noopener">Oferta Kompleksowa (PDF)</a>
+          <a class="event-text-link" href="assets/pdf/artbart_artpos_oferta_v3_compr.pdf" target="_blank" rel="noopener">Oferta ArtPOS (PDF)</a>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
   </main>
-  <!-- ══════════════════════════════════════════════
-       MODAL: POLITYKA PRYWATNOŚCI
-  ══════════════════════════════════════════════ -->
-  <div id="privacy-modal" class="hidden fixed inset-0 z-[120] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 sm:p-6" onclick="if(event.target === this) closePrivacyModal()">
-    <div class="relative w-full max-w-3xl max-h-[88vh] flex flex-col bg-[#080808] border border-[#FACB7D]/30 rounded-xl shadow-[0_0_50px_rgba(0,0,0,0.95)] overflow-hidden">
-      <div class="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-[#050505]">
-        <div>
-          <span class="text-[10px] uppercase tracking-[0.25em] text-[#FACB7D] font-semibold block">RODO · Art Bar Sp. z o.o.</span>
-          <h3 class="font-serif-luxury text-xl sm:text-2xl font-bold text-white">Polityka prywatności serwisu Art Bar</h3>
-        </div>
-        <button type="button" onclick="closePrivacyModal()" aria-label="Zamknij politykę prywatności" class="w-9 h-9 rounded-full border border-white/15 text-[#f5efe6]/80 hover:text-[#FACB7D] hover:border-[#FACB7D]/60 flex items-center justify-center transition-colors cursor-pointer">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
-      </div>
-      <div class="overflow-y-auto px-6 py-5 space-y-4 text-xs sm:text-sm text-[#f5efe6]/80 leading-relaxed font-light">
-        <p>Ta polityka wyjaśnia, jakie dane osobowe zbieramy przez naszą stronę i formularz kontaktowy, w jakim celu z nich korzystamy i jakie prawa Ci przysługują. Realizuje obowiązek informacyjny z art. 13 RODO, czyli rozporządzenia Parlamentu Europejskiego i Rady (UE) 2016/679.</p>
 
-        <div>
-          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">1. Administrator danych</h4>
-          <p>Administratorem Twoich danych osobowych jest Art Bar Sp. z o.o. z siedzibą w Warszawie, ul. Ogrodowa 48/54, 00-876 Warszawa, wpisana do rejestru przedsiębiorców KRS pod numerem KRS: 0001090847, NIP: 9522253153, REGON: 527933488.</p>
-          <p class="mt-1.5">W sprawach dotyczących danych osobowych możesz napisać na adres <a href="mailto:eventy@artbar.com.pl" class="text-[#FACB7D] underline">eventy@artbar.com.pl</a> albo listownie na adres siedziby. Nie powołaliśmy inspektora ochrony danych.</p>
-        </div>
-
-        <div>
-          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">2. Jakie dane zbieramy</h4>
-          <p>Gdy wysyłasz zapytanie przez formularz, przekazujesz nam: imię i nazwisko, nazwę firmy, adres e-mail, numer telefonu, datę i miejsce wydarzenia, rodzaj wydarzenia, przewidywaną liczbę gości oraz treść wiadomości. Te same dane możemy otrzymać, gdy piszesz do nas bezpośrednio e-mailem lub dzwonisz.</p>
-          <p class="mt-1.5">Podanie danych jest dobrowolne, ale bez adresu e-mail lub telefonu nie będziemy mogli odpowiedzieć na zapytanie.</p>
-        </div>
-
-        <div>
-          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">3. W jakim celu i na jakiej podstawie przetwarzamy dane</h4>
-          <p>Dane wykorzystujemy wyłącznie na własne potrzeby Art Bar. Nie sprzedajemy ich, nie użyczamy i nie udostępniamy innym firmom do ich własnych celów, w tym marketingowych.</p>
-          <p class="mt-1.5">Ofertę i informacje marketingowe przesyłamy e-mailem lub telefonicznie tylko wtedy, gdy sam(a) o to poprosisz albo wyrazisz na to zgodę. Zgodę możesz wycofać w każdej chwili, pisząc na <a href="mailto:eventy@artbar.com.pl" class="text-[#FACB7D] underline">eventy@artbar.com.pl</a>. Wycofanie zgody nie wpływa na zgodność z prawem działań podjętych przed jej wycofaniem.</p>
-        </div>
-
-        <div>
-          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">4. Analiza i profilowanie</h4>
-          <p>Analiza, o której mowa w pkt 3, służy nam do zrozumienia, kto i z jakimi wydarzeniami się do nas zwraca. Nie podejmujemy na jej podstawie decyzji, które wywoływałyby wobec Ciebie skutki prawne lub w podobny sposób istotnie na Ciebie wpływały. Nie stosujemy zautomatyzowanego podejmowania decyzji w rozumieniu art. 22 RODO.</p>
-        </div>
-
-        <div>
-          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">5. Jak długo przechowujemy dane</h4>
-          <ul class="list-disc pl-5 space-y-1">
-            <li>Zapytania, które nie zakończyły się zamówieniem: przez 24 miesiące od ostatniego kontaktu, a potem je usuwamy lub anonimizujemy.</li>
-            <li>Jeśli zawrzemy umowę: przez czas jej wykonania, a następnie do upływu terminu przedawnienia roszczeń oraz przez okres wymagany przepisami podatkowymi i rachunkowymi (zwykle 5 lat od końca roku, w którym minął termin płatności podatku).</li>
-            <li>Marketing oparty na prawnie uzasadnionym interesie: do czasu zgłoszenia sprzeciwu.</li>
-            <li>Marketing oparty na zgodzie: do czasu jej wycofania.</li>
-            <li>Analiza wewnętrzna: nie dłużej niż przechowujemy samo zapytanie; zestawienia zbiorcze tworzymy na danych zanonimizowanych.</li>
-          </ul>
-        </div>
-
-        <div>
-          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">6. Komu przekazujemy dane</h4>
-          <p>Nie przekazujemy danych innym firmom do ich własnych celów. Żeby strona i poczta działały, korzystamy jednak z usług zewnętrznych dostawców, którzy przetwarzają dane wyłącznie na nasze polecenie i na podstawie umów powierzenia albo standardowych warunków usług (hosting strony, poczta e-mail, obsługa formularza kontaktowego oraz dostawcy usług IT, księgowych i prawnych, jeśli jest to potrzebne do obsługi zapytania lub umowy). Dane mogą też otrzymać organy publiczne, jeśli wymaga tego prawo.</p>
-        </div>
-
-        <div>
-          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">7. Przekazywanie danych poza Europejski Obszar Gospodarczy</h4>
-          <p>Część naszych dostawców, np. GitHub i Google, ma siedzibę w USA lub korzysta z serwerów poza EOG. W takim przypadku dane są przekazywane na podstawie decyzji Komisji Europejskiej stwierdzającej odpowiedni stopień ochrony (EU-US Data Privacy Framework) albo standardowych klauzul umownych zatwierdzonych przez Komisję Europejskiej. Kopię zabezpieczeń możesz otrzymać, pisząc na <a href="mailto:eventy@artbar.com.pl" class="text-[#FACB7D] underline">eventy@artbar.com.pl</a>.</p>
-        </div>
-
-        <div>
-          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">8. Twoje prawa</h4>
-          <p class="mb-1.5">Masz prawo do:</p>
-          <ul class="list-disc pl-5 space-y-1">
-            <li>dostępu do swoich danych i otrzymania ich kopii,</li>
-            <li>sprostowania danych,</li>
-            <li>usunięcia danych,</li>
-            <li>ograniczenia przetwarzania,</li>
-            <li>przenoszenia danych, w zakresie danych przetwarzanych na podstawie zgody lub umowy,</li>
-            <li>wycofania zgody w dowolnym momencie,</li>
-            <li>wniesienia skargi do Prezesa Urzędu Ochrony Danych Osobowych, ul. Stawki 2, 00-193 Warszawa.</li>
-          </ul>
-          <p class="mt-2"><strong class="text-white font-semibold">Prawo sprzeciwu.</strong> W każdej chwili możesz sprzeciwić się przetwarzaniu Twoich danych w celach marketingowych. Po zgłoszeniu sprzeciwu przestaniemy wykorzystywać dane w tym celu. Możesz też sprzeciwić się przetwarzaniu opartemu na naszym prawnie uzasadnionym interesie z przyczyn związanych z Twoją szczególną sytuacją. Aby skorzystać z praw, napisz na <a href="mailto:eventy@artbar.com.pl" class="text-[#FACB7D] underline">eventy@artbar.com.pl</a>. Odpowiemy bez zbędnej zwłoki, nie później niż w ciągu miesiąca.</p>
-        </div>
-
-        <div>
-          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">9. Pliki cookies i podobne technologie</h4>
-          <p class="mb-1.5">Nasza strona nie używa narzędzi analitycznych ani reklamowych i sama nie zapisuje plików cookies śledzących Twoją aktywność.</p>
-          <ul class="list-disc pl-5 space-y-1">
-            <li>Konfigurator zapisuje w pamięci przeglądarki wybrany język i ustawienia widoku. Po przygotowaniu zapytania przechowuje też jego kopię w przeglądarce. Po przejściu do sekcji Kontakt w tej samej karcie może uzupełnić pola formularza danymi z zapytania.</li>
-            <li>Czcionki na stronie pobieramy z usługi Google Fonts. Przy wyświetleniu strony Twoja przeglądarka łączy się z serwerami Google, które otrzymują Twój adres IP.</li>
-            <li>Filmy w aktualnościach osadzamy z YouTube w trybie rozszerzonej prywatności. Po uruchomieniu filmu YouTube (Google) może zapisać w Twojej przeglądarce własne pliki cookies na zasadach określonych w swojej polityce prywatności.</li>
-          </ul>
-          <p class="mt-1.5">Ustawienia cookies i pamięci przeglądarki możesz zmienić lub je wyczyścić w każdej chwili w ustawieniach swojej przeglądarki.</p>
-        </div>
-
-        <div>
-          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">10. Bezpieczeństwo</h4>
-          <p>Stosujemy środki techniczne i organizacyjne odpowiednie do ryzyka, w tym szyfrowane połączenie (HTTPS) i ograniczony dostęp do skrzynki, na którą trafiają zapytania.</p>
-        </div>
-
-        <div>
-          <h4 class="text-[#FACB7D] font-semibold uppercase tracking-wider text-xs mb-1.5">11. Zmiany polityki</h4>
-          <p>Politykę możemy aktualizować, np. po dodaniu nowych funkcji strony. Aktualna wersja jest zawsze dostępna na tej stronie wraz z datą obowiązywania.</p>
-        </div>
-      </div>
-    </div>
-  </div>
-  <script>
-    function openPrivacyModal() {
-      const m = document.getElementById('privacy-modal');
-      if (m) {
-        m.classList.remove('hidden');
-        document.body.style.overflow = 'hidden';
-      }
-    }
-    function closePrivacyModal() {
-      const m = document.getElementById('privacy-modal');
-      if (m) {
-        m.classList.add('hidden');
-        document.body.style.overflow = '';
-      }
-    }
-    window.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') {
-        const m = document.getElementById('privacy-modal');
-        if (m && !m.classList.contains('hidden')) closePrivacyModal();
-      }
-    });
-  </script>
-
-  <!-- ══════════════════════════════════════════════
-       FOOTER
-  ══════════════════════════════════════════════ -->
   <footer class="bg-[#020202] border-t border-[#FACB7D]/10 py-16 text-xs text-[#f5efe6]/60">
     <div class="max-w-7xl mx-auto px-6">
       
@@ -749,71 +297,5 @@
 
     </div>
   </footer>
-  <!-- ══════════════════════════════════════════════
-       PODGLĄD ZDJĘĆ Z SEKCJI O NAS
-  ══════════════════════════════════════════════ -->
-  <div id="gallery-lightbox" role="dialog" aria-modal="true" aria-label="Zdjęcia stref barowych" class="fixed inset-0 z-[10000] hidden flex flex-col justify-between bg-[#030303]/98 backdrop-blur-2xl transition-all duration-300 select-none">
-    
-    <!-- GÓRNY PASEK KONTROLNY -->
-    <div class="px-4 sm:px-6 py-3 sm:py-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 border-b border-[#FACB7D]/15 bg-black/60">
-      <div class="flex items-center gap-3 overflow-x-auto py-0.5 scrollbar-none w-full sm:w-auto">
-        <img src="assets/logos/ArtBar-Solutions_svg_6.svg" alt="ArtBar" class="h-6 w-auto brightness-125 hidden lg:inline mr-1 shrink-0">
-      </div>
-
-      <!-- PRAWA STRONA: LICZNIK & PRZYCISKI -->
-      <div class="flex items-center gap-3 shrink-0 ml-auto sm:ml-0">
-        <div id="lb-counter" class="text-xs font-mono font-bold tracking-widest text-[#FACB7D] px-3 py-1 rounded border border-[#FACB7D]/20 bg-[#FACB7D]/5"></div>
-
-        <button id="lb-fullscreen-btn" class="text-[#f5efe6]/70 hover:text-[#FACB7D] p-2 transition-colors hidden sm:block" title="Pełny ekran">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0-4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path></svg>
-        </button>
-
-        <button id="lb-close-btn" class="glass-gold-btn px-3 py-1.5 rounded text-xs font-bold text-[#FACB7D] flex items-center gap-1.5 uppercase tracking-wider" title="Zamknij (ESC)">
-          <span>Zamknij</span>
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-        </button>
-      </div>
-    </div>
-
-    <!-- CENTRALNY OBSZAR ZDJĘCIA -->
-    <div class="relative flex-1 flex items-center justify-center p-4 sm:p-8 overflow-hidden">
-      
-      <!-- PRZYCISK POPRZEDNIE -->
-      <button id="lb-prev-btn" class="absolute left-4 sm:left-8 z-20 w-12 h-12 sm:w-16 sm:h-16 rounded-full glass-gold-btn flex items-center justify-center text-[#FACB7D] hover:scale-110 active:scale-95 transition-transform" aria-label="Poprzednie zdjęcie">
-        <svg class="w-6 h-6 sm:w-8 sm:h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
-      </button>
-
-      <!-- GŁÓWNY KONTENER OBRAZU -->
-      <div class="relative max-w-6xl max-h-[68vh] flex flex-col items-center justify-center">
-        <!-- Spinner ładowania -->
-        <div id="lb-spinner" class="absolute inset-0 flex items-center justify-center">
-          <div class="w-10 h-10 border-2 border-[#FACB7D]/20 border-t-[#FACB7D] rounded-full animate-spin"></div>
-        </div>
-
-        <img id="lb-main-image" alt="Realizacja ArtBar" class="max-h-[64vh] max-w-full object-contain rounded-lg border border-[#FACB7D]/30 shadow-[0_0_80px_rgba(0,0,0,0.9)] opacity-0 transition-opacity duration-300">
-        
-        <!-- PODPIS ZDJĘCIA -->
-        <div class="mt-4 text-center">
-          <div id="lb-title" class="font-serif-luxury text-sm sm:text-base font-bold text-white tracking-wide"></div>
-        </div>
-      </div>
-
-      <!-- PRZYCISK NASTĘPNE -->
-      <button id="lb-next-btn" class="absolute right-4 sm:right-8 z-20 w-12 h-12 sm:w-16 sm:h-16 rounded-full glass-gold-btn flex items-center justify-center text-[#FACB7D] hover:scale-110 active:scale-95 transition-transform" aria-label="Następne zdjęcie">
-        <svg class="w-6 h-6 sm:w-8 sm:h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-      </button>
-    </div>
-
-    <!-- DOLNY PASEK MINIATUREK -->
-    <div class="px-6 py-3 border-t border-[#FACB7D]/15 bg-black/60">
-      <div id="lb-thumbs-track" class="flex items-center gap-2 overflow-x-auto py-1 scrollbar-thin scrollbar-thumb-[#FACB7D]/30">
-        <!-- Miniaturki wstrzykiwane przez JS -->
-      </div>
-    </div>
-
-  </div>
-
-  <script src="assets/js/site.js"></script>
-
 </body>
 </html>

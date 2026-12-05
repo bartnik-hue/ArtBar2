@@ -1,0 +1,54 @@
+/* O nas — rozszerzenie stylu z realizacje.css */
+    /* O nas — rozszerzenie stylu z realizacje.css */
+    .about-main .feature-scope { list-style: disc; }
+    .about-main .card-body h3 { font-size: clamp(1.36rem, 2vw, 1.7rem); margin-block: .55rem .75rem; }
+    .about-main .card-summary-2 { margin-top: -.35rem; }
+    .about-main .about-pillar:hover { border-color: var(--line); }
+    .orn { display: flex; align-items: flex-end; width: 100%; margin-top: 1.5rem; }
+    .orn-line { flex: 1; height: 2px; margin-bottom: 2.35px; background: #FACB7D; }
+    .portfolio-main .orn svg { flex: none; overflow: visible; width: 58px; height: 18px; }
+    .orn.flip { flex-direction: row-reverse; }
+    .orn.down { transform: scaleY(-1); margin-top: 0; }
+    .about-manifest .orn { max-width: 46rem; margin-top: 0; }
+    #team-title + .orn { margin: 1.1rem 0 0; }
+    .about-main .portfolio-intro { align-items: start; }
+    .about-main .portfolio-intro h1 { font-size: clamp(2.1rem, 4vw, 3.4rem); line-height: 1.15; margin: .75rem 0 0; }
+    .about-main .portfolio-intro h1 span, #team-title .gold { color: var(--gold); }
+    .about-main .intro-side .intro-copy { margin-bottom: 1.5rem; }
+    .about-main .about-pillar .card-body h2, .about-main .about-pillar .card-body h3 { margin-top: 0; }
+    .about-main .portfolio-featured .card-media { min-height: 24rem; }
+    .about-main .portfolio-featured h2 { font-size: clamp(1.8rem, 2.8vw, 2.6rem); }
+    .about-manifest .event-contact { flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 1.1rem; padding-block: clamp(2.5rem, 5vw, 4rem); }
+    .manifest-copy { max-width: 38rem; margin-inline: auto; color: var(--muted); text-wrap: balance; }
+    .manifest-title { text-wrap: balance; }
+    .manifest-title { font: 700 clamp(1.4rem, 2.8vw, 2.2rem)/1.2 Montserrat, Arial, sans-serif !important; letter-spacing: .14em !important; color: var(--gold); }
+
+    .about-manifest .event-contact { border-top: 1px solid var(--line); }
+    .about-main .event-contact + .event-contact { margin-top: 0; }
+    .about-main .event-links { gap: .9rem 1.6rem; }
+
+    .team-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1rem, 1.9vw, 1.6rem); margin-top: 1.5rem; }
+    .team-card {
+      display: flow-root;
+      padding: clamp(1.25rem, 2.4vw, 2rem);
+      border: 1px solid var(--line); border-radius: .65rem; background: var(--panel);
+    }
+    .team-photo {
+      float: left; width: clamp(7.5rem, 28%, 10.5rem); height: auto; aspect-ratio: 3 / 4; object-fit: cover; object-position: top;
+      margin: .2rem clamp(1.1rem, 2.2vw, 1.75rem) 1rem 0;
+      border-radius: .45rem; background: #1b1812; border: 1px solid #facb7d2c;
+      shape-outside: margin-box;
+    }
+    .team-text { display: block; min-width: 0; }
+    .about-main .team-text h3 { font-size: clamp(1.5rem, 2.4vw, 2rem); margin-bottom: .85rem; }
+    .team-text p { color: var(--muted); font-size: .9rem; line-height: 1.6; }
+    .team-text p + p { margin-top: .75rem; }
+    .team-text strong { color: var(--text); font-weight: 600; }
+    .team-quote {
+      clear: both; margin: 1.25rem 0 0; padding: .1rem 0 .1rem 1rem; border-left: 2px solid var(--gold);
+      font: italic 600 1.08rem/1.5 var(--display); color: var(--gold);
+    }
+    @media (max-width: 70rem) { .team-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 40rem) { .about-main .portfolio-metrics { grid-auto-flow: row; } .about-main .portfolio-metrics > div, .about-main .portfolio-metrics > div:first-child { padding: .9rem 0; } .about-main .portfolio-metrics > div + div { border-left: 0; border-top: 1px solid var(--line); } .about-main .portfolio-metrics dt { white-space: normal; } }
+    @media (max-width: 34rem) { .team-photo { width: 5.5rem; margin-right: .85rem; } .about-main .team-text h3 { font-size: 1.35rem; } }
+  
