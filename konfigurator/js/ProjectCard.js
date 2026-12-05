@@ -3,7 +3,7 @@
  * Zawiera: widoki 3D baru (bez siatki, uchwytów i podglądu), zestawienie, wymiary grafik i rysunek techniczny.
  */
 import * as THREE from 'three';
-import { buildTechDrawingSVG } from './TechDrawing.js?v=110';
+import { buildTechDrawingSVG } from './TechDrawing.js?v=137';
 
 const VIEW_DIRS = [
     { dir: [-0.8, 0.62, 1], pl: 'Widok 3D z lewej strony', en: '3D view from the left' },
@@ -87,7 +87,7 @@ export const CARD_CSS = `
   .views { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .views figure { margin: 0; } .views img { width: 100%; display: block; border-radius: 6px; background: #0a0a0a; }
   .views figcaption { font-size: 10px; color: #666; margin-top: 3px; text-align: center; }
-  .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .cols { display: grid; grid-template-columns: 1fr 1.25fr; gap: 18px; }
   table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #ececec; vertical-align: top; }
   th { color: #555; font-weight: 600; width: 52%; }
   .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid #999; vertical-align: middle; }
@@ -123,7 +123,8 @@ export function specTableHtml(app) {
 export function buildProjectCardHtml(app, views) {
     const en = app.currentLang === 'en';
     const date = new Date().toLocaleDateString(en ? 'en-US' : 'pl-PL');
-    const sheets = buildTechDrawingSVG(app.barBuilder, app.brandingManager, app.currentLang) || '';
+    const sheets = buildTechDrawingSVG(app.barBuilder, app.brandingManager, app.currentLang, { moduleSheets: false }) || '';
+    const printSpec = document.getElementById('print-spec-content')?.innerHTML || '';
     const viewsHtml = views.map(v => `<figure><img src="${v.url}" alt=""><figcaption>${esc(v.label)}</figcaption></figure>`).join('');
     const title = en ? 'Project card – Art Bar Solutions' : 'Karta projektu – Art Bar Solutions';
     return `<!DOCTYPE html><html lang="${en ? 'en' : 'pl'}"><head><meta charset="utf-8"><title>${title}</title>
@@ -140,6 +141,7 @@ svg:last-child { break-after: auto; }
   <div class="views">${viewsHtml}</div>
   <div class="cols">
     <div><h2>${en ? 'Equipment list' : 'Zestawienie sprzętu'}</h2>${specTableHtml(app)}</div>
+    <div><h2>${en ? 'Print graphic sizes' : 'Wymiary grafik do druku'}</h2>${printSpec}</div>
   </div>
   <div class="foot">ArtBar Solutions · https://artbar.com.pl · eventy@artbar.com.pl · ${en ? 'Technical drawing on the following pages.' : 'Rysunek techniczny na kolejnych stronach.'}</div>
 </section>

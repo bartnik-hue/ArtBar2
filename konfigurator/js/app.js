@@ -11,8 +11,8 @@ import { CalibrationTool } from './CalibrationTool.js';
 import { AiTextureService, AI_STYLE_PRESETS } from './AiTextureService.js';
 import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=134';
 import { computePrintSpec, renderPrintSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=98';
-import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=110';
-import { captureCleanViews, openProjectCard } from './ProjectCard.js?v=136';
+import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=137';
+import { captureCleanViews, openProjectCard } from './ProjectCard.js?v=137';
 import { Wizard } from './Wizard.js?v=120';
 
 // Natychmiastowa inicjalizacja wielojęzyczności przy ładowaniu modułu
