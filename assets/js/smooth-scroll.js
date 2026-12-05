@@ -1,6 +1,6 @@
 /* Płynne, wygładzone przewijanie kółkiem myszy (z bezwładnością). Bez zależności.
    Działa na stronie i w przewijanych oknach (np. okno działu). Pomija ekran dotykowy,
-   prefers-reduced-motion, Ctrl+kółko (zoom) oraz elementy 3D/canvas (własny zoom). */
+   prefers-reduced-motion i Ctrl+kółko (zoom). Model 3D z własnym zoomem przejmuje kółko sam (preventDefault). */
 (function () {
   'use strict';
   if (window.__artbarSmoothScroll) return;
@@ -54,7 +54,7 @@
   window.addEventListener('wheel', function (e) {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.deltaX && Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
     var t = e.target;
-    if (t && t.closest && t.closest('canvas, [data-no-smooth], textarea, select, iframe')) return;
+    if (t && t.closest && t.closest('[data-no-smooth], textarea, select, iframe')) return;
     var dy = e.deltaY;
     if (e.deltaMode === 1) dy *= 32; else if (e.deltaMode === 2) dy *= window.innerHeight;
     if (!dy) return;

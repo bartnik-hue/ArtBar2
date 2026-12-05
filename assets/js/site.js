@@ -1721,7 +1721,7 @@
       // Plansza z piktogramem działu: opis jak na rysunku technicznym
       if (modalBackdrop && dept) modalBackdrop.dataset.dept = dept.id;
       const wrap = document.getElementById('modal-icon-wrap');
-      if (wrap && dept) wrap.setAttribute('data-caption', `Rys. ${pad(idx + 1)} / ${pad(DEPARTMENTS.length)} · ${sc(dept.title)}`);
+      if (wrap) wrap.removeAttribute('data-caption');
       const usedSrv = new Set(), usedBen = new Set(), usedFlow = new Set();
       document.querySelectorAll('#modal-services-list .dept-service-item').forEach((el, i) => {
         if (el.querySelector('.dept-ico')) return;
@@ -1735,10 +1735,9 @@
       });
       const scaleCards = document.querySelectorAll('#modal-scale-list .dept-scale-card');
       scaleCards.forEach((el, i) => {
-        if (el.querySelector('.dept-level')) return;
-        const lit = Math.min(4, Math.round(1 + (i + 1) * (3 / scaleCards.length)));
-        const body = el.firstElementChild || el;
-        body.insertAdjacentHTML('afterbegin', deptLevelSvg(lit));
+        if (el.querySelector('.dept-orn')) return;
+        const t = el.querySelector('.dept-scale-title');
+        if (t && !el.querySelector('.dept-orn')) t.insertAdjacentHTML('afterend', '<span class="dept-orn" aria-hidden="true"></span>');
       });
       const gal = document.getElementById('modal-gallery');
       if (gal) gal.style.setProperty('--dept-photos', Math.min(3, gal.children.length || 1));
@@ -1888,6 +1887,8 @@
         const r = list.getBoundingClientRect(), vh = window.innerHeight;
         p = vertical ? (vh * 0.62 - r.top) / Math.max(1, r.height - vh * 0.1) : (vh * 0.86 - r.top) / (vh * 0.42);
         p = Math.min(1, Math.max(0, p));
+        const bd = modalBackdrop;
+        if (bd && bd.scrollTop + bd.clientHeight >= bd.scrollHeight - 4 && r.top < vh) p = 1;
       }
       if (bar) bar.style.setProperty('--p', p.toFixed(4));
       nodes.forEach((n, i) => {
