@@ -65,6 +65,244 @@ export class BrandingManager {
         // ==========================================
         this.textureTuning = this.getDefaultTextureTuning();
         this.loadTextureTuning();
+
+        // ==========================================
+        // 4. JEDNOLITY KOLOR FRONTÓW / REGAŁÓW ORAZ GRAFIKI POJEDYNCZYCH MODUŁÓW
+        // ==========================================
+        this.frontSolidColor = null;   // '#rrggbb' lub null (domyślny czarny front basic)
+        this.shelfSolidColor = null;   // '#rrggbb' lub null
+        this.moduleGraphics = new Map(); // id modułu -> { dataUrl, name, texture }
+        this.moduleColors = new Map(); // id modułu -> kolor frontu (#rrggbb) tylko dla tego modułu
+
+        // Własny wygląd frontów każdego układu (groupId -> look). Układy bez wpisu używają ustawień całego baru.
+        this.layoutLooks = new Map();
+        this.activeLayoutId = null;   // układ, który jest teraz edytowany (jego wygląd jest w polach „na żywo”)
+        this.globalLookSaved = null;  // ustawienia całego baru odłożone na czas edycji układu
+        this.scopeDirty = false;
+    }
+
+    // ==========================================
+    // WYGLĄD FRONTÓW PER UKŁAD
+    // ==========================================
+
+    captureLook() {
+        return {
+            isBackgroundEnabled: this.isBackgroundEnabled,
+            currentBackgroundUrl: this.currentBackgroundUrl,
+            currentBackgroundTexture: this.currentBackgroundTexture,
+            activePresetId: this.activePresetId,
+            backgroundMode: this.backgroundMode,
+            backgroundSpanModules: this.backgroundSpanModules,
+            shelfSpanModules: this.shelfSpanModules,
+            frontSolidColor: this.frontSolidColor,
+            shelfSolidColor: this.shelfSolidColor,
+            aiMetadata: this.aiMetadata || null
+        };
+    }
+
+    applyLook(look) {
+        Object.assign(this, look);
+    }
+
+    /** Wygląd, jaki obowiązuje moduły danego układu (własny albo cały bar). */
+    getLookFor(groupId) {
+        if (this.activeLayoutId != null) {
+            if (groupId === this.activeLayoutId) return this.captureLook();
+            return (groupId != null && this.layoutLooks.get(groupId)) || this.globalLookSaved;
+        }
+        return (groupId != null && this.layoutLooks.get(groupId)) || this.captureLook();
+    }
+
+    /** Ustawienia całego baru, także w trakcie edycji układu. */
+    getGlobalLook() {
+        return this.activeLayoutId != null ? this.globalLookSaved : this.captureLook();
+    }
+
+    hasLayoutLook(groupId) {
+        if (groupId == null) return false;
+        return this.layoutLooks.has(groupId) || (this.activeLayoutId === groupId && this.scopeDirty);
+    }
+
+    /** Od tej chwili wszystkie ustawienia frontów dotyczą tylko tego układu. */
+    enterLayoutScope(groupId) {
+        if (groupId == null || this.activeLayoutId === groupId) return;
+        this.exitLayoutScope(false);
+        this.globalLookSaved = this.captureLook();
+        this.activeLayoutId = groupId;
+        this.scopeDirty = false;
+        const own = this.layoutLooks.get(groupId);
+        if (own) this.applyLook(own);
+        this.notifyBackgroundChanged();
+        this.scopeDirty = false;
+    }
+
+    /** Wraca do ustawień całego baru. Zmiany wprowadzone w układzie zostają zapisane jako jego własny wygląd. */
+    exitLayoutScope(refresh = true) {
+        if (this.activeLayoutId == null) return;
+        if (this.scopeDirty) this.layoutLooks.set(this.activeLayoutId, this.captureLook());
+        this.applyLook(this.globalLookSaved);
+        this.activeLayoutId = null;
+        this.globalLookSaved = null;
+        this.scopeDirty = false;
+        if (refresh) {
+            this.updateFrontPanoramas();
+            this.notifyBackgroundChanged();
+            this.scopeDirty = false;
+        }
+    }
+
+    /** Wszystkie układy wracają do wspólnego wyglądu całego baru. */
+    clearAllLayoutLooks() {
+        this.exitLayoutScope(false);
+        this.layoutLooks.clear();
+        this.updateFrontPanoramas();
+        this.notifyBackgroundChanged();
+        this.scopeDirty = false;
+    }
+
+    /** Układ wraca do ustawień całego baru. */
+    resetLayoutLook(groupId) {
+        this.layoutLooks.delete(groupId);
+        if (this.activeLayoutId === groupId) {
+            this.applyLook(this.globalLookSaved);
+            this.scopeDirty = false;
+        }
+        this.updateFrontPanoramas();
+        this.notifyBackgroundChanged();
+        this.scopeDirty = false;
+    }
+
+    /** Wykonuje funkcję z chwilowo podstawionym wyglądem (pola „na żywo” wracają po wykonaniu). */
+    withLook(look, fn) {
+        const live = this.captureLook();
+        this.applyLook(look);
+        try { return fn(); } finally { this.applyLook(live); }
+    }
+
+    // ==========================================
+    // KOLOR JEDNOLITY I GRAFIKA NA KONKRETNY MODUŁ
+    // ==========================================
+
+    /** Ustawia jednolity kolor wszystkich frontów baru (null = domyślny front basic). */
+    setFrontSolidColor(hex) {
+        this.frontSolidColor = hex || null;
+        // Bar i regały to jeden zestaw: ten sam kolor
+        this.shelfSolidColor = this.frontSolidColor;
+        this.updateFrontPanoramas();
+        this.notifyBackgroundChanged();
+    }
+
+    /** Ustawia jednolity kolor tła regałów zaplecza (null = domyślny). */
+    setShelfSolidColor(hex) {
+        this.shelfSolidColor = hex || null;
+        this.updateFrontPanoramas();
+        this.notifyBackgroundChanged();
+    }
+
+    /** Czy na scenie jest cokolwiek, co wymaga przeliczenia frontów po zmianie układu. */
+    hasFrontOverrides() {
+        return !!(this.isBackgroundEnabled || this.frontSolidColor || this.shelfSolidColor || this.moduleGraphics.size || this.moduleColors.size || this.layoutLooks.size || this.activeLayoutId != null);
+    }
+
+    canHoldModuleGraphic(moduleData) {
+        const k = moduleData && moduleData.modelKey;
+        return !!k && (k === 'BAR_STRAIGHT' || k === 'BACK_SHELF' || k.startsWith('BAR_CORNER'));
+    }
+
+    /** Wgrywa grafikę tylko na wskazany moduł (bar, narożnik lub regał). */
+    setModuleGraphicFromFile(moduleData, file, onLoaded = null) {
+        if (!this.canHoldModuleGraphic(moduleData) || !file || !file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = (e) => this.setModuleGraphicFromDataUrl(moduleData, e.target.result, file.name, onLoaded);
+        reader.readAsDataURL(file);
+    }
+
+    setModuleGraphicFromDataUrl(moduleData, dataUrl, name = '', onLoaded = null) {
+        if (!this.canHoldModuleGraphic(moduleData) || !dataUrl) return;
+        this.textureLoader.load(dataUrl, (texture) => {
+            texture.colorSpace = THREE.SRGBColorSpace;
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.ClampToEdgeWrapping;
+            texture.flipY = true;
+            texture.anisotropy = 16;
+            this.moduleColors.delete(moduleData.id);
+            this.moduleGraphics.set(moduleData.id, { dataUrl, name, texture });
+            this.updateFrontPanoramas();
+            this.notifyBackgroundChanged();
+            if (onLoaded) onLoaded(dataUrl);
+        });
+    }
+
+    /** Proporcje frontu pojedynczego modułu (szer./wys.) według wymiarów paneli do druku. */
+    moduleGraphicAspect(modelKey) {
+        if (modelKey === 'BACK_SHELF') return 149 / 131.2;
+        if (modelKey && modelKey.startsWith('BAR_CORNER')) return (63 * 2) / 107.1;
+        return 149 / 107.1;
+    }
+
+    /**
+     * Ustawia na jednym module wzór z katalogu grafiki/. Obraz jest przycinany do proporcji frontu
+     * tego modułu (środek kadru), żeby się nie rozciągał.
+     */
+    setModuleGraphicFromPreset(moduleData, presetId, onLoaded = null) {
+        const preset = PANORAMA_PRESETS.find(p => p.id === presetId);
+        if (!preset || !this.canHoldModuleGraphic(moduleData)) return;
+        const img = new Image();
+        img.onload = () => {
+            const aspect = this.moduleGraphicAspect(moduleData.modelKey);
+            const iw = img.naturalWidth, ih = img.naturalHeight;
+            let sw = iw, sh = ih;
+            if (iw / ih > aspect) sw = Math.round(ih * aspect); else sh = Math.round(iw / aspect);
+            const sx = Math.round((iw - sw) / 2), sy = Math.round((ih - sh) / 2);
+            const out = document.createElement('canvas');
+            out.width = Math.min(1500, sw);
+            out.height = Math.round(out.width / aspect);
+            out.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, out.width, out.height);
+            this.setModuleGraphicFromDataUrl(moduleData, out.toDataURL('image/jpeg', 0.9), preset.name, onLoaded);
+        };
+        img.src = preset.file;
+    }
+
+    /** Jednolity kolor frontu tylko dla wskazanego modułu (null = bez własnego koloru). */
+    setModuleColor(moduleData, hex) {
+        if (!this.canHoldModuleGraphic(moduleData)) return;
+        if (!hex) {
+            this.moduleColors.delete(moduleData.id);
+        } else {
+            const entry = this.moduleGraphics.get(moduleData.id);
+            if (entry && entry.texture) entry.texture.dispose();
+            this.moduleGraphics.delete(moduleData.id);
+            this.moduleColors.set(moduleData.id, hex);
+        }
+        this.updateFrontPanoramas();
+        this.notifyBackgroundChanged();
+    }
+
+    clearModuleGraphic(moduleData) {
+        if (!moduleData) return;
+        const entry = this.moduleGraphics.get(moduleData.id);
+        if (entry && entry.texture) entry.texture.dispose();
+        this.moduleGraphics.delete(moduleData.id);
+        this.moduleColors.delete(moduleData.id);
+        this.updateFrontPanoramas();
+        this.notifyBackgroundChanged();
+    }
+
+    clearAllModuleGraphics() {
+        this.moduleGraphics.forEach(e => e.texture && e.texture.dispose());
+        this.moduleGraphics.clear();
+        this.moduleColors.clear();
+        this.updateFrontPanoramas();
+        this.notifyBackgroundChanged();
+    }
+
+    /** Usuwa grafiki modułów, których nie ma już na scenie. */
+    pruneModuleGraphics() {
+        const ids = new Set(this.barBuilder.modules.map(m => m.id));
+        [...this.moduleGraphics.keys()].forEach(id => { if (!ids.has(id)) this.moduleGraphics.delete(id); });
+        [...this.moduleColors.keys()].forEach(id => { if (!ids.has(id)) this.moduleColors.delete(id); });
+        const groups = new Set(this.barBuilder.modules.map(m => m.groupId).filter(Boolean));
+        [...this.layoutLooks.keys()].forEach(g => { if (!groups.has(g)) this.layoutLooks.delete(g); });
     }
 
     // ==========================================
@@ -506,40 +744,81 @@ export class BrandingManager {
     updateFrontPanoramas() {
         const barChains = this.detectBarChains();
         const shelfChains = this.detectShelfChains();
-        const sharedTex = this.currentBackgroundTexture;
         const processedModuleIds = new Set();
+        // Każdy ciąg dostaje wygląd swojego układu (własny albo ustawienia całego baru)
+        // Regały mają mieć ten sam rozmiar grafiki co bar, więc długość pasa bierzemy z baru
+        const lookOfChain = chain => {
+            const l = this.getLookFor(chain[0] && chain[0].module ? chain[0].module.groupId : null);
+            return { ...l, shelfSpanModules: l.backgroundSpanModules };
+        };
+        const TWO_PI = Math.PI * 2;
+        const normRot = r => ((r % TWO_PI) + TWO_PI) % TWO_PI;
+        const barAnchors = []; // proste bary: gdzie na pasie grafiki leży ich środek
 
         // 1. Zastosuj panoramę na fronty barów i narożników
         barChains.forEach(chain => {
-            let accumMeters = 0;
-            chain.forEach(item => {
-                processedModuleIds.add(item.module.id);
-                this.applyPanoramaToModule(
-                    item.module,
-                    sharedTex,
-                    accumMeters,
-                    item.frontLength,
-                    item.isReversed
-                );
-                accumMeters += item.frontLength;
-            });
-        });
-
-        // 2. Zastosuj panoramę na fronty (plecy za półkami) regałów zaplecza
-        shelfChains.forEach(chain => {
-            let accumMeters = 0;
-            chain.forEach(item => {
-                processedModuleIds.add(item.module.id);
-                if (item.isShelf) {
+            this.withLook(lookOfChain(chain), () => {
+                let accumMeters = 0;
+                chain.forEach(item => {
+                    processedModuleIds.add(item.module.id);
+                    if (item.module.modelKey === 'BAR_STRAIGHT') {
+                        barAnchors.push({
+                            groupId: item.module.groupId,
+                            rot: normRot(item.module.rotationY),
+                            pos: item.module.mesh.position.clone(),
+                            center: accumMeters + item.frontLength / 2,
+                            isReversed: item.isReversed
+                        });
+                    }
                     this.applyPanoramaToModule(
                         item.module,
-                        sharedTex,
+                        this.currentBackgroundTexture,
                         accumMeters,
                         item.frontLength,
                         item.isReversed
                     );
                     accumMeters += item.frontLength;
-                }
+                });
+            });
+        });
+
+        // Regał leży na pasie grafiki tam, gdzie fizycznie stoi względem baru tego samego układu
+        // (a nie od początku własnego ciągu), dzięki czemu bar i regały pokazują jeden obraz.
+        const alignedShelfStart = (item) => {
+            const m = item.module;
+            const rot = normRot(m.rotationY);
+            let best = null, bestAbs = Infinity, bestProj = 0;
+            barAnchors.forEach(a => {
+                if (a.groupId !== m.groupId || a.isReversed !== item.isReversed) return;
+                const dr = Math.abs(a.rot - rot);
+                if (Math.min(dr, TWO_PI - dr) > 0.05) return;
+                const dx = Math.cos(rot), dz = -Math.sin(rot);
+                const proj = (m.mesh.position.x - a.pos.x) * dx + (m.mesh.position.z - a.pos.z) * dz;
+                if (Math.abs(proj) < bestAbs) { best = a; bestAbs = Math.abs(proj); bestProj = proj; }
+            });
+            if (!best) return null;
+            const center = best.center + (best.isReversed ? -bestProj : bestProj);
+            return center - item.frontLength / 2;
+        };
+
+        // 2. Zastosuj panoramę na fronty (plecy za półkami) regałów zaplecza
+        shelfChains.forEach(chain => {
+            this.withLook(lookOfChain(chain), () => {
+                let accumMeters = 0;
+                chain.forEach(item => {
+                    processedModuleIds.add(item.module.id);
+                    if (item.isShelf) {
+                        const aligned = alignedShelfStart(item);
+                        this.applyPanoramaToModule(
+                            item.module,
+                            this.currentBackgroundTexture,
+                            aligned !== null ? aligned : accumMeters,
+                            item.frontLength,
+                            item.isReversed
+                        );
+                        accumMeters += item.frontLength;
+                    }
+                });
             });
         });
 
@@ -579,7 +858,51 @@ export class BrandingManager {
                             });
                         }
 
-                        if (this.isBackgroundEnabled && sharedTex) {
+                        const customGraphic = this.moduleGraphics.get(moduleData.id);
+                        const moduleColor = this.moduleColors.get(moduleData.id) || null;
+                        const isShelfModule = (moduleData.modelKey === 'BACK_SHELF');
+                        const solidColor = isShelfModule ? this.shelfSolidColor : this.frontSolidColor;
+
+                        if (customGraphic && customGraphic.texture) {
+                            // Grafika wgrana na ten konkretny moduł: cały obraz na całym froncie modułu
+                            const tuning = this.getTextureTuning(moduleData.modelKey);
+                            const flip = !!tuning.flipU;
+                            let texClone = mat.map;
+                            if (!texClone || !texClone.isTexture || texClone.image !== customGraphic.texture.image) {
+                                texClone = customGraphic.texture.clone();
+                                texClone.wrapS = THREE.RepeatWrapping;
+                                texClone.wrapT = THREE.ClampToEdgeWrapping;
+                                texClone.anisotropy = 16;
+                                mat.map = texClone;
+                            }
+                            texClone.repeat.set(flip ? -1 : 1, 1);
+                            texClone.offset.set((Number(tuning.offsetU) || 0) % 1.0, Number(tuning.offsetV) || 0);
+                            mat.color.set(0xffffff);
+                            mat.roughness = 0.5;
+                            mat.metalness = 0.05;
+                            mat.normalMap = null;
+                            mat.roughnessMap = null;
+                            mat.metalnessMap = null;
+                            if (mat.emissive) {
+                                mat.emissive.set(0x000000);
+                                mat.emissiveIntensity = 0.0;
+                            }
+                            mat.needsUpdate = true;
+                        } else if (moduleColor) {
+                            // Kolor wybrany tylko dla tego modułu
+                            mat.map = null;
+                            mat.color.set(moduleColor);
+                            mat.roughness = 0.55;
+                            mat.metalness = 0.05;
+                            mat.normalMap = null;
+                            mat.roughnessMap = null;
+                            mat.metalnessMap = null;
+                            if (mat.emissive) {
+                                mat.emissive.set(0x000000);
+                                mat.emissiveIntensity = 0.0;
+                            }
+                            mat.needsUpdate = true;
+                        } else if (this.isBackgroundEnabled && sharedTex) {
                             // Pobierz parametry kalibracji (offset, skala, flip) dla tego typu modułu
                             const tuning = this.getTextureTuning(moduleData.modelKey);
                             const isShelf = (moduleData.modelKey === 'BACK_SHELF');
@@ -619,6 +942,20 @@ export class BrandingManager {
                             }
                             mat.color.set(0xffffff);
                             mat.roughness = 0.5;
+                            mat.metalness = 0.05;
+                            mat.normalMap = null;
+                            mat.roughnessMap = null;
+                            mat.metalnessMap = null;
+                            if (mat.emissive) {
+                                mat.emissive.set(0x000000);
+                                mat.emissiveIntensity = 0.0;
+                            }
+                            mat.needsUpdate = true;
+                        } else if (solidColor) {
+                            // Jednolity kolor frontu / regału wybrany z palety
+                            mat.map = null;
+                            mat.color.set(solidColor);
+                            mat.roughness = 0.55;
                             mat.metalness = 0.05;
                             mat.normalMap = null;
                             mat.roughnessMap = null;
@@ -759,6 +1096,7 @@ export class BrandingManager {
     }
 
     notifyBackgroundChanged() {
+        if (this.activeLayoutId != null) this.scopeDirty = true;
         if (typeof this.onBackgroundChanged === 'function') {
             this.onBackgroundChanged({
                 enabled: this.isBackgroundEnabled,
@@ -984,18 +1322,43 @@ export class BrandingManager {
         });
     }
 
-    getSettings() {
+    lookToSettings(look) {
         return {
             background: {
-                enabled: this.isBackgroundEnabled,
-                url: this.currentBackgroundUrl,
-                presetId: this.activePresetId,
-                mode: this.backgroundMode,
-                spanModules: this.backgroundSpanModules,
-                shelfSpanModules: this.shelfSpanModules,
-                aiMetadata: this.aiMetadata || null
+                enabled: look.isBackgroundEnabled,
+                url: look.currentBackgroundUrl,
+                presetId: look.activePresetId,
+                mode: look.backgroundMode,
+                spanModules: look.backgroundSpanModules,
+                shelfSpanModules: look.shelfSpanModules,
+                aiMetadata: look.aiMetadata || null
             },
+            solidColors: { front: look.frontSolidColor, shelf: look.shelfSolidColor }
+        };
+    }
+
+    getSettings() {
+        const g = this.lookToSettings(this.getGlobalLook());
+        const layouts = new Map(this.layoutLooks);
+        if (this.activeLayoutId != null && this.scopeDirty) layouts.set(this.activeLayoutId, this.captureLook());
+        return {
+            background: g.background,
             textureTuning: this.textureTuning,
+            solidColors: g.solidColors,
+            layoutLooks: [...layouts.entries()].map(([groupId, look]) => ({ groupId, ...this.lookToSettings(look) })),
+            // Grafiki pojedynczych modułów zapisane według kolejności modułów w projekcie
+            moduleGraphics: this.barBuilder.modules
+                .map((m, index) => {
+                    const g = this.moduleGraphics.get(m.id);
+                    return g ? { moduleIndex: index, dataUrl: g.dataUrl, name: g.name || '' } : null;
+                })
+                .filter(Boolean),
+            moduleColors: this.barBuilder.modules
+                .map((m, index) => {
+                    const c = this.moduleColors.get(m.id);
+                    return c ? { moduleIndex: index, color: c } : null;
+                })
+                .filter(Boolean),
             logo: {
                 baseWidth: this.baseWidth,
                 baseHeight: this.baseHeight,
@@ -1010,6 +1373,8 @@ export class BrandingManager {
 
     applySettings(settings) {
         if (!settings) return;
+        this.exitLayoutScope(false);
+        this.layoutLooks.clear();
 
         // Dostrojenie tekstur frontu (offsety/skale narożników)
         if (settings.textureTuning) {
@@ -1039,6 +1404,60 @@ export class BrandingManager {
                 this.resetBackgroundGraphic();
             }
         }
+
+        // Kolory jednolite
+        if (settings.solidColors) {
+            this.frontSolidColor = settings.solidColors.front || null;
+            this.shelfSolidColor = settings.solidColors.shelf || null;
+        }
+
+        // Grafiki pojedynczych modułów
+        this.moduleGraphics.clear();
+        if (Array.isArray(settings.moduleGraphics)) {
+            settings.moduleGraphics.forEach(g => {
+                const mod = this.barBuilder.modules[g.moduleIndex];
+                if (mod && g.dataUrl) this.setModuleGraphicFromDataUrl(mod, g.dataUrl, g.name || '');
+            });
+        }
+        this.moduleColors.clear();
+        if (Array.isArray(settings.moduleColors)) {
+            settings.moduleColors.forEach(c => {
+                const mod = this.barBuilder.modules[c.moduleIndex];
+                if (mod && c.color) this.moduleColors.set(mod.id, c.color);
+            });
+        }
+        // Własny wygląd poszczególnych układów
+        if (Array.isArray(settings.layoutLooks)) {
+            settings.layoutLooks.forEach(l => {
+                if (l.groupId == null) return;
+                const bg = l.background || {};
+                const look = {
+                    isBackgroundEnabled: !!bg.enabled,
+                    currentBackgroundUrl: bg.url || null,
+                    currentBackgroundTexture: null,
+                    activePresetId: bg.presetId || null,
+                    backgroundMode: bg.mode || 'chain',
+                    backgroundSpanModules: bg.spanModules !== undefined ? bg.spanModules : 5,
+                    shelfSpanModules: bg.shelfSpanModules !== undefined ? bg.shelfSpanModules : 3,
+                    frontSolidColor: (l.solidColors && l.solidColors.front) || null,
+                    shelfSolidColor: (l.solidColors && l.solidColors.shelf) || null,
+                    aiMetadata: bg.aiMetadata || null
+                };
+                this.layoutLooks.set(l.groupId, look);
+                if (bg.url) {
+                    this.textureLoader.load(bg.url, (texture) => {
+                        texture.colorSpace = THREE.SRGBColorSpace;
+                        texture.wrapS = THREE.RepeatWrapping;
+                        texture.wrapT = THREE.ClampToEdgeWrapping;
+                        texture.flipY = true;
+                        texture.anisotropy = 16;
+                        look.currentBackgroundTexture = texture;
+                        this.updateFrontPanoramas();
+                    });
+                }
+            });
+        }
+        this.updateFrontPanoramas();
 
         // Logo
         const logo = settings.logo || settings; // kompatybilność ze starszą strukturą

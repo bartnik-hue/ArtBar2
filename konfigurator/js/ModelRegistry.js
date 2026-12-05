@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { FridgeGenerator } from './FridgeGenerator.js';
+import { FridgeGenerator } from './FridgeGenerator.js?v=99';
 
 /**
  * Rejestr i zarządca modeli 3D oraz punktów połączeniowych (Snap Sockets).
@@ -151,17 +151,22 @@ export class ModelRegistry {
 
     async loadAllModels(onProgress) {
         const modelsToLoad = [
-            { key: 'BAR_STRAIGHT', url: this.basePath + 'BarModel.glb?v=6',     label: 'Moduł prosty baru' },
-            { key: 'RAW_CORNER',   url: this.basePath + 'rog.glb?v=6',          label: 'Narożnik' },
-            { key: 'BACK_SHELF',   url: this.basePath + 'regal.glb?v=6',        label: 'Regał zaplecza' }
+            { key: 'BAR_STRAIGHT', url: this.basePath + 'BarModel.glb?v=7',     label: 'Moduł prosty baru' },
+            { key: 'RAW_CORNER',   url: this.basePath + 'rog.glb?v=7',          label: 'Narożnik' },
+            { key: 'BACK_SHELF',   url: this.basePath + 'regal.glb?v=7',        label: 'Regał zaplecza' }
         ];
 
         let loadedCount = 0;
         const total = modelsToLoad.length + 2; // +1 dla lustrzanego rogu, +1 dla lodówki
 
-        for (const m of modelsToLoad) {
+        // Pobieranie wszystkich plików GLB równolegle (szybszy start), przetwarzanie po kolei
+        const pending = modelsToLoad.map(m => this.loadGLB(m.url).then(g => ({ g }), err => ({ err })));
+
+        for (const [idx, m] of modelsToLoad.entries()) {
             try {
-                const gltf = await this.loadGLB(m.url);
+                const res = await pending[idx];
+                if (res.err) throw res.err;
+                const gltf = res.g;
                 const scene = gltf.scene;
                 this.setupShadowsAndMaterials(scene, m.key);
 

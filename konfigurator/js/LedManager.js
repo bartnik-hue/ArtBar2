@@ -7,6 +7,8 @@ import * as THREE from 'three';
  * Tworzy również rzeczywiste fizyczne źródła światła (PointLight) oraz poświatę odbicia na podłodze,
  * dzięki czemu światło LED realnie oświetla fronty barów, sąsiednie moduły i odbija się od posadzki.
  */
+const LIGHT_POOL_SIZE = 24;
+
 export class LedManager {
     constructor(barBuilder, registry = null) {
         this.barBuilder = barBuilder;
@@ -16,6 +18,13 @@ export class LedManager {
         this.color = '#FACB7D'; // Domyślny luksusowy złoty Artbar
         this.intensity = 2.5;
         this.offAppearance = 'invisible'; // 'invisible' (przezroczysty/niewidoczny) lub 'black' (czarny profil)
+
+        this.shelfLedEnabled = true;
+        // Własne ustawienia LED poszczególnych układów (groupId -> look); domyślnie wszystkie układy mają wspólne
+        this.layoutLeds = new Map();
+        this.activeLayoutId = null;
+        this.globalSaved = null;
+        this.scopeDirty = false;
 
         this.glowTexture = this.createGlowTexture();
         this.onLedChanged = null;
@@ -44,18 +53,21 @@ export class LedManager {
 
     setColor(colorHex) {
         this.color = colorHex;
+        this.markDirty();
         this.applyToAll();
         this.notifyChanged();
     }
 
     setIntensity(val) {
         this.intensity = Math.max(0, Math.min(10, parseFloat(val) || 0));
+        this.markDirty();
         this.applyToAll();
         this.notifyChanged();
     }
 
     setEnabled(enabled) {
         this.isEnabled = !!enabled;
+        this.markDirty();
         this.applyToAll();
         this.notifyChanged();
     }
@@ -64,6 +76,72 @@ export class LedManager {
         this.offAppearance = (appearance === 'black') ? 'black' : 'invisible';
         this.applyToAll();
         this.notifyChanged();
+    }
+
+    // ── Zasięg ustawień: wszystkie układy albo jeden układ ─────────────
+    captureLook() {
+        return { isEnabled: this.isEnabled, color: this.color, intensity: this.intensity, shelfLedEnabled: this.shelfLedEnabled !== false };
+    }
+
+    applyLook(look) { Object.assign(this, look); }
+
+    markDirty() { if (this.activeLayoutId != null) this.scopeDirty = true; }
+
+    /** Ustawienia obowiązujące moduł: własne ustawienia jego układu albo wspólne. */
+    cfgFor(m) {
+        const gid = m ? m.groupId : null;
+        if (this.activeLayoutId != null) {
+            if (gid === this.activeLayoutId) return this.captureLook();
+            return (gid != null && this.layoutLeds.get(gid)) || this.globalSaved;
+        }
+        return (gid != null && this.layoutLeds.get(gid)) || this.captureLook();
+    }
+
+    hasLayoutLed(groupId) {
+        if (groupId == null) return false;
+        return this.layoutLeds.has(groupId) || (this.activeLayoutId === groupId && this.scopeDirty);
+    }
+
+    /** Od tej chwili ustawienia w panelu LED dotyczą tylko tego układu. */
+    enterLayoutScope(groupId) {
+        if (groupId == null || this.activeLayoutId === groupId) return;
+        this.exitLayoutScope(false);
+        this.globalSaved = this.captureLook();
+        this.activeLayoutId = groupId;
+        const own = this.layoutLeds.get(groupId);
+        if (own) this.applyLook(own);
+        this.scopeDirty = false;
+        this.applyToAll();
+        this.notifyChanged();
+        this.scopeDirty = false;
+    }
+
+    /** Wraca do wspólnych ustawień; zmiany z układu zostają jako jego własne. */
+    exitLayoutScope(refresh = true) {
+        if (this.activeLayoutId == null) return;
+        if (this.scopeDirty) this.layoutLeds.set(this.activeLayoutId, this.captureLook());
+        this.applyLook(this.globalSaved);
+        this.activeLayoutId = null;
+        this.globalSaved = null;
+        this.scopeDirty = false;
+        if (refresh) { this.applyToAll(); this.notifyChanged(); this.scopeDirty = false; }
+    }
+
+    resetLayoutLed(groupId) {
+        this.layoutLeds.delete(groupId);
+        if (this.activeLayoutId === groupId) this.applyLook(this.globalSaved);
+        this.scopeDirty = false;
+        this.applyToAll();
+        this.notifyChanged();
+        this.scopeDirty = false;
+    }
+
+    clearAllLayoutLeds() {
+        this.exitLayoutScope(false);
+        this.layoutLeds.clear();
+        this.applyToAll();
+        this.notifyChanged();
+        this.scopeDirty = false;
     }
 
     applyToAll() {
@@ -75,10 +153,12 @@ export class LedManager {
     applyToModule(moduleData) {
         if (!moduleData || !moduleData.mesh) return;
 
-        const threeColor = new THREE.Color(this.color);
-        const isLit = this.isEnabled && (this.intensity > 0);
-        const effectiveIntensity = isLit ? this.intensity : 0;
+        const cfg = this.cfgFor(moduleData);
+        const threeColor = new THREE.Color(cfg.color);
+        const isLit = cfg.isEnabled && (cfg.intensity > 0);
+        const effectiveIntensity = isLit ? cfg.intensity : 0;
         let hasLed = false;
+        const meshLit = isLit && !(moduleData.modelKey === 'BACK_SHELF' && cfg.shelfLedEnabled === false);
 
         // 1. Zaktualizuj materiały i widoczność LED w siatkach modułu
         moduleData.mesh.traverse(child => {
@@ -90,7 +170,7 @@ export class LedManager {
                         child.userData.isLedMesh = true;
                         hasLed = true;
 
-                        if (isLit) {
+                        if (meshLit) {
                             // STAN WŁĄCZONY: świecący neon w wybranym kolorze
                             child.visible = true;
                             mat.visible = true;
@@ -149,14 +229,15 @@ export class LedManager {
         // 3. Zaktualizuj źródła światła i poświatę podłogową
         if (moduleData.ledRig) {
             const isShelf = (moduleData.modelKey === 'BACK_SHELF');
-            const lightIntensity = isLit ? (this.intensity * (isShelf ? 1.0 : 4.5)) : 0;
-            const glowOpacity = isLit ? Math.min(0.75, this.intensity * 0.14) : 0;
+            const lightOn = isShelf ? meshLit : isLit;
+            const lightIntensity = lightOn ? (cfg.intensity * (isShelf ? 3.5 : 4.5)) : 0;
+            const glowOpacity = lightOn ? Math.min(0.75, cfg.intensity * 0.14) : 0;
 
             if (moduleData.ledLights) {
-                moduleData.ledLights.forEach(light => {
-                    light.color.copy(threeColor);
-                    light.intensity = lightIntensity;
-                    light.visible = isLit;
+                moduleData.ledLights.forEach(anchor => {
+                    // Punkty świetlne obsługuje stała pula świateł (patrz updateLightPool)
+                    anchor.userData.intensity = lightIntensity;
+                    anchor.userData.color = cfg.color;
                 });
             }
 
@@ -166,10 +247,125 @@ export class LedManager {
                         plane.material.color.copy(threeColor);
                         plane.material.opacity = glowOpacity;
                     }
-                    plane.visible = isLit;
+                    plane.visible = lightOn;
                 });
             }
         }
+    }
+
+    /**
+     * Punkt kotwiczący światło LED w module. Same światła (PointLight) są w stałej puli w scenie:
+     * stała liczba świateł oznacza, że dodanie lub usunięcie modułu nie wymusza ponownej kompilacji
+     * shaderów wszystkich materiałów (wcześniej każda zmiana układu zamrażała widok na ok. 1 s).
+     */
+    makeLightAnchor(distance, decay) {
+        const anchor = new THREE.Object3D();
+        anchor.name = 'LedLightAnchor';
+        anchor.userData = { isLedAnchor: true, distance, decay, intensity: 0 };
+        return anchor;
+    }
+
+    ensureLightPool() {
+        if (this.lightPool || !this.barBuilder || !this.barBuilder.scene) return;
+        this.lightPool = [];
+        for (let i = 0; i < LIGHT_POOL_SIZE; i++) {
+            const light = new THREE.PointLight(this.color, 0, 3.8, 1.4);
+            light.name = 'LedPoolLight';
+            light.visible = true; // zawsze widoczne - zmienia się tylko natężenie
+            this.barBuilder.scene.add(light);
+            this.lightPool.push(light);
+        }
+    }
+
+    /** Wywoływane w każdej klatce: rozdziela pulę świateł na punkty LED aktualnych modułów. */
+    updateLightPool() {
+        this.ensureLightPool();
+        if (!this.lightPool) return;
+        const tmp = new THREE.Vector3();
+        let sources = [];
+        this.barBuilder.modules.forEach(m => {
+            (m.ledLights || []).forEach(a => {
+                if (a.userData && a.userData.intensity > 0) {
+                    a.getWorldPosition(tmp);
+                    sources.push({ m, color: a.userData.color, pos: tmp.clone(), intensity: a.userData.intensity, distance: a.userData.distance, decay: a.userData.decay });
+                }
+            });
+        });
+
+        // Za dużo punktów? Łączymy punkty jednego modułu w jedno światło (środek, suma natężeń z korektą)
+        if (sources.length > this.lightPool.length) {
+            const byModule = new Map();
+            sources.forEach(src => {
+                const e = byModule.get(src.m.id) || { pos: new THREE.Vector3(), intensity: 0, distance: 0, decay: src.decay, color: src.color, n: 0 };
+                e.pos.add(src.pos); e.intensity += src.intensity; e.distance = Math.max(e.distance, src.distance); e.n++;
+                byModule.set(src.m.id, e);
+            });
+            sources = [...byModule.values()].map(e => ({
+                pos: e.pos.multiplyScalar(1 / e.n), intensity: e.intensity * (e.n > 1 ? 0.75 : 1), distance: e.distance * (e.n > 1 ? 1.25 : 1), decay: e.decay, color: e.color
+            }));
+        }
+
+        const color = new THREE.Color(this.color);
+        this.lightPool.forEach((light, i) => {
+            const src = sources[i];
+            if (src) {
+                light.position.copy(src.pos);
+                light.intensity = src.intensity;
+                light.distance = src.distance;
+                light.decay = src.decay;
+                light.color.set(src.color || this.color);
+            } else {
+                light.intensity = 0;
+            }
+        });
+    }
+
+    setShelfLedEnabled(enabled) {
+        this.shelfLedEnabled = !!enabled;
+        this.markDirty();
+        this.applyToAll();
+        this.notifyChanged();
+    }
+
+    /**
+     * Listwy LED pod półkami regału: górna półka świeci w dół, dolna w dół i w górę.
+     * Wymiary z modelu regal.glb: półka dolna Y 1.331-1.380, górna Y 1.781-1.831, przód półki Z ≈ 0.025, blat Y 0.90.
+     */
+    addShelfLedStrips(rig, moduleData) {
+        const strips = [];
+        const glows = [];
+        const stripGeom = new THREE.BoxGeometry(1.36, 0.008, 0.016);
+        const makeStrip = (y) => {
+            const mat = new THREE.MeshStandardMaterial({ name: 'led_shelf', color: this.color, emissive: new THREE.Color(this.color), emissiveIntensity: 0, roughness: 0.3 });
+            const strip = new THREE.Mesh(stripGeom, mat);
+            strip.name = 'ShelfLedStrip';
+            strip.position.set(0, y, -0.002);
+            strip.castShadow = false;
+            strip.receiveShadow = false;
+            rig.add(strip);
+            strips.push(strip);
+        };
+        makeStrip(1.327);  // pod dolną półką (świeci w dół na blat)
+        makeStrip(1.384);  // na dolnej półce (świeci w górę)
+        makeStrip(1.777);  // pod górną półką (świeci w dół)
+
+        const glowMat = new THREE.MeshBasicMaterial({
+            map: this.glowTexture, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        });
+        const makeGlow = (y, depth, faceDown) => {
+            const g = new THREE.Mesh(new THREE.PlaneGeometry(1.45, depth), glowMat.clone());
+            g.rotation.x = faceDown ? Math.PI / 2 : -Math.PI / 2;
+            g.position.set(0, y, -0.15);
+            g.name = 'ShelfLedGlow';
+            rig.add(g);
+            glows.push(g);
+        };
+        makeGlow(0.903, 0.62, false); // światło na blacie pod dolną półką
+        makeGlow(1.383, 0.36, false); // światło na dolnej półce spod górnej
+        makeGlow(1.779, 0.36, true);  // poświata na spodzie górnej półki (dolna świeci w górę)
+
+        moduleData.ledShelfStrips = strips;
+        moduleData.ledShelfGlows = glows;
     }
 
     ensureLightRig(moduleData) {
@@ -193,12 +389,12 @@ export class LedManager {
         if (key === 'BAR_STRAIGHT') {
             // Dwa punkty świetlne PointLight wzdłuż frontowej krawędzi 1.5m baru
             // Umieszczone tuż pod listwą LED (Y=1.10, Z=0.52), oświetlające front i podłogę
-            const l1 = new THREE.PointLight(this.color, 0, 3.8, 1.4);
+            const l1 = this.makeLightAnchor(3.8, 1.4);
             l1.position.set(-0.40, 1.10, 0.52);
             rig.add(l1);
             lights.push(l1);
 
-            const l2 = new THREE.PointLight(this.color, 0, 3.8, 1.4);
+            const l2 = this.makeLightAnchor(3.8, 1.4);
             l2.position.set(0.40, 1.10, 0.52);
             rig.add(l2);
             lights.push(l2);
@@ -213,17 +409,17 @@ export class LedManager {
 
         } else if (key === 'BAR_CORNER_RIGHT' || key === 'BAR_CORNER') {
             // Narożnik prawy – oświetlenie obu ramion zakrętu 90° oraz narożnika
-            const lFront = new THREE.PointLight(this.color, 0, 3.8, 1.4);
+            const lFront = this.makeLightAnchor(3.8, 1.4);
             lFront.position.set(-0.25, 1.10, 0.52);
             rig.add(lFront);
             lights.push(lFront);
 
-            const lCorner = new THREE.PointLight(this.color, 0, 3.8, 1.4);
+            const lCorner = this.makeLightAnchor(3.8, 1.4);
             lCorner.position.set(0.42, 1.10, 0.42);
             rig.add(lCorner);
             lights.push(lCorner);
 
-            const lFlank = new THREE.PointLight(this.color, 0, 3.8, 1.4);
+            const lFlank = this.makeLightAnchor(3.8, 1.4);
             lFlank.position.set(0.52, 1.10, -0.25);
             rig.add(lFlank);
             lights.push(lFlank);
@@ -244,17 +440,17 @@ export class LedManager {
 
         } else if (key === 'BAR_CORNER_LEFT') {
             // Narożnik lewy (odbicie lustrzane)
-            const lFront = new THREE.PointLight(this.color, 0, 3.8, 1.4);
+            const lFront = this.makeLightAnchor(3.8, 1.4);
             lFront.position.set(0.25, 1.10, 0.52);
             rig.add(lFront);
             lights.push(lFront);
 
-            const lCorner = new THREE.PointLight(this.color, 0, 3.8, 1.4);
+            const lCorner = this.makeLightAnchor(3.8, 1.4);
             lCorner.position.set(-0.42, 1.10, 0.42);
             rig.add(lCorner);
             lights.push(lCorner);
 
-            const lFlank = new THREE.PointLight(this.color, 0, 3.8, 1.4);
+            const lFlank = this.makeLightAnchor(3.8, 1.4);
             lFlank.position.set(-0.52, 1.10, -0.25);
             rig.add(lFlank);
             lights.push(lFlank);
@@ -274,16 +470,13 @@ export class LedManager {
             glowPlanes.push(p2);
 
         } else if (key === 'BACK_SHELF') {
-            // Regał zaplecza z podświetlanymi półkami
-            const lTop = new THREE.PointLight(this.color, 0, 3.0, 1.6);
-            lTop.position.set(0, 1.45, 0.35);
-            rig.add(lTop);
-            lights.push(lTop);
-
-            const lMid = new THREE.PointLight(this.color, 0, 2.5, 1.6);
-            lMid.position.set(0, 0.95, 0.35);
-            rig.add(lMid);
-            lights.push(lMid);
+            // Regał zaplecza: światło ze świecącego materiału półek (pod górną i pod dolną półką)
+            [[1.76, 2.4], [1.30, 2.6]].forEach(([y, dist]) => {
+                const l = this.makeLightAnchor(dist, 1.3);
+                l.position.set(0, y, -0.72);
+                rig.add(l);
+                lights.push(l);
+            });
 
             const glowGeom = new THREE.PlaneGeometry(1.4, 1.0);
             const glowPlane = new THREE.Mesh(glowGeom, glowMat.clone());
@@ -292,9 +485,11 @@ export class LedManager {
             rig.add(glowPlane);
             glowPlanes.push(glowPlane);
 
+            // Dodatkowe listwy i poświaty usunięte: półki świecą wyłącznie materiałem LED z modelu
+
         } else {
             // Generyczny fallback dla innych modułów z LED
-            const lGen = new THREE.PointLight(this.color, 0, 3.0, 1.6);
+            const lGen = this.makeLightAnchor(3.0, 1.6);
             lGen.position.set(0, 1.10, 0.45);
             rig.add(lGen);
             lights.push(lGen);
@@ -314,16 +509,27 @@ export class LedManager {
     }
 
     getSettings() {
+        const g = this.activeLayoutId != null ? this.globalSaved : this.captureLook();
+        const own = new Map(this.layoutLeds);
+        if (this.activeLayoutId != null && this.scopeDirty) own.set(this.activeLayoutId, this.captureLook());
         return {
-            enabled: this.isEnabled,
-            color: this.color,
-            intensity: this.intensity,
-            offAppearance: this.offAppearance
+            enabled: g.isEnabled,
+            color: g.color,
+            intensity: g.intensity,
+            offAppearance: this.offAppearance,
+            shelfLedEnabled: g.shelfLedEnabled !== false,
+            layoutLeds: [...own.entries()].map(([groupId, l]) => ({ groupId, enabled: l.isEnabled, color: l.color, intensity: l.intensity, shelfLedEnabled: l.shelfLedEnabled !== false }))
         };
     }
 
     applySettings(settings) {
         if (!settings) return;
+        this.exitLayoutScope(false);
+        this.layoutLeds.clear();
+        if (Array.isArray(settings.layoutLeds)) {
+            settings.layoutLeds.forEach(l => this.layoutLeds.set(l.groupId, { isEnabled: !!l.enabled, color: l.color, intensity: l.intensity, shelfLedEnabled: l.shelfLedEnabled !== false }));
+        }
+        if (settings && settings.shelfLedEnabled !== undefined) this.shelfLedEnabled = !!settings.shelfLedEnabled;
         if (settings.enabled !== undefined) this.isEnabled = !!settings.enabled;
         if (settings.color !== undefined) this.color = settings.color;
         if (settings.intensity !== undefined) this.intensity = settings.intensity;
@@ -338,7 +544,8 @@ export class LedManager {
                 enabled: this.isEnabled,
                 color: this.color,
                 intensity: this.intensity,
-                offAppearance: this.offAppearance
+                offAppearance: this.offAppearance,
+                shelfLedEnabled: this.shelfLedEnabled !== false
             });
         }
     }

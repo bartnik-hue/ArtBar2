@@ -99,42 +99,13 @@ export class FridgeGenerator {
         ledStrip.position.set(0, interiorTop - 0.01, 0);
         fridgeGroup.add(ledStrip);
 
-        // Półki kratkowe + butelki / puszki
-        const bottleColors = [0x118833, 0x992211, 0xcca010, 0x2244aa, 0xeeeeee];
+        // Półki kratkowe
         for (let i = 1; i <= shelfCount; i++) {
             const shelfY = interiorBottom + i * stepY;
             const shelfGeom = new THREE.BoxGeometry(width - wallThickness * 2 - 0.02, 0.015, depth - wallThickness - 0.06);
             const shelf = new THREE.Mesh(shelfGeom, shelfMat);
             shelf.position.set(0, shelfY, 0.01);
             fridgeGroup.add(shelf);
-
-            // Rzędy butelek na półce (dla fotorealizmu)
-            const bottlesPerRow = 6;
-            const bottleWidth = (width - 0.2) / bottlesPerRow;
-            for (let b = 0; b < bottlesPerRow; b++) {
-                const bX = -width / 2 + 0.1 + b * bottleWidth + bottleWidth / 2;
-                const bHeight = 0.18;
-                const bottleGeom = new THREE.CylinderGeometry(0.028, 0.03, bHeight, 12);
-                const bottleMat = new THREE.MeshStandardMaterial({
-                    color: bottleColors[(i + b) % bottleColors.length],
-                    roughness: 0.1,
-                    metalness: 0.2,
-                    transparent: true,
-                    opacity: 0.85
-                });
-                const bottle = new THREE.Mesh(bottleGeom, bottleMat);
-                bottle.name = 'FridgeBottle';
-                bottle.userData.isBottle = true;
-                bottle.position.set(bX, shelfY + bHeight / 2 + 0.008, 0.02);
-                fridgeGroup.add(bottle);
-
-                // Drugi rząd (nieco z tyłu)
-                const bottle2 = new THREE.Mesh(bottleGeom, bottleMat);
-                bottle2.name = 'FridgeBottle';
-                bottle2.userData.isBottle = true;
-                bottle2.position.set(bX, shelfY + bHeight / 2 + 0.008, -0.09);
-                fridgeGroup.add(bottle2);
-            }
         }
 
         // 3. Przeszklone drzwi dwuskrzydłowe (lewe i prawe)
@@ -286,36 +257,13 @@ export class FridgeGenerator {
         ledStrip.position.set(0, interiorTop - 0.01, 0);
         fridgeGroup.add(ledStrip);
 
-        // Półki kratkowe + butelki
-        const bottleColors = [0x118833, 0x992211, 0xcca010, 0x2244aa, 0xeeeeee];
+        // Półki kratkowe
         for (let i = 1; i <= shelfCount; i++) {
             const shelfY = interiorBottom + i * stepY;
             const shelfGeom = new THREE.BoxGeometry(width - wallThickness * 2 - 0.02, 0.015, depth - wallThickness - 0.06);
             const shelf = new THREE.Mesh(shelfGeom, shelfMat);
             shelf.position.set(0, shelfY, 0.01);
             fridgeGroup.add(shelf);
-
-            const bottlesPerRow = 3;
-            const bottleSpacing = (width - 0.16) / bottlesPerRow;
-            for (let b = 0; b < bottlesPerRow; b++) {
-                const bX = -width / 2 + 0.08 + b * bottleSpacing + bottleSpacing / 2;
-                const bHeight = 0.18;
-                const bottleGeom = new THREE.CylinderGeometry(0.028, 0.03, bHeight, 12);
-                const bottleMat = new THREE.MeshStandardMaterial({
-                    color: bottleColors[(i + b) % bottleColors.length],
-                    roughness: 0.1,
-                    metalness: 0.2,
-                    transparent: true,
-                    opacity: 0.85
-                });
-                const bottle = new THREE.Mesh(bottleGeom, bottleMat);
-                bottle.position.set(bX, shelfY + bHeight / 2 + 0.008, 0.02);
-                fridgeGroup.add(bottle);
-
-                const bottle2 = new THREE.Mesh(bottleGeom, bottleMat);
-                bottle2.position.set(bX, shelfY + bHeight / 2 + 0.008, -0.09);
-                fridgeGroup.add(bottle2);
-            }
         }
 
         // 3. Pojedyncze przeszklone drzwi jednoskrzydłowe

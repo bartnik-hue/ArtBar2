@@ -36,11 +36,92 @@ export class BarBuilder {
         this.selectionRing = this.createSelectionRing();
         this.scene.add(this.selectionRing);
         this.selectionRing.visible = false;
+        this.groupOutline = null;   // złoty obrys całego układu zaznaczonego modułu
+        this.nextGroupId = 1;
 
         // Zapamiętanie stanu podniesionego obiektu do przeniesienia (move/pickup)
         this.pickedUpOriginal = null;
         this.ghostGroupItems = null;
         this.pickedUpGroupOriginal = null;
+    }
+
+    /** Zapewnia numer układu modułowi (łącząc go z połączonymi sąsiadami, jeśli ich nie mają). */
+    ensureGroupId(mod) {
+        if (!mod) return null;
+        if (!mod.groupId) {
+            const id = this.nextGroupId++;
+            const linked = this.getConnectedModules(mod);
+            const existing = linked.find(m => m.groupId);
+            const gid = existing ? existing.groupId : id;
+            linked.forEach(m => { if (!m.groupId) m.groupId = gid; });
+            mod.groupId = gid;
+        }
+        return mod.groupId;
+    }
+
+    /** Moduły należące do tego samego układu (postawionego razem) albo połączone ze sobą. */
+    getGroupMembers(mod) {
+        if (!mod) return [];
+        if (mod.groupId) {
+            const g = this.modules.filter(m => m.groupId === mod.groupId);
+            if (g.length) return g;
+        }
+        return this.getConnectedModules(mod);
+    }
+
+    /** Złoty obrys wokół całego układu zaznaczonego modułu (tylko gdy układ ma więcej niż 1 element). */
+    updateGroupOutline() {
+        if (this.groupOutline) {
+            this.scene.remove(this.groupOutline);
+            this.groupOutline.geometry.dispose();
+            this.groupOutline.material.dispose();
+            this.groupOutline = null;
+        }
+        const sel = this.selectedModule;
+        if (!sel) return;
+        const members = this.getGroupMembers(sel);
+        if (members.length < 2) return;
+
+        // Siatka zajętości: suma prostokątów modułów (z lekkim zapasem), potem krawędź tej sumy
+        const cell = 0.1, pad = 0.12, off = 0.05;
+        const boxes = members.map(m => new THREE.Box3().setFromObject(m.mesh));
+        let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+        boxes.forEach(b => {
+            minX = Math.min(minX, b.min.x); maxX = Math.max(maxX, b.max.x);
+            minZ = Math.min(minZ, b.min.z); maxZ = Math.max(maxZ, b.max.z);
+        });
+        minX -= pad + 2 * cell; minZ -= pad + 2 * cell; maxX += pad + 2 * cell; maxZ += pad + 2 * cell;
+        const nx = Math.ceil((maxX - minX) / cell), nz = Math.ceil((maxZ - minZ) / cell);
+        const grid = new Uint8Array(nx * nz);
+        boxes.forEach(b => {
+            const x0 = Math.floor((b.min.x - pad - minX) / cell), x1 = Math.ceil((b.max.x + pad - minX) / cell);
+            const z0 = Math.floor((b.min.z - pad - minZ) / cell), z1 = Math.ceil((b.max.z + pad - minZ) / cell);
+            for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) grid[z * nx + x] = 1;
+        });
+        const at = (x, z) => (x < 0 || z < 0 || x >= nx || z >= nz) ? 0 : grid[z * nx + x];
+
+        const pos = [];
+        const quad = (ax, az, bx, bz, dx, dz) => {
+            // odcinek a-b przesunięty na zewnątrz o (dx,dz)*off
+            const p = [[ax, az], [bx, bz], [bx + dx * off, bz + dz * off], [ax + dx * off, az + dz * off]];
+            [0, 1, 2, 0, 2, 3].forEach(i => pos.push(p[i][0], 0.012, p[i][1]));
+        };
+        for (let z = 0; z < nz; z++) {
+            for (let x = 0; x < nx; x++) {
+                if (!at(x, z)) continue;
+                const wx = minX + x * cell, wz = minZ + z * cell;
+                if (!at(x - 1, z)) quad(wx, wz, wx, wz + cell, -1, 0);
+                if (!at(x + 1, z)) quad(wx + cell, wz, wx + cell, wz + cell, 1, 0);
+                if (!at(x, z - 1)) quad(wx, wz, wx + cell, wz, 0, -1);
+                if (!at(x, z + 1)) quad(wx, wz + cell, wx + cell, wz + cell, 0, 1);
+            }
+        }
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        const mat = new THREE.MeshBasicMaterial({ color: 0xFACB7D, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false });
+        this.groupOutline = new THREE.Mesh(geom, mat);
+        this.groupOutline.renderOrder = 2;
+        this.scene.add(this.groupOutline);
     }
 
     createSelectionRing() {
@@ -95,6 +176,7 @@ export class BarBuilder {
     }
 
     notifyChange() {
+        if (this.selectedModule) this.updateGroupOutline();
         if (this.onSceneChanged) {
             this.onSceneChanged(this.getStats());
         }
@@ -130,7 +212,8 @@ export class BarBuilder {
                     y: Number(m.mesh.position.y.toFixed(4)),
                     z: Number(m.mesh.position.z.toFixed(4))
                 },
-                rotationY: Number(m.rotationY.toFixed(4))
+                rotationY: Number(m.rotationY.toFixed(4)),
+                groupId: m.groupId || null
             }))
         };
     }
@@ -147,7 +230,11 @@ export class BarBuilder {
 
         projectData.modules.forEach(item => {
             const pos = new THREE.Vector3(item.position.x, item.position.y, item.position.z);
-            this.addModule(item.modelKey, pos, item.rotationY);
+            const mod = this.addModule(item.modelKey, pos, item.rotationY);
+            if (mod && item.groupId) {
+                mod.groupId = item.groupId;
+                this.nextGroupId = Math.max(this.nextGroupId, item.groupId + 1);
+            }
         });
 
         this.notifyChange();
@@ -206,13 +293,13 @@ export class BarBuilder {
     }
 
     /**
-     * Usuwa cały połączony układ (wybrany moduł oraz wszystkie fizycznie/logicznie połączone z nim moduły)
+     * Usuwa cały układ (bar razem z regałami i lodówkami, które do niego należą)
      */
     removeSelectedGroup() {
         const anchor = this.selectedModule;
         if (!anchor) return 0;
 
-        const connectedModules = this.getConnectedModules(anchor);
+        const connectedModules = this.getGroupMembers(anchor);
         if (connectedModules.length === 0) {
             this.removeSelected();
             return 1;
@@ -240,6 +327,24 @@ export class BarBuilder {
 
         this.notifyChange();
         return count;
+    }
+
+    /** Obraca cały układ zaznaczonego modułu o 90° wokół zaznaczonego modułu. */
+    rotateSelectedGroup(deltaAngle = Math.PI / 2) {
+        const anchor = this.selectedModule;
+        if (!anchor) return 0;
+        const members = this.getGroupMembers(anchor);
+        const pivot = anchor.mesh.position.clone();
+        const up = new THREE.Vector3(0, 1, 0);
+        members.forEach(m => {
+            const rel = m.mesh.position.clone().sub(pivot).applyAxisAngle(up, deltaAngle);
+            m.mesh.position.copy(pivot).add(rel);
+            m.rotationY += deltaAngle;
+            m.mesh.rotation.y = m.rotationY;
+        });
+        this.generateSocketHandles(anchor);
+        this.notifyChange();
+        return members.length;
     }
 
     rotateSelected(deltaAngle = Math.PI / 2) {
@@ -280,7 +385,8 @@ export class BarBuilder {
             modelKey: mod.modelKey,
             position: mod.mesh.position.clone(),
             rotationY: mod.rotationY,
-            attachedTo: mod.attachedTo
+            attachedTo: mod.attachedTo,
+            groupId: mod.groupId || null
         };
 
         // Usuń moduł ze sceny
@@ -427,7 +533,7 @@ export class BarBuilder {
 
         this.cancelGhost();
 
-        const connectedModules = this.getConnectedModules(anchor);
+        const connectedModules = this.getGroupMembers(anchor);
         if (connectedModules.length <= 1) {
             return this.pickupModule(anchor);
         }
@@ -437,8 +543,11 @@ export class BarBuilder {
             modelKey: m.modelKey,
             position: m.mesh.position.clone(),
             rotationY: m.rotationY,
-            attachedTo: m.attachedTo
+            attachedTo: m.attachedTo,
+            groupId: m.groupId || null
         }));
+        // Przeniesiony układ zachowuje swój numer, a więc i własny wygląd frontów
+        this.ghostGroupId = this.ensureGroupId(anchor);
 
         this.pickedUpGroupOriginal = {
             anchorId: anchor.id,
@@ -524,12 +633,17 @@ export class BarBuilder {
 
         // Wygeneruj kropki połączeń (Socket Handles)
         this.generateSocketHandles(moduleData);
+        this.updateGroupOutline();
+        if (this.onSelectionChanged) this.onSelectionChanged(moduleData);
     }
 
     deselectModule() {
+        const hadSelection = !!this.selectedModule;
         this.selectedModule = null;
         this.selectionRing.visible = false;
         this.clearSocketHandles();
+        this.updateGroupOutline();
+        if (hadSelection && this.onSelectionChanged) this.onSelectionChanged(null);
     }
 
     clearSocketHandles() {
@@ -772,6 +886,7 @@ export class BarBuilder {
                 parentModelKey: parentModule.modelKey,
                 socketId: socketDef.id
             };
+            newModule.groupId = this.ensureGroupId(parentModule);
             this.selectModule(newModule);
         }
         return newModule;
@@ -1116,6 +1231,7 @@ export class BarBuilder {
     commitGhost() {
         if (!this.ghostModule || !this.ghostModelKey) return null;
 
+        const keptSingleGroupId = this.pickedUpOriginal ? this.pickedUpOriginal.groupId : null;
         // Oznacz przenoszenie jako pomyślnie zakończone (nie przywracaj starego)
         this.pickedUpOriginal = null;
 
@@ -1125,6 +1241,8 @@ export class BarBuilder {
             const groupAngle = this.ghostModule.rotation.y;
             const groupPos = this.ghostModule.position.clone();
             const groupItems = this.ghostGroupItems;
+            const newGroupId = this.ghostGroupId || this.nextGroupId++;
+            this.ghostGroupId = null;
 
             this.pickedUpGroupOriginal = null;
             this.cancelGhost();
@@ -1135,6 +1253,7 @@ export class BarBuilder {
                     .add(groupPos);
                 const worldRot = (groupAngle + item.relRot) % (2 * Math.PI);
                 const newMod = this.addModule(item.modelKey, worldPos, worldRot);
+                if (newMod) newMod.groupId = newGroupId;
                 if (item.isAnchor && newMod) {
                     anchorMod = newMod;
                 }
@@ -1148,10 +1267,25 @@ export class BarBuilder {
 
         let mod = null;
         if (this.ghostSnapContext) {
-            // Dołącz do przyciągniętego gniazda z pełnymi metadanymi i offsetem
-            const { parentModule, socketDef, resolvedKey } = this.ghostSnapContext;
+            // Postaw moduł dokładnie tak, jak pokazywał podgląd (pozycja i obrót z przyciągnięcia).
+            // Wcześniej pozycja była liczona od nowa przez attachModuleToSocket, przez co regał
+            // przyciągnięty pod kątem 90° do innego regału ustawiał się na wprost niego.
+            const { parentModule, socketDef, resolvedKey, targetPos, targetRot } = this.ghostSnapContext;
             const keyToAttach = resolvedKey || this.ghostModelKey;
-            mod = this.attachModuleToSocket(parentModule, socketDef, keyToAttach);
+            if (targetPos && targetRot !== undefined) {
+                mod = this.addModule(keyToAttach, targetPos.clone(), targetRot);
+                if (mod) {
+                    mod.attachedTo = {
+                        parentModuleId: parentModule.id,
+                        parentModelKey: parentModule.modelKey,
+                        socketId: socketDef.id
+                    };
+                    mod.groupId = this.ensureGroupId(parentModule);
+                    this.selectModule(mod);
+                }
+            } else {
+                mod = this.attachModuleToSocket(parentModule, socketDef, keyToAttach);
+            }
         } else {
             // Postaw swobodnie na podłodze
             const pos = this.ghostModule.position.clone();
@@ -1160,7 +1294,10 @@ export class BarBuilder {
                 ? (this.currentGhostMeshKey || 'BAR_CORNER_RIGHT')
                 : this.ghostModelKey;
             mod = this.addModule(key, pos, rot);
-            if (mod) this.selectModule(mod);
+            if (mod) {
+                mod.groupId = keptSingleGroupId || this.nextGroupId++;
+                this.selectModule(mod);
+            }
         }
 
         this.cancelGhost();
@@ -1196,11 +1333,13 @@ export class BarBuilder {
                 const restored = this.addModule(orig.modelKey, orig.position, orig.rotationY);
                 if (restored) {
                     restored.attachedTo = orig.attachedTo;
+                    restored.groupId = orig.groupId || null;
                     if (orig.id === groupOrig.anchorId) {
                         anchorMod = restored;
                     }
                 }
             });
+            this.notifyChange();
             if (anchorMod) {
                 this.selectModule(anchorMod);
             }
@@ -1214,6 +1353,7 @@ export class BarBuilder {
             const restored = this.addModule(orig.modelKey, orig.position, orig.rotationY);
             if (restored) {
                 restored.attachedTo = orig.attachedTo;
+                restored.groupId = orig.groupId || null;
                 this.selectModule(restored);
             }
         }
@@ -1260,6 +1400,91 @@ export class BarBuilder {
             default:
                 console.warn('Nieznany preset:', presetName);
         }
+    }
+
+    /**
+     * Gotowy układ jako "duch" przyklejony do kursora: klient stawia go myszką w dowolnym
+     * miejscu sceny (LPM), obraca klawiszem R i może postawić kolejny, inny układ.
+     * Nie czyści sceny.
+     */
+    startPresetGhost(presetName) {
+        const builders = {
+            straight: 'buildPresetStraight',
+            l_shape: 'buildPresetLShape',
+            l_shape_mirror: 'buildPresetLShape',
+            horseshoe: 'buildPresetHorseshoe',
+            island: 'buildPresetIsland'
+        };
+        const fn = builders[presetName];
+        if (!fn) return false;
+
+        // Zbieramy listę modułów zamiast stawiać je na scenie
+        const captured = [];
+        this.addModule = (modelKey, position, rotationY = 0) => {
+            captured.push({ modelKey, pos: position.clone(), rot: rotationY });
+            return null;
+        };
+        try { this[fn](); } finally { delete this.addModule; }
+        if (!captured.length) return false;
+
+        // Odbicie lustrzane (względem osi Z): x → -x, obrót → -obrót, narożnik prawy ↔ lewy
+        if (presetName === 'l_shape_mirror') {
+            const swap = { BAR_CORNER_RIGHT: 'BAR_CORNER_LEFT', BAR_CORNER_LEFT: 'BAR_CORNER_RIGHT' };
+            captured.forEach(c => {
+                c.pos.x = -c.pos.x;
+                c.rot = -c.rot;
+                if (swap[c.modelKey]) c.modelKey = swap[c.modelKey];
+            });
+        }
+
+        this.deselectModule();
+        this.cancelGhost();
+
+        // Środek układu (po siatce 0.25 m, żeby kursor trzymał całość w środku)
+        const xs = captured.map(c => c.pos.x), zs = captured.map(c => c.pos.z);
+        const cx = Math.round(((Math.min(...xs) + Math.max(...xs)) / 2) / 0.25) * 0.25;
+        const cz = Math.round(((Math.min(...zs) + Math.max(...zs)) / 2) / 0.25) * 0.25;
+
+        const groupItems = captured.map((c, i) => ({
+            modelKey: c.modelKey,
+            relPos: new THREE.Vector3(c.pos.x - cx, 0, c.pos.z - cz),
+            relRot: c.rot,
+            isAnchor: i === 0
+        }));
+
+        this.ghostGroupItems = groupItems;
+        this.ghostModelKey = 'GROUP';
+        this.ghostRotation = 0;
+        this.ghostSnapContext = null;
+        this.pickedUpGroupOriginal = null;
+        this.ghostGroupId = null;
+        this.lastGhostIntersect = new THREE.Vector3(0, 0, 0);
+
+        const groupMesh = new THREE.Group();
+        groupItems.forEach(item => {
+            const mesh = this.registry.instantiate(item.modelKey);
+            if (!mesh) return;
+            mesh.position.copy(item.relPos);
+            mesh.rotation.y = item.relRot;
+            mesh.traverse(child => {
+                if (child.isMesh && child.material) {
+                    const fade = m => {
+                        const c = m.clone();
+                        c.transparent = true;
+                        c.opacity = 0.55;
+                        c.depthWrite = false;
+                        return c;
+                    };
+                    child.material = Array.isArray(child.material) ? child.material.map(fade) : fade(child.material);
+                }
+            });
+            groupMesh.add(mesh);
+        });
+        groupMesh.position.set(0, 0, 0);
+        this.ghostModule = groupMesh;
+        this.scene.add(this.ghostModule);
+        if (this.onGhostChanged) this.onGhostChanged(true, this.isShiftDown);
+        return true;
     }
 
     buildPresetStraight() {

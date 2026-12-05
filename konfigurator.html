@@ -20,11 +20,15 @@
       font: 400 1rem/1.6 Montserrat, system-ui, sans-serif;
     }
 
+    /* Konfigurator zawsze na całą szerokość i wysokość okna (pod stałym nagłówkiem strony) */
+    :root { --site-header-h: 76px; }
     main {
-      width: min(100% - 48px, 1680px);
-      margin-inline: auto;
-      padding-block: clamp(24px, 4vw, 56px) 32px;
+      width: 100%;
+      margin: 0;
+      padding: 0;
     }
+
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
     .configurator-heading {
       display: flex;
@@ -65,16 +69,15 @@
     .configurator-frame {
       display: block;
       width: 100%;
-      height: clamp(640px, 78svh, 1150px);
-      border: 1px solid rgb(250 203 125 / 28%);
-      border-radius: 12px;
-      background: #111;
+      height: calc(100vh - var(--site-header-h));
+      height: calc(100svh - var(--site-header-h));
+      min-height: 540px;
+      border: 0;
+      border-radius: 0;
+      background: #080808;
     }
 
     @media (max-width: 700px) {
-      main { width: calc(100% - 20px); }
-      .configurator-heading { padding-inline: 4px; }
-      .configurator-frame { height: max(540px, 78svh); }
     }
   </style>
   <script src="assets/configurator-contact.js" defer></script>
@@ -96,14 +99,15 @@
     </div>
   </header>
   <main>
-    <div class="configurator-heading">
-      <div>
-        <h1>Konfigurator baru 3D</h1>
-        <p>Wybierz układ, dodaj moduły, ustaw oświetlenie LED i dopasuj grafikę do swojego wydarzenia.</p>
-      </div>
-      <a class="configurator-new-tab" href="konfigurator/index.html?lang=pl&amp;v=93" target="_blank" rel="noopener noreferrer">Otwórz w nowej karcie</a>
-    </div>
-    <iframe id="configurator-iframe" class="configurator-frame" src="konfigurator/index.html?lang=pl&amp;v=93" title="Interaktywny konfigurator baru 3D" allow="fullscreen"></iframe>
+    <h1 class="sr-only">Konfigurator baru 3D</h1>
+    <iframe id="configurator-iframe" class="configurator-frame" src="konfigurator/index.html?lang=pl&amp;v=133" title="Interaktywny konfigurator baru 3D" allow="fullscreen"></iframe>
   </main>
+  <script>
+    (function () {
+      var h = document.querySelector('.site-page-header');
+      function setH() { if (h) document.documentElement.style.setProperty('--site-header-h', h.offsetHeight + 'px'); }
+      setH(); window.addEventListener('resize', setH); window.addEventListener('load', setH);
+    })();
+  </script>
 </body>
 </html>
