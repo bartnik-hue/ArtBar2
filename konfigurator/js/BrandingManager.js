@@ -96,7 +96,6 @@ export class BrandingManager {
             shelfSpanModules: this.shelfSpanModules,
             frontSolidColor: this.frontSolidColor,
             shelfSolidColor: this.shelfSolidColor,
-            aiMetadata: this.aiMetadata || null
         };
     }
 
@@ -340,7 +339,6 @@ export class BrandingManager {
             const dataUrl = e.target.result;
             this.activePresetId = null;
             this.currentBackgroundUrl = dataUrl;
-            this.aiMetadata = null;
             this.loadBackgroundTexture(dataUrl, (texture) => {
                 this.isBackgroundEnabled = true;
                 this.updateFrontPanoramas();
@@ -351,21 +349,6 @@ export class BrandingManager {
         reader.readAsDataURL(file);
     }
 
-    /**
-     * Wczytuje wygenerowaną grafikę z generatora AI (Stable Diffusion)
-     */
-    applyAiTexture(dataUrl, metadata = null, onLoaded = null) {
-        if (!dataUrl) return;
-        this.activePresetId = null;
-        this.currentBackgroundUrl = dataUrl;
-        this.aiMetadata = metadata;
-        this.loadBackgroundTexture(dataUrl, (texture) => {
-            this.isBackgroundEnabled = true;
-            this.updateFrontPanoramas();
-            this.notifyBackgroundChanged();
-            if (onLoaded) onLoaded(dataUrl);
-        });
-    }
 
     loadBackgroundTexture(url, onReady = null) {
         this.textureLoader.load(url, (texture) => {
@@ -410,7 +393,6 @@ export class BrandingManager {
         this.currentBackgroundUrl = null;
         this.currentBackgroundTexture = null;
         this.activePresetId = null;
-        this.aiMetadata = null;
         this.updateFrontPanoramas();
         this.notifyBackgroundChanged();
     }
@@ -1331,7 +1313,6 @@ export class BrandingManager {
                 mode: look.backgroundMode,
                 spanModules: look.backgroundSpanModules,
                 shelfSpanModules: look.shelfSpanModules,
-                aiMetadata: look.aiMetadata || null
             },
             solidColors: { front: look.frontSolidColor, shelf: look.shelfSolidColor }
         };
@@ -1392,7 +1373,6 @@ export class BrandingManager {
             this.activePresetId = bg.presetId || null;
             if (bg.spanModules !== undefined) this.backgroundSpanModules = bg.spanModules;
             if (bg.shelfSpanModules !== undefined) this.shelfSpanModules = bg.shelfSpanModules;
-            if (bg.aiMetadata) this.aiMetadata = bg.aiMetadata;
             if (bg.url) {
                 this.currentBackgroundUrl = bg.url;
                 this.loadBackgroundTexture(bg.url, (tex) => {
@@ -1441,7 +1421,6 @@ export class BrandingManager {
                     shelfSpanModules: bg.shelfSpanModules !== undefined ? bg.shelfSpanModules : 3,
                     frontSolidColor: (l.solidColors && l.solidColors.front) || null,
                     shelfSolidColor: (l.solidColors && l.solidColors.shelf) || null,
-                    aiMetadata: bg.aiMetadata || null
                 };
                 this.layoutLooks.set(l.groupId, look);
                 if (bg.url) {

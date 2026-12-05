@@ -37,6 +37,25 @@ export class Tour {
 
     get active() { return this.index >= 0; }
 
+    /**
+     * Samouczek reaguje na działania użytkownika: wybór układu przenosi do kroku „Postaw go na scenie”,
+     * a postawienie układu do kroku „Dostaw własne elementy”. Dalej przechodzi się przyciskiem „Dalej”.
+     */
+    onAction(action) {
+        if (!this.active) return;
+        const id = STEPS[this.index]?.id;
+        const next = { layouts: 'place', place: 'add' }[action];
+        if (!next) return;
+        // Wybór układu działa także z kroku powitania; postawienie układu przeskakuje też krok „Postaw go”, jeśli ktoś był szybszy
+        const from = action === 'layouts' ? ['welcome', 'layouts'] : ['welcome', 'layouts', 'place'];
+        if (!from.includes(id)) return;
+        clearTimeout(this.autoT);
+        this.autoT = setTimeout(() => {
+            const i = STEPS.findIndex(s => s.id === next);
+            if (this.active && i > this.index) { this.index = i; this.show(); }
+        }, action === 'place' ? 450 : 150);
+    }
+
     /** Tutorial startuje domyślnie przy każdym wejściu, dopóki użytkownik nie odznaczy „Pokazuj przy starcie”. */
     static autoStart() { try { return localStorage.getItem(SEEN_KEY) !== '1'; } catch (_) { return true; } }
     static setAutoStart(on) { try { if (on) localStorage.removeItem(SEEN_KEY); else localStorage.setItem(SEEN_KEY, '1'); } catch (_) {} }

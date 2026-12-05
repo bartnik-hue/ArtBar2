@@ -1230,6 +1230,7 @@ export class BarBuilder {
 
     commitGhost() {
         if (!this.ghostModule || !this.ghostModelKey) return null;
+        const wasPreset = !!this.ghostIsPreset;
 
         const keptSingleGroupId = this.pickedUpOriginal ? this.pickedUpOriginal.groupId : null;
         // Oznacz przenoszenie jako pomyślnie zakończone (nie przywracaj starego)
@@ -1262,6 +1263,8 @@ export class BarBuilder {
             if (anchorMod) {
                 this.selectModule(anchorMod);
             }
+            // Gotowy układ postawiony na scenie (samouczek przechodzi wtedy do kolejnego kroku)
+            if (wasPreset && anchorMod && this.onPresetPlaced) this.onPresetPlaced();
             return anchorMod;
         }
 
@@ -1310,6 +1313,7 @@ export class BarBuilder {
 
     cancelGhost() {
         const hadGhost = !!this.ghostModule;
+        this.ghostIsPreset = false;
         if (this.ghostModule) {
             this.scene.remove(this.ghostModule);
             this.ghostModule = null;
@@ -1454,6 +1458,7 @@ export class BarBuilder {
 
         this.ghostGroupItems = groupItems;
         this.ghostModelKey = 'GROUP';
+        this.ghostIsPreset = true;
         this.ghostRotation = 0;
         this.ghostSnapContext = null;
         this.pickedUpGroupOriginal = null;

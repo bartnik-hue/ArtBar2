@@ -570,7 +570,6 @@ export const TRANSLATIONS = {
         modules_breakdown: "{total} ({straight} prostych, {corners} narożne)",
         fridges_breakdown: "{total} szt. ({f2d} × 100 cm + {f1d} × 50 cm)",
         branding_default: "Standardowy ArtBar",
-        branding_ai: "Grafika generatywna AI",
         branding_custom: "Własna grafika klienta",
         date_today: "Dzisiaj"
     },
@@ -1141,7 +1140,6 @@ export const TRANSLATIONS = {
         modules_breakdown: "{total} ({straight} straight, {corners} corners)",
         fridges_breakdown: "{total} pcs ({f2d} × 100 cm + {f1d} × 50 cm)",
         branding_default: "Standard ArtBar",
-        branding_ai: "AI Generative Artwork",
         branding_custom: "Client Custom Artwork",
         date_today: "Today"
     }

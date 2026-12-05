@@ -3,12 +3,11 @@ window.THREE = THREE;
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js?v=93';
 
 import { ModelRegistry } from './ModelRegistry.js';
-import { BarBuilder } from './BarBuilder.js?v=111';
-import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=127';
+import { BarBuilder } from './BarBuilder.js?v=112';
+import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=128';
 import { LedManager } from './LedManager.js?v=133';
-import { Tour } from './Tour.js?v=132';
+import { Tour } from './Tour.js?v=133';
 import { CalibrationTool } from './CalibrationTool.js';
-import { AiTextureService, AI_STYLE_PRESETS } from './AiTextureService.js';
 import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=138';
 import { computePrintSpec, renderPrintSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=98';
 import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=137';
@@ -50,7 +49,6 @@ class ArtbarApp {
         this.barBuilder = new BarBuilder(this.scene, this.camera, this.renderer, this.registry, (stats) => this.updateUIStats(stats));
         this.brandingManager = new BrandingManager(this.barBuilder, this.registry);
         this.ledManager = new LedManager(this.barBuilder, this.registry);
-        this.aiTextureService = new AiTextureService();
 
         // Automatyczne nakładanie bieżącego brandingu, tła i LED na nowo dodawane moduły
         this.barBuilder.onModuleAdded = (moduleData) => {
@@ -990,9 +988,6 @@ class ArtbarApp {
                     if (savedSettings) {
                         this.brandingManager.applySettings(savedSettings);
                         this.commonLook = undefined;
-                        if (savedSettings.background && savedSettings.background.aiMetadata && savedSettings.background.url) {
-                            this.restoreAiGeneratorFromProject(savedSettings.background.aiMetadata, savedSettings.background.url);
-                        }
                     }
 
                     if (savedLedSettings) {
@@ -1073,6 +1068,7 @@ class ArtbarApp {
                 } else if (this.barBuilder.startPresetGhost(preset)) {
                     // Układ dołącza do kursora: klient stawia go gdzie chce i może dodać kolejny
                     this.showToast(t('toast_preset_ghost', { name: card.querySelector('.preset-name').textContent }));
+                    this.tour?.onAction('layouts');
                     if (window.matchMedia('(max-width: 768px)').matches) this.wizard?.hidePanels();
                 }
                 this.wizard?.markPreset(preset);
@@ -1213,8 +1209,6 @@ class ArtbarApp {
             }
         };
 
-        // Inicjalizacja Generatora Tła AI (Stable Diffusion)
-        this.setupAiGenerator();
 
         // ==========================================
         // LOGOTYP / BRANDING NAKŁADKOWY
@@ -1572,6 +1566,7 @@ class ArtbarApp {
         // Kreator krok po kroku
         this.wizard = new Wizard(this);
         this.tour = new Tour(this);
+        this.barBuilder.onPresetPlaced = () => this.tour?.onAction('place');
         if (Tour.autoStart()) setTimeout(() => { if (Tour.autoStart() && !this.tour.active) this.tour.start(); }, 1800);
 
         this.renderPrintSpec();
@@ -2494,323 +2489,6 @@ class ArtbarApp {
         if (menu) menu.classList.remove('visible');
     }
 
-    setupAiGenerator() {
-        const stylesContainer = document.getElementById('ai-styles-container');
-        const promptInput = document.getElementById('ai-prompt-input');
-        const btnGenerate = document.getElementById('btn-ai-generate');
-        const btnGenerateTxt = document.getElementById('ai-generate-btn-text');
-        const progressBox = document.getElementById('ai-progress-box');
-        const progressFill = document.getElementById('ai-progress-fill');
-        const progressStatus = document.getElementById('ai-progress-status');
-
-        const previewBox = document.getElementById('ai-preview-box');
-        const previewImg = document.getElementById('ai-preview-img');
-        const btnApply = document.getElementById('btn-ai-apply');
-        const btnReroll = document.getElementById('btn-ai-reroll');
-        const btnDownload = document.getElementById('btn-ai-download');
-
-        const historySection = document.getElementById('ai-history-section');
-        const historyContainer = document.getElementById('ai-history-container');
-
-        const btnToggleSettings = document.getElementById('btn-ai-toggle-settings');
-        const settingsPanel = document.getElementById('ai-settings-panel');
-        const selectProvider = document.getElementById('ai-select-provider');
-        
-        // ComfyUI elementy
-        const rowComfyUrl = document.getElementById('ai-row-comfy-url');
-        const inputComfyUrl = document.getElementById('ai-input-comfy-url');
-        const rowComfyCkpt = document.getElementById('ai-row-comfy-ckpt');
-        const selectComfyCkpt = document.getElementById('ai-select-comfy-ckpt');
-
-        // Chmura i SD WebUI
-        const rowCloudKey = document.getElementById('ai-row-cloud-key');
-        const inputApiKey = document.getElementById('ai-input-api-key');
-        const rowLocalUrl = document.getElementById('ai-row-local-url');
-        const inputLocalUrl = document.getElementById('ai-input-local-url');
-        
-        const toggleSeamless = document.getElementById('ai-toggle-seamless');
-        const selectAspect = document.getElementById('ai-select-aspect');
-
-        const updateProviderRows = (prov) => {
-            if (rowComfyUrl) rowComfyUrl.style.display = prov === 'comfyui' ? 'flex' : 'none';
-            if (rowComfyCkpt) rowComfyCkpt.style.display = prov === 'comfyui' ? 'flex' : 'none';
-            if (rowCloudKey) rowCloudKey.style.display = prov === 'cloud' ? 'flex' : 'none';
-            if (rowLocalUrl) rowLocalUrl.style.display = prov === 'automatic1111' ? 'flex' : 'none';
-        };
-
-        const statusBadge = document.getElementById('ai-comfy-status-badge');
-        const btnRefreshComfy = document.getElementById('ai-btn-refresh-comfy');
-
-        const updateComfyStatusUI = async () => {
-            if (statusBadge) {
-                statusBadge.className = 'ai-comfy-badge';
-                statusBadge.textContent = '🔄 Wykrywanie instancji ComfyUI...';
-            }
-            const info = await this.aiTextureService.checkComfyUiConnection();
-            if (info.ok) {
-                if (statusBadge) {
-                    statusBadge.className = 'ai-comfy-badge connected';
-                    const devName = info.devices?.[0]?.name ? info.devices[0].name.replace(/^cuda:\d+\s*/, '').split(':')[0].trim() : 'GPU';
-                    statusBadge.textContent = `🟢 Połączono: ${info.type} (port ${info.port}) • ${devName}`;
-                }
-                if (inputComfyUrl) inputComfyUrl.value = this.aiTextureService.comfyUiUrl;
-            } else {
-                if (statusBadge) {
-                    statusBadge.className = 'ai-comfy-badge disconnected';
-                    statusBadge.textContent = `🔴 ComfyUI nie odpowiada (sprawdź czy aplikacja jest włączona)`;
-                }
-            }
-            await loadComfyCheckpoints();
-        };
-
-        const loadComfyCheckpoints = async () => {
-            if (!selectComfyCkpt) return;
-            selectComfyCkpt.innerHTML = '<option value="">(Wyszukiwanie modeli na ComfyUI...)</option>';
-            const models = await this.aiTextureService.fetchComfyUiCheckpoints();
-            if (models && models.length > 0) {
-                selectComfyCkpt.innerHTML = '';
-                models.forEach(item => {
-                    const name = typeof item === 'object' ? item.name : item;
-                    const label = typeof item === 'object' ? item.label : item;
-                    const opt = document.createElement('option');
-                    opt.value = name;
-                    opt.textContent = label;
-                    if (name === this.aiTextureService.comfyUiCheckpoint) opt.selected = true;
-                    selectComfyCkpt.appendChild(opt);
-                });
-            } else {
-                selectComfyCkpt.innerHTML = '<option value="">(Brak modeli - umieść model w models/checkpoints)</option>';
-            }
-        };
-
-        btnRefreshComfy?.addEventListener('click', (e) => {
-            e.preventDefault();
-            updateComfyStatusUI();
-        });
-
-        // Inicjalizacja pól ustawień z AiTextureService
-        if (selectProvider) {
-            selectProvider.value = this.aiTextureService.provider;
-            updateProviderRows(this.aiTextureService.provider);
-            if (this.aiTextureService.provider === 'comfyui') {
-                updateComfyStatusUI();
-            }
-        }
-        if (inputComfyUrl) inputComfyUrl.value = this.aiTextureService.comfyUiUrl;
-        if (inputApiKey) inputApiKey.value = this.aiTextureService.stabilityApiKey;
-        if (inputLocalUrl) inputLocalUrl.value = this.aiTextureService.localWebUiUrl;
-        if (toggleSeamless) toggleSeamless.checked = this.aiTextureService.isSeamless;
-        if (selectAspect) selectAspect.value = this.aiTextureService.aspectRatioId;
-
-        // Renderowanie kafelków stylów architektonicznych
-        if (stylesContainer) {
-            stylesContainer.innerHTML = '';
-            AI_STYLE_PRESETS.forEach(style => {
-                const card = document.createElement('div');
-                card.className = `ai-style-card ${style.id === this.aiTextureService.activeStyleId ? 'active' : ''}`;
-                card.dataset.styleId = style.id;
-                card.title = `${style.desc}`;
-                card.innerHTML = `
-                    <div class="ai-style-icon">${style.icon}</div>
-                    <div class="ai-style-name">${style.name}</div>
-                `;
-                card.addEventListener('click', () => {
-                    stylesContainer.querySelectorAll('.ai-style-card').forEach(c => c.classList.remove('active'));
-                    card.classList.add('active');
-                    this.aiTextureService.setStyle(style.id);
-                });
-                stylesContainer.appendChild(card);
-            });
-        }
-
-        // Przełączanie widoczności panelu ustawień silnika
-        btnToggleSettings?.addEventListener('click', () => {
-            const isOpen = settingsPanel.style.display === 'flex';
-            settingsPanel.style.display = isOpen ? 'none' : 'flex';
-            btnToggleSettings.classList.toggle('active', !isOpen);
-            if (!isOpen && this.aiTextureService.provider === 'comfyui') {
-                updateComfyStatusUI();
-            }
-        });
-
-        // Zmiana dostawcy (ComfyUI / Cloud / Automatic1111 / Demo)
-        selectProvider?.addEventListener('change', (e) => {
-            const prov = e.target.value;
-            this.aiTextureService.setProvider(prov);
-            updateProviderRows(prov);
-
-            if (prov === 'comfyui') {
-                updateComfyStatusUI();
-                this.showToast('Wybrano lokalne ComfyUI (GPU).');
-            } else if (prov === 'cloud') {
-                this.showToast('Wybrano chmurę Stability AI (SDXL). Wprowadź klucz API.');
-            } else if (prov === 'automatic1111') {
-                this.showToast('Wybrano lokalne WebUI AUTOMATIC1111 (http://127.0.0.1:7860).');
-            } else {
-                this.showToast('Wybrano szybki tryb demonstracyjny (nie wymaga kluczy ani GPU).');
-            }
-        });
-
-        // Zapis wartości konfiguracyjnych
-        inputComfyUrl?.addEventListener('input', (e) => {
-            this.aiTextureService.setComfyUiUrl(e.target.value);
-        });
-        selectComfyCkpt?.addEventListener('change', (e) => {
-            this.aiTextureService.setComfyUiCheckpoint(e.target.value);
-        });
-        inputApiKey?.addEventListener('input', (e) => {
-            this.aiTextureService.setApiKey(e.target.value);
-        });
-        inputLocalUrl?.addEventListener('input', (e) => {
-            this.aiTextureService.setLocalUrl(e.target.value);
-        });
-
-        // Bezszwowość i format
-        toggleSeamless?.addEventListener('change', (e) => {
-            this.aiTextureService.isSeamless = e.target.checked;
-        });
-        selectAspect?.addEventListener('change', (e) => {
-            this.aiTextureService.setAspectRatio(e.target.value);
-        });
-
-        // Wskaźnik postępu
-        this.aiTextureService.onStatusUpdate = ({ message, percent }) => {
-            if (progressFill) progressFill.style.width = `${percent}%`;
-            if (progressStatus) progressStatus.textContent = message;
-        };
-
-        const renderHistory = () => {
-            if (!historyContainer || !historySection) return;
-            if (this.aiTextureService.history.length === 0) {
-                historySection.style.display = 'none';
-                return;
-            }
-            historySection.style.display = 'flex';
-            historyContainer.innerHTML = '';
-            this.aiTextureService.history.forEach((item, idx) => {
-                const hCard = document.createElement('div');
-                hCard.className = `ai-history-card ${idx === 0 ? 'active' : ''}`;
-                hCard.title = `${item.prompt} (${new Date(item.timestamp).toLocaleTimeString()})`;
-                hCard.innerHTML = `<img src="${item.dataUrl}" alt="Wariant AI ${idx + 1}">`;
-                hCard.addEventListener('click', () => {
-                    historyContainer.querySelectorAll('.ai-history-card').forEach(c => c.classList.remove('active'));
-                    hCard.classList.add('active');
-                    this.aiTextureService.currentResult = item;
-                    if (previewImg) previewImg.src = item.dataUrl;
-                    if (previewBox) previewBox.style.display = 'flex';
-                    this.brandingManager.applyAiTexture(item.dataUrl, item, () => {
-                        const toggle = document.getElementById('toggle-panorama-enable');
-                        if (toggle && !toggle.checked) toggle.checked = true;
-                        document.querySelectorAll('.panorama-card').forEach(c => c.classList.remove('active'));
-                        this.showToast('Zastosowano grafikę z historii na 3D.');
-                    });
-                });
-                historyContainer.appendChild(hCard);
-            });
-        };
-
-        // Metoda przywracająca stan generatora AI przy wczytaniu pliku projektu .json
-        this.restoreAiGeneratorFromProject = (aiMeta, dataUrl) => {
-            if (!aiMeta || !dataUrl) return;
-            const item = {
-                dataUrl: dataUrl,
-                prompt: aiMeta.prompt || 'Projekt Artbar AI',
-                styleId: aiMeta.styleId || 'marble_gold',
-                isSeamless: aiMeta.isSeamless !== false,
-                aspectRatioId: aiMeta.aspectRatioId || 'bar_1x',
-                spanModules: aiMeta.spanModules || 1,
-                provider: aiMeta.provider || 'comfyui',
-                timestamp: aiMeta.timestamp || Date.now()
-            };
-            this.aiTextureService.currentResult = item;
-            this.aiTextureService.addToHistory(item);
-            if (previewImg) previewImg.src = dataUrl;
-            if (previewBox) previewBox.style.display = 'flex';
-            if (promptInput && aiMeta.prompt) promptInput.value = aiMeta.prompt;
-            if (aiMeta.styleId) {
-                this.aiTextureService.setStyle(aiMeta.styleId);
-                stylesContainer?.querySelectorAll('.ai-style-card').forEach(c => {
-                    c.classList.toggle('active', c.dataset.styleId === aiMeta.styleId);
-                });
-            }
-            if (aiMeta.aspectRatioId && selectAspect) {
-                selectAspect.value = aiMeta.aspectRatioId;
-                this.aiTextureService.setAspectRatio(aiMeta.aspectRatioId);
-            }
-            renderHistory();
-        };
-
-        const doGenerate = async () => {
-            if (this.aiTextureService.isGenerating) return;
-
-            const userText = promptInput?.value || '';
-            if (btnGenerate) btnGenerate.disabled = true;
-            if (btnGenerateTxt) btnGenerateTxt.textContent = 'Generowanie tła AI...';
-            if (progressBox) progressBox.style.display = 'flex';
-            if (progressFill) progressFill.style.width = '10%';
-
-            try {
-                const result = await this.aiTextureService.generateTexture(userText);
-
-                // Pokaż podgląd
-                if (previewBox) previewBox.style.display = 'flex';
-                if (previewImg) previewImg.src = result.dataUrl;
-
-                // Automatycznie zastosuj na bary 3D w scenie
-                this.brandingManager.applyAiTexture(result.dataUrl, result, () => {
-                    const toggle = document.getElementById('toggle-panorama-enable');
-                    if (toggle && !toggle.checked) toggle.checked = true;
-                    document.querySelectorAll('.panorama-card').forEach(c => c.classList.remove('active'));
-                    
-                    // Dopasuj długość fali/modułów do wybranej proporcji (1 moduł, 2 moduły lub 3 moduły)
-                    if (result.spanModules) {
-                        this.brandingManager.setBackgroundSpan(result.spanModules);
-                        const sliderSpan = document.getElementById('slider-panorama-span');
-                        const valSpan = document.getElementById('val-panorama-span');
-                        if (sliderSpan) sliderSpan.value = result.spanModules;
-                        if (valSpan) valSpan.textContent = `${result.spanModules} barów (${(result.spanModules * 1.5).toFixed(1)} m)`;
-                    }
-                });
-
-                renderHistory();
-                this.showToast('Tło AI zostało pomyślnie wygenerowane i nałożone na bary 3D!');
-            } catch (err) {
-                console.error('Błąd generacji AI:', err);
-                this.showToast(`Błąd generacji AI: ${err.message}`);
-                alert(`Błąd generacji AI: ${err.message}`);
-            } finally {
-                if (btnGenerate) btnGenerate.disabled = false;
-                if (btnGenerateTxt) btnGenerateTxt.textContent = 'Generuj tło frontu AI';
-                setTimeout(() => {
-                    if (progressBox) progressBox.style.display = 'none';
-                }, 1200);
-            }
-        };
-
-        btnGenerate?.addEventListener('click', doGenerate);
-        btnReroll?.addEventListener('click', doGenerate);
-
-        btnApply?.addEventListener('click', () => {
-            const cur = this.aiTextureService.currentResult;
-            if (cur && cur.dataUrl) {
-                this.brandingManager.applyAiTexture(cur.dataUrl, cur, () => {
-                    const toggle = document.getElementById('toggle-panorama-enable');
-                    if (toggle && !toggle.checked) toggle.checked = true;
-                    document.querySelectorAll('.panorama-card').forEach(c => c.classList.remove('active'));
-                    this.showToast('Zastosowano grafikę AI na frontach baru.');
-                });
-            }
-        });
-
-        btnDownload?.addEventListener('click', () => {
-            const cur = this.aiTextureService.currentResult;
-            if (cur && cur.dataUrl) {
-                const timestamp = new Date().toISOString().slice(0, 10);
-                this.aiTextureService.downloadImage(cur.dataUrl, `artbar-tlo-ai-${cur.styleId}-${timestamp}.png`);
-                this.showToast('Pobieranie grafiki AI w wysokiej rozdzielczości...');
-            }
-        });
-    }
 
     animate() {
         requestAnimationFrame(() => this.animate());
