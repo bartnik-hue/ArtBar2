@@ -9,7 +9,7 @@ import { LedManager } from './LedManager.js?v=133';
 import { Tour } from './Tour.js?v=132';
 import { CalibrationTool } from './CalibrationTool.js';
 import { AiTextureService, AI_STYLE_PRESETS } from './AiTextureService.js';
-import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=134';
+import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=138';
 import { computePrintSpec, renderPrintSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=98';
 import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=137';
 import { captureCleanViews, openProjectCard } from './ProjectCard.js?v=137';
@@ -70,6 +70,8 @@ class ArtbarApp {
 
         this.initEvents();
         this.initUI();
+        this.initFullscreen();
+        this.initLeaveGuard();
 
         // Uruchom pętlę renderowania od razu
         this.animate();
@@ -747,6 +749,60 @@ class ArtbarApp {
         }
     }
 
+    /** Odcisk stanu projektu (moduły + grafika + LED) do wykrywania niezapisanych zmian. */
+    projectSignature() {
+        try {
+            const p = this.barBuilder.exportProject(null, this.brandingManager.getSettings(), this.ledManager.getSettings());
+            delete p.savedAt;
+            return JSON.stringify(p);
+        } catch (e) { return ''; }
+    }
+
+    markProjectSaved() { this.savedSignature = this.projectSignature(); }
+
+    hasUnsavedProject() {
+        if (!this.barBuilder.modules.length) return false;
+        return this.projectSignature() !== this.savedSignature;
+    }
+
+    /** Ostrzeżenie przed zamknięciem karty / odświeżeniem, gdy projekt nie jest zapisany do pliku. */
+    initLeaveGuard() {
+        this.savedSignature = this.projectSignature();
+        const guard = (e) => {
+            if (!this.hasUnsavedProject()) return;
+            e.preventDefault();
+            e.returnValue = t('leave_warning');
+            return e.returnValue;
+        };
+        window.addEventListener('beforeunload', guard);
+        try { if (window.parent && window.parent !== window) window.parent.addEventListener('beforeunload', guard); } catch (e) { /* inna domena */ }
+    }
+
+    /** Przycisk pełnego ekranu (Fullscreen API; w iframe wymaga allow="fullscreen"). */
+    initFullscreen() {
+        const btn = document.getElementById('btn-fullscreen');
+        if (!btn) return;
+        const root = document.documentElement;
+        const req = root.requestFullscreen || root.webkitRequestFullscreen;
+        if (!req || document.fullscreenEnabled === false) { btn.style.display = 'none'; return; }
+        const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+        const sync = () => {
+            const on = isFs();
+            btn.classList.toggle('active', on);
+            btn.querySelector('.fs-on').style.display = on ? 'none' : '';
+            btn.querySelector('.fs-off').style.display = on ? '' : 'none';
+        };
+        btn.addEventListener('click', () => {
+            try {
+                const p = isFs() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : req.call(root);
+                if (p && p.catch) p.catch(e => console.warn('Pełny ekran niedostępny:', e));
+            } catch (e) { console.warn('Pełny ekran niedostępny:', e); }
+        });
+        document.addEventListener('fullscreenchange', sync);
+        document.addEventListener('webkitfullscreenchange', sync);
+        sync();
+    }
+
     initUI() {
         // Dostosowanie dymka podpowiedzi dla ekranów dotykowych (telefony/tablety)
         if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
@@ -903,6 +959,7 @@ class ArtbarApp {
                 document.body.removeChild(a);
                 URL.revokeObjectURL(url);
 
+                this.markProjectSaved();
                 this.showToast(t('toast_layout_saved', { filename }));
             } catch (err) {
                 console.error('Błąd zapisu projektu:', err);
@@ -983,6 +1040,7 @@ class ArtbarApp {
                         document.getElementById('branding-adjust-controls').style.display = 'none';
                     }
                     this.showToast(t('toast_layout_loaded'));
+                    setTimeout(() => this.markProjectSaved(), 900);
                 } catch (err) {
                     console.error('Błąd wczytywania pliku projektu:', err);
                     alert(t('alert_layout_load_failed'));
