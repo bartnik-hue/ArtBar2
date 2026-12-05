@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { ModelRegistry } from '../../konfigurator/js/ModelRegistry.js?v=fixed_corners';
+import { ModelRegistry } from '../../konfigurator/js/ModelRegistry.js?v=fixed_corners_no404';
 
 const activeInstances = new Map();
 

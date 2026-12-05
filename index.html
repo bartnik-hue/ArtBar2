@@ -55,6 +55,7 @@
 
   <link rel="stylesheet" href="assets/main-header.css">
   <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/dzialy-modal.css?v=22">
   <script defer src="assets/main-header.js"></script>
 
 </head>
@@ -1192,7 +1193,7 @@
   <!-- ══════════════════════════════════════════════
        WIDOK PEŁNOEKRANOWY DZIAŁU: CINEMATIC ZOOM PORTAL (V3)
        ══════════════════════════════════════════════ -->
-  <div id="dept-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title" class="is-hidden fixed inset-0 z-50 flex flex-col bg-black/92 backdrop-blur-2xl overflow-y-auto select-text">
+  <div id="dept-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title" class="is-hidden fixed inset-0 z-50 flex flex-col bg-black/92 overflow-y-auto select-text">
     <div id="dept-modal-card" class="relative w-full min-h-screen flex flex-col justify-between">
 
       <!-- TŁO 3D: KOSTKI LODU W STYLU PIKTOGRAMU (paralaksa myszy i scrolla) - tylko dla FABRYKI LODU -->
@@ -1209,7 +1210,7 @@
           <h2 id="modal-title" class="font-serif-luxury font-black text-white leading-tight">
             Tytuł Działu
           </h2>
-          <p id="modal-subtitle" class="text-[#FACB7D] font-semibold tracking-wider uppercase">
+          <p id="modal-subtitle" class="text-[#FACB7D] font-semibold">
             Podtytuł Działu
           </p>
         </div>
@@ -1229,7 +1230,6 @@
           <div id="modal-hero-card-col" class="lg:col-span-5 hidden relative pointer-events-none select-none z-0">
             <div class="relative w-full flex items-center justify-center lg:justify-start overflow-visible">
               <!-- Złota, ciepła aura świetlna w tle -->
-              <div class="dept-hero-glow absolute left-2 sm:left-10 top-1/2 -translate-y-1/2 w-72 sm:w-88 lg:w-96 h-72 sm:h-88 lg:h-96 pointer-events-none"></div>
 
               <!-- Stabilna grafika 3D po lewej stronie w 100% naturalnej wielkości z łagodnym zanikaniem w prawo (Obraz lub Loop Wideo) -->
               <img id="modal-hero-img" src="" alt="Wizualizacja Działu"
@@ -1256,10 +1256,10 @@
               <div id="modal-icon-wrap" class="dept-watermark-symbol pointer-events-none select-none" aria-hidden="true">
                 <!-- Ikona wstawiana dynamicznie -->
               </div>
-              <div id="modal-lead-title" class="dept-section-title uppercase tracking-[0.2em] text-[#FACB7D] font-bold">
+              <div id="modal-lead-title" class="dept-section-title text-[#FACB7D] font-bold">
                 Filozofia i Zakres Operacyjny
               </div>
-              <div id="modal-lead" class="text-[#f5efe6] font-light drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)]">
+              <div id="modal-lead" class="text-[#f5efe6] font-light">
                 Opis działu...
               </div>
             </section>
@@ -1271,9 +1271,8 @@
               <div id="dept-namiot-3d-col" class="absolute -top-24 sm:-top-16 lg:-top-20 -bottom-8 sm:-bottom-16 lg:-bottom-20 inset-x-0 w-full pointer-events-auto select-none cursor-grab active:cursor-grabbing z-20 overflow-visible" style="-webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.15) 12%, rgba(0,0,0,0.65) 24%, black 34%, black 66%, rgba(0,0,0,0.65) 76%, rgba(0,0,0,0.15) 88%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.15) 12%, rgba(0,0,0,0.65) 24%, black 34%, black 66%, rgba(0,0,0,0.65) 76%, rgba(0,0,0,0.15) 88%, transparent 100%);">
                 <div id="dept-namiot-bg-mount" class="w-full h-full relative"></div>
               </div>
-              <div class="pointer-events-none select-none absolute top-2 sm:top-4 left-0 z-30 flex items-center gap-2 px-3.5 py-1 rounded-full bg-black/60 border border-[#FACB7D]/30 backdrop-blur-sm">
-                <span class="w-1.5 h-1.5 rounded-full bg-[#FACB7D] shadow-[0_0_8px_rgba(250,203,125,0.8)]"></span>
-                <span class="text-[#FACB7D] font-mono text-xs sm:text-sm font-bold uppercase tracking-[0.2em]">Namiot L</span>
+              <div class="pointer-events-none select-none absolute top-2 sm:top-4 left-0 z-30 flex items-center gap-2 px-3.5 py-1 rounded-full bg-black/60 border border-[#FACB7D]/30">
+                <span class="text-[#FACB7D] font-mono text-xs sm:text-sm font-bold">Namiot L</span>
               </div>
             </div>
 
@@ -1282,15 +1281,14 @@
               <div id="dept-namiot-m-3d-col" class="absolute -top-24 sm:-top-16 lg:-top-20 -bottom-8 sm:-bottom-16 lg:-bottom-20 inset-x-0 w-full pointer-events-auto select-none cursor-grab active:cursor-grabbing z-20 overflow-visible" style="-webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.15) 12%, rgba(0,0,0,0.65) 24%, black 34%, black 66%, rgba(0,0,0,0.65) 76%, rgba(0,0,0,0.15) 88%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.15) 12%, rgba(0,0,0,0.65) 24%, black 34%, black 66%, rgba(0,0,0,0.65) 76%, rgba(0,0,0,0.15) 88%, transparent 100%);">
                 <div id="dept-namiot-m-bg-mount" class="w-full h-full relative"></div>
               </div>
-              <div class="pointer-events-none select-none absolute top-2 sm:top-4 left-0 z-30 flex items-center gap-2 px-3.5 py-1 rounded-full bg-black/60 border border-[#FACB7D]/30 backdrop-blur-sm">
-                <span class="w-1.5 h-1.5 rounded-full bg-[#FACB7D] shadow-[0_0_8px_rgba(250,203,125,0.8)]"></span>
-                <span class="text-[#FACB7D] font-mono text-xs sm:text-sm font-bold uppercase tracking-[0.2em]">Namiot M</span>
+              <div class="pointer-events-none select-none absolute top-2 sm:top-4 left-0 z-30 flex items-center gap-2 px-3.5 py-1 rounded-full bg-black/60 border border-[#FACB7D]/30">
+                <span class="text-[#FACB7D] font-mono text-xs sm:text-sm font-bold">Namiot M</span>
               </div>
             </div>
 
             <!-- Sekcja: Co Zyskujesz Jako Organizator (Dedykowana / Dynamiczna) -->
             <section id="modal-benefits-section" class="portal-anim-item hidden w-full clear-both relative z-30">
-              <div id="modal-benefits-title" class="dept-section-title uppercase tracking-[0.2em] text-[#FACB7D] font-bold">
+              <div id="modal-benefits-title" class="dept-section-title text-[#FACB7D] font-bold">
                 Co Zyskujesz Jako Organizator
               </div>
               <div id="modal-benefits-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
@@ -1300,7 +1298,7 @@
 
             <!-- Sekcja 2: Kluczowe Usługi i Standardy -->
             <section class="portal-anim-item w-full relative z-30 pointer-events-auto clear-both">
-              <div id="modal-services-title" class="dept-section-title uppercase tracking-[0.2em] text-[#FACB7D] font-bold">
+              <div id="modal-services-title" class="dept-section-title text-[#FACB7D] font-bold">
                 Kluczowe Usługi i Standardy Realizacji
               </div>
               <div id="modal-services-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
@@ -1313,7 +1311,7 @@
 
         <!-- Sekcja: Skala Realizacji (Dedykowana / Dynamiczna) -->
         <section id="modal-scale-section" class="portal-anim-item hidden w-full">
-          <div id="modal-scale-title" class="dept-section-title uppercase tracking-[0.2em] text-[#FACB7D] font-bold">
+          <div id="modal-scale-title" class="dept-section-title text-[#FACB7D] font-bold">
             Skala Realizacji
           </div>
           <div id="modal-scale-list" class="grid grid-cols-1 md:grid-cols-3">
@@ -1323,7 +1321,7 @@
 
         <!-- Sekcja: Jak Działamy (Dedykowana / Dynamiczna) -->
         <section id="modal-workflow-section" class="portal-anim-item hidden w-full">
-          <div id="modal-workflow-title" class="dept-section-title uppercase tracking-[0.2em] text-[#FACB7D] font-bold">
+          <div id="modal-workflow-title" class="dept-section-title text-[#FACB7D] font-bold">
             Jak Działamy
           </div>
           <div id="modal-workflow-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
@@ -1333,7 +1331,7 @@
 
         <!-- Sekcja: Kadra Zarządzająca (Dedykowana / Dynamiczna) -->
         <section id="modal-team-section" class="portal-anim-item hidden w-full">
-          <div id="modal-team-title" class="dept-section-title uppercase tracking-[0.2em] text-[#FACB7D] font-bold">
+          <div id="modal-team-title" class="dept-section-title text-[#FACB7D] font-bold">
             Kadra Zarządzająca
           </div>
           <div id="modal-team-list" class="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 items-stretch">
@@ -1343,7 +1341,7 @@
 
         <!-- Sekcja 3D: Interaktywne Moduły 3D MDS (Dedykowana dla Działu BAR - w rzędzie obok siebie) -->
         <section id="dept-bar-3d-section" class="portal-anim-item hidden w-full">
-          <div id="modal-3d-title" class="dept-section-title uppercase tracking-[0.2em] text-[#FACB7D] font-bold">
+          <div id="modal-3d-title" class="dept-section-title text-[#FACB7D] font-bold">
             Modułowa Infrastruktura Barowa MDS w 3D
           </div>
           <div id="dept-bar-3d-grid" class="grid grid-cols-1 lg:grid-cols-2 items-start w-full">
@@ -1359,10 +1357,10 @@
 
         <!-- Sekcja wideo działu (np. BAR - film MDS); pokazywana tylko gdy dział ma pole video -->
         <section id="modal-video-section" class="portal-anim-item w-full hidden">
-          <div class="dept-section-title uppercase tracking-[0.2em] text-[#FACB7D] font-bold">
+          <div class="dept-section-title text-[#FACB7D] font-bold">
             Prezentacja Wideo
           </div>
-          <div class="relative w-full max-w-[960px] rounded-2xl overflow-hidden border border-[#FACB7D]/35 bg-black shadow-[0_15px_45px_rgba(0,0,0,0.85)] aspect-video">
+          <div class="relative w-full max-w-[960px] rounded-2xl overflow-hidden border border-[#FACB7D]/35 bg-black aspect-video">
             <video id="dept-modal-video" class="w-full h-full object-cover bg-black" controls controlsList="nodownload noremoteplayback" playsinline preload="none"></video>
           </div>
           <p id="dept-modal-video-caption" class="mt-3 text-sm text-white/85" style="font-family: 'Montserrat', sans-serif;"></p>
@@ -1370,7 +1368,7 @@
 
         <!-- Sekcja 3: Zdjęcia i Galeria Realizacji (Duże panoramiczne ujęcia na pełnej szerokości) -->
         <section id="modal-gallery-section" class="portal-anim-item w-full">
-          <div id="modal-gallery-title" class="dept-section-title uppercase tracking-[0.2em] text-[#FACB7D] font-bold">
+          <div id="modal-gallery-title" class="dept-section-title text-[#FACB7D] font-bold">
             Zdjęcia z Wydarzeń i Realizacji
           </div>
           <div id="modal-gallery" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
@@ -1381,18 +1379,17 @@
       </main>
 
       <!-- DOLNY PASEK KONFIGURATORA I KONTAKTU -->
-      <footer id="dept-modal-footer" class="portal-anim-item w-full border-t border-white/10 bg-black/80 backdrop-blur-xl mt-8 sm:mt-12">
+      <footer id="dept-modal-footer" class="portal-anim-item w-full border-t border-white/10 bg-black/80 mt-8 sm:mt-12">
         <div id="dept-modal-footer-inner" class="w-full mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
           <div class="flex items-center gap-3">
-            <span class="w-2 h-2 rounded-full bg-[#FACB7D] animate-pulse"></span>
-            <span class="text-xs font-mono font-bold text-[#FACB7D] uppercase tracking-wider">Art Bar Solutions · Kompleksowa organizacja eventów</span>
+            <span class="text-xs font-mono font-bold text-[#FACB7D]">Art Bar Solutions · Kompleksowa organizacja eventów</span>
           </div>
 
           <div id="dept-modal-footer-btns" class="flex items-center w-full sm:w-auto justify-center sm:justify-end">
-            <a id="modal-footer-cta-primary" href="konfigurator.html" onclick="closeDeptModal()" class="dept-modal-btn w-full sm:w-auto bg-white/5 border border-[#FACB7D]/40 text-[#FACB7D] hover:bg-[#FACB7D]/20 font-bold uppercase tracking-wider text-center transition-all">
+            <a id="modal-footer-cta-primary" href="konfigurator.html" onclick="closeDeptModal()" class="dept-modal-btn w-full sm:w-auto bg-white/5 border border-[#FACB7D]/40 text-[#FACB7D] hover:bg-[#FACB7D]/20 font-bold text-center transition-colors">
               Konfigurator 3D
             </a>
-            <a id="modal-footer-cta-secondary" href="kontakt.html" onclick="closeDeptModal()" class="dept-modal-btn w-full sm:w-auto bg-[#FACB7D] text-[#030303] hover:bg-[#fdd596] font-bold uppercase tracking-wider text-center shadow-[0_0_25px_rgba(250,203,125,0.4)] transition-all">
+            <a id="modal-footer-cta-secondary" href="kontakt.html" onclick="closeDeptModal()" class="dept-modal-btn w-full sm:w-auto bg-[#FACB7D] text-[#030303] hover:bg-[#fdd596] font-bold text-center transition-colors">
               Zapytaj o Ofertę
             </a>
           </div>
@@ -1402,6 +1399,7 @@
     </div>
   </div>
 
+  <script src="assets/js/smooth-scroll.js"></script>
   <script src="assets/js/site.js"></script>
 
 </body>

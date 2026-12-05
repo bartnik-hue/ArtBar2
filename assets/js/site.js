@@ -283,9 +283,9 @@
           'TRANSPORT, MONTAŻ I DEMONTAŻ'
         ],
         photos: [
-          'assets/images/2024.12.31-Art-Bar-28-1.webp',
-          'assets/images/gallery/2023.03.31-Pandora-Two-Worlds-104-1.webp',
-          'assets/images/gallery/2023.03.31-Pandora-Two-Worlds-112-1-1536x1024.webp'
+          'assets/images/dzialy/art-1.webp',
+          'assets/images/dzialy/art-2.webp',
+          'assets/images/dzialy/art-3.webp'
         ]
       },
       {
@@ -398,9 +398,9 @@
           'DEMONTAŻ I RAPORT SPRZEDAŻY'
         ],
         photos: [
-          'assets/images/2024.12.31-Art-Bar-73-2.webp',
-          'assets/images/2024.12.31-Art-Bar-26-768x512.webp',
-          'assets/images/gallery/2024.12.31-Art-Bar-108-2.webp'
+          'assets/images/dzialy/bar-1.webp',
+          'assets/images/dzialy/bar-2.webp',
+          'assets/images/dzialy/bar-3.webp'
         ]
       },
       {
@@ -591,9 +591,8 @@
           }
         ],
         photos: [
-          'assets/images/gallery/2024.12.31-Art-Bar-73-1-1536x1024.webp',
-          'assets/images/gallery/ArtBar02.03-254-z-462-scaled.webp',
-          'assets/images/gallery/2024.12.31-Art-Bar-106-1-1536x1024.webp'
+          'assets/images/dzialy/produkcja-1.webp',
+          'assets/images/dzialy/produkcja-2.webp'
         ]
       },
       {
@@ -837,9 +836,9 @@
           'DEMONTAŻ I ZJAZD Z TERENU'
         ],
         photos: [
-          'assets/images/gallery/2023.03.31-Pandora-Two-Worlds-116-1-1536x1024.webp',
-          'assets/images/gallery/2023.03.31-Pandora-Two-Worlds-140-2.webp',
-          'assets/images/gallery/2024.12.31-Art-Bar-76-1-1536x1024.webp'
+          'assets/images/dzialy/namioty-1.webp',
+          'assets/images/dzialy/namioty-2.webp',
+          'assets/images/dzialy/namioty-3.webp'
         ]
       },
       {
@@ -1498,6 +1497,27 @@
 
     let currentOpenDeptIdx = 0;
 
+    // Zdanie z WIELKICH LITER -> zdanie zwykłe (pierwsza litera duża, skróty zostają); tekst z małymi literami bez zmian
+    const SC_KEEP = new Set(['MDS','LED','VIP','HACCP','3D','PDF','POS','RGB','ABC','ART','BAR']);
+    function sc(text) {
+      if (!text) return text;
+      // tekst pisany wersalikami = co najmniej 80% wielkich liter (pozwala na wtrącenia typu „np.”)
+      const plain = text.replace(/<[^>]+>/g, '').replace(/&[a-z]+;/g, '');
+      const up = (plain.match(/[A-ZĄĆĘŁŃÓŚŹŻ]/g) || []).length, lo = (plain.match(/[a-ząćęłńóśźż]/g) || []).length;
+      if (up === 0 || up / (up + lo) < 0.8) return text;
+      let first = true;
+      return text.split(/(<[^>]+>|&[a-z]+;)/).map(seg => {
+        if (/^(<|&)/.test(seg)) return seg;
+        return seg.replace(/[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż0-9]+/g, (w) => {
+          if (SC_KEEP.has(w)) { first = false; return w; }
+          const low = w.toLowerCase();
+          if (first && /[a-ząćęłńóśźż]/i.test(w)) { first = false; return low.charAt(0).toUpperCase() + low.slice(1); }
+          if (/[a-ząćęłńóśźż]/i.test(w)) first = false;
+          return low;
+        });
+      }).join('').replace(/hoshizaki/gi, 'Hoshizaki').replace(/\bwarszaw(a|ie|y|ą)\b/gi, (m, e) => 'Warszaw' + e.toLowerCase()).replace(/\bpolsce\b/gi, 'Polsce');
+    }
+
     // Wiąże twardą spacją jednoliterowe spójniki i przyimki w języku polskim (ochrona przed sierotami)
     function fixPolishOrphans(text) {
       if (!text) return '';
@@ -1520,13 +1540,10 @@
             return `
               <button type="button" onclick="openDeptModal(${idx})"
                       title="${dept.title}"
-                      class="dept-topbar-item group relative flex flex-col items-center justify-center rounded-lg sm:rounded-xl md:rounded-2xl cursor-pointer select-none overflow-hidden text-center transition-all duration-300
-                             ${isActive 
-                               ? 'tab-active bg-gradient-to-b from-[#2c2213] via-[#1e170d] to-[#120f09] border-2 border-[#FACB7D] shadow-[0_0_24px_rgba(250,203,125,0.4)] scale-[1.01]' 
-                               : 'tab-inactive bg-black/40 hover:bg-[#FACB7D]/12 border border-white/10 hover:border-[#FACB7D]/45 backdrop-blur-md hover:scale-[1.01]'}">
+                      class="dept-topbar-item group relative flex flex-col items-center justify-center rounded-lg sm:rounded-xl md:rounded-2xl cursor-pointer select-none overflow-hidden text-center transition-all duration-300 ${isActive ? 'tab-active bg-gradient-to-b from-[#2c2213] via-[#1e170d] to-[#120f09] border-2 border-[#FACB7D] scale-[1.01]' : 'tab-inactive bg-black/40 hover:bg-[#FACB7D]/12 border border-white/10 hover:border-[#FACB7D]/45 hover:scale-[1.01]'}">
                 
                 <!-- Piktogram SVG (Płynnie skalowany z ekranem) -->
-                <div class="dept-topbar-icon shrink-0 flex items-center justify-center transition-transform duration-300 group-hover:scale-105">
+                <div class="dept-topbar-icon shrink-0 flex items-center justify-center transition-transform duration-300">
                   <div class="svg-icon w-full h-full">
                     ${dept.iconSvg}
                   </div>
@@ -1540,7 +1557,7 @@
                 </div>
 
                 <!-- Aktywny złoty pasek akcentujący u dołu -->
-                ${isActive ? '<div class="absolute bottom-0 left-1.5 right-1.5 h-[2px] bg-[#FACB7D] shadow-[0_0_8px_#FACB7D] rounded-full"></div>' : ''}
+                ${isActive ? '<div class="absolute bottom-0 left-1.5 right-1.5 h-[2px] bg-[#FACB7D] rounded-full"></div>' : ''}
 
               </button>
             `;
@@ -1549,13 +1566,12 @@
           <!-- 7. PRZYCISK POWRÓT DO STRONY GŁÓWNEJ (W TAKIM SAMYM KSZTAŁCIE JAK POZOSTAŁE PRZYCISKI) -->
           <button id="dept-modal-topbar-close-btn" type="button" onclick="closeDeptModal()"
                   title="Powrót do strony głównej (Esc)" aria-label="Powrót do strony głównej"
-                  class="dept-topbar-item group relative flex flex-col items-center justify-center rounded-lg sm:rounded-xl md:rounded-2xl cursor-pointer select-none overflow-hidden text-center transition-all duration-300
-                         tab-inactive bg-black/40 hover:bg-[#FACB7D]/15 border border-[#FACB7D]/30 hover:border-[#FACB7D] backdrop-blur-md hover:scale-[1.01]">
+                  class="dept-topbar-item group relative flex flex-col items-center justify-center rounded-lg sm:rounded-xl md:rounded-2xl cursor-pointer select-none overflow-hidden text-center transition-all duration-300 tab-inactive bg-black/40 hover:bg-[#FACB7D]/15 border border-[#FACB7D]/30 hover:border-[#FACB7D]">
             
             <!-- Piktogram X (zamknięcie / powrót) -->
-            <div class="dept-topbar-icon shrink-0 flex items-center justify-center transition-transform duration-300 group-hover:scale-110 group-hover:rotate-90">
+            <div class="dept-topbar-icon shrink-0 flex items-center justify-center transition-transform duration-300 group-hover:rotate-90">
               <div class="w-full h-full flex items-center justify-center p-1 sm:p-2 md:p-3">
-                <svg class="w-full h-full text-[#FACB7D] filter drop-shadow-[0_0_6px_rgba(250,203,125,0.6)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg class="w-full h-full text-[#FACB7D] filter" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M6 18L18 6M6 6l12 12"/>
                 </svg>
               </div>
@@ -1592,6 +1608,304 @@
       return `<div class="dept-frame-line flex w-full pointer-events-none overflow-visible">${stretch(base)}<svg class="shrink-0 overflow-visible" width="${groupW}" height="${H}" viewBox="0 0 ${groupW} ${H}" fill="none">${bars}</svg></div>`;
     }
 
+    // ── Ikony liniowe okna działu (jeden styl: kreska 1.5, gradient złoto→pomarańcz) ──
+    const DEPT_ICONS = {
+      cube:'<path class="f" d="M5.07 15L12 19L12 11L5.07 7z"/><path class="f" d="M18.93 15L12 19L12 11L18.93 7z"/><path class="f" d="M12 3L18.93 7L12 11L5.07 7z"/>',
+      box:'<path class="f" d="M4.21 14L12.87 19L12.87 12.5L4.21 7.5z"/><path class="f" d="M19.79 15L12.87 19L12.87 12.5L19.79 8.5z"/><path class="f" d="M11.13 3.5L19.79 8.5L12.87 12.5L4.21 7.5z"/><path d="M7.67 5.5L16.33 10.5"/><path d="M18.06 7.5L11.13 11.5"/><path d="M11.13 11.5L11.13 14.5"/>',
+      ice:'<path class="f" d="M3.34 14L7.67 16.5L7.67 11.5L3.34 9z"/><path class="f" d="M12 14L7.67 16.5L7.67 11.5L12 9z"/><path class="f" d="M7.67 6.5L12 9L7.67 11.5L3.34 9z"/><path class="f" d="M12.43 14.25L16.76 16.75L16.76 11.75L12.43 9.25z"/><path class="f" d="M21.09 14.25L16.76 16.75L16.76 11.75L21.09 9.25z"/><path class="f" d="M16.76 6.75L21.09 9.25L16.76 11.75L12.43 9.25z"/><path class="f" d="M7.67 17.5L12 20L12 15L7.67 12.5z"/><path class="f" d="M16.33 17.5L12 20L12 15L16.33 12.5z"/><path class="f" d="M12 10L16.33 12.5L12 15L7.67 12.5z"/><path class="f" d="M7.67 9.5L12 12L12 7L7.67 4.5z"/><path class="f" d="M16.33 9.5L12 12L12 7L16.33 4.5z"/><path class="f" d="M12 2L16.33 4.5L12 7L7.67 4.5z"/>',
+      warehouse:'<path class="f" d="M3.34 13L13.73 19L13.73 14L3.34 8z"/><path class="f" d="M20.66 15L13.73 19L13.73 14L20.66 10z"/><path class="f" d="M10.27 4L20.66 10L13.73 14L3.34 8z"/><path class="f" d="M20.66 10L13.73 14L17.2 8.5z"/><path class="f" d="M3.34 8L13.73 14L17.2 8.5L6.8 2.5z"/><path class="f" d="M10.27 4L20.66 10L17.2 8.5L6.8 2.5z"/><path class="f" d="M6.37 14.75L9.83 16.75L9.83 13.35L6.37 11.35z"/><path d="M6.37 13.05L9.83 15.05"/>',
+      truck:'<path class="f" d="M3.34 10L12 15L12 8.5L3.34 3.5z"/><path class="f" d="M17.2 12L12 15L12 8.5L17.2 5.5z"/><path class="f" d="M8.54 0.5L17.2 5.5L12 8.5L3.34 3.5z"/><path class="f" d="M12.52 15.3L15.98 17.3L15.98 12.9L12.52 10.9z"/><path class="f" d="M21.18 14.3L15.98 17.3L15.98 12.9L21.18 9.9z"/><path class="f" d="M17.72 7.9L21.18 9.9L15.98 12.9L12.52 10.9z"/><path class="f" d="M13.39 13.4L15.98 14.9L15.98 13.3L13.39 11.8z"/><g transform="matrix(0.11 0.06 0 0.13 4.38 9.6)"><circle class="f" cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3.5"/></g><g transform="matrix(0.11 0.06 0 0.13 8.88 12.2)"><circle class="f" cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3.5"/></g><g transform="matrix(0.11 0.06 0 0.13 13.21 14.7)"><circle class="f" cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3.5"/></g>',
+      factory:'<path class="f" d="M19.62 14.6L21.53 15.7L21.53 2.7L19.62 1.6z"/><path class="f" d="M23.43 14.6L21.53 15.7L21.53 2.7L23.43 1.6z"/><path class="f" d="M21.53 0.5L23.43 1.6L21.53 2.7L19.62 1.6z"/><path class="f" d="M2.47 12.5L13.73 19L13.73 14.5L2.47 8z"/><path class="f" d="M19.79 15.5L13.73 19L13.73 14.5L19.79 11z"/><path class="f" d="M8.54 4.5L19.79 11L13.73 14.5L2.47 8z"/><path class="f" d="M2.47 8L6.2 10.15L2.47 4.5z"/><path class="f" d="M6.2 10.15L9.92 12.3L6.2 6.65z"/><path class="f" d="M9.92 12.3L13.65 14.45L9.92 8.8z"/><path class="f" d="M4.21 12.3L5.59 13.1L5.59 11.5L4.21 10.7z"/><path class="f" d="M7.93 14.45L9.32 15.25L9.32 13.65L7.93 12.85z"/><path class="f" d="M11.65 16.6L13.04 17.4L13.04 15.8L11.65 15z"/>',
+      tent:'<path class="f" d="M1.61 15.5L12 21.5L12 4.5z"/><path class="f" d="M22.39 15.5L12 21.5L12 4.5z"/><path d="M12 4.5L12 2.7"/><path class="f" d="M5.76 17.9L7.84 19.1L6.8 14.5z"/>',
+      coins:'<path class="f" d="M4.65 12.8L4.65 15A7.35 4.24 0 0 0 19.35 15L19.35 12.8z"/><ellipse class="f" cx="12" cy="12.8" rx="7.35" ry="4.24"/><path class="f" d="M4.65 10.2L4.65 12.4A7.35 4.24 0 0 0 19.35 12.4L19.35 10.2z"/><ellipse class="f" cx="12" cy="10.2" rx="7.35" ry="4.24"/><path class="f" d="M4.65 7.6L4.65 9.8A7.35 4.24 0 0 0 19.35 9.8L19.35 7.6z"/><ellipse class="f" cx="12" cy="7.6" rx="7.35" ry="4.24"/>',
+      glass:'<ellipse class="f" cx="12" cy="17.3" rx="3.96" ry="2.28"/><path d="M12 17.3L12 11.13"/><path class="f" d="M5.14 4.48L12 11.13L18.86 4.48"/><ellipse class="f" cx="12" cy="4.48" rx="6.52" ry="3.76"/><path d="M13.65 4.48L18.58 -0.27"/>',
+      layers:'<path class="f" d="M2.65 14.5L12 19.9L12 18.46L2.65 13.06z"/><path class="f" d="M21.35 14.5L12 19.9L12 18.46L21.35 13.06z"/><path class="f" d="M12 7.66L21.35 13.06L12 18.46L2.65 13.06z"/><path class="f" d="M2.65 11.26L12 16.66L12 15.22L2.65 9.82z"/><path class="f" d="M21.35 11.26L12 16.66L12 15.22L21.35 9.82z"/><path class="f" d="M12 4.42L21.35 9.82L12 15.22L2.65 9.82z"/><path class="f" d="M2.65 8.02L12 13.42L12 11.98L2.65 6.58z"/><path class="f" d="M21.35 8.02L12 13.42L12 11.98L21.35 6.58z"/><path class="f" d="M12 1.18L21.35 6.58L12 11.98L2.65 6.58z"/>',
+      gate:'<path class="f" d="M3.86 13.2L5.94 14.4L5.94 4.4L3.86 3.2z"/><path class="f" d="M8.02 13.2L5.94 14.4L5.94 4.4L8.02 3.2z"/><path class="f" d="M5.94 2L8.02 3.2L5.94 4.4L3.86 3.2z"/><path class="f" d="M13.91 19L15.98 20.2L15.98 10.2L13.91 9z"/><path class="f" d="M18.06 19L15.98 20.2L15.98 10.2L18.06 9z"/><path class="f" d="M15.98 7.8L18.06 9L15.98 10.2L13.91 9z"/><path class="f" d="M2.82 3L16.33 10.8L16.33 8.6L2.82 0.8z"/><path class="f" d="M19.1 9.2L16.33 10.8L16.33 8.6L19.1 7z"/><path class="f" d="M5.59 -0.8L19.1 7L16.33 8.6L2.82 0.8z"/>',
+      sofa:'<path class="f" d="M7.67 10L19.79 17L19.79 9L7.67 2z"/><path class="f" d="M22.39 15.5L19.79 17L19.79 9L22.39 7.5z"/><path class="f" d="M10.27 0.5L22.39 7.5L19.79 9L7.67 2z"/><path class="f" d="M1.61 13.5L4.21 15L4.21 9.5L1.61 8z"/><path class="f" d="M10.27 11.5L4.21 15L4.21 9.5L10.27 6z"/><path class="f" d="M7.67 4.5L10.27 6L4.21 9.5L1.61 8z"/><path class="f" d="M4.21 15L11.13 19L11.13 15.4L4.21 11.4z"/><path class="f" d="M17.2 15.5L11.13 19L11.13 15.4L17.2 11.9z"/><path class="f" d="M10.27 7.9L17.2 11.9L11.13 15.4L4.21 11.4z"/><path class="f" d="M11.13 19L13.73 20.5L13.73 15L11.13 13.5z"/><path class="f" d="M19.79 17L13.73 20.5L13.73 15L19.79 11.5z"/><path class="f" d="M17.2 10L19.79 11.5L13.73 15L11.13 13.5z"/>',
+      stage:'<path class="f" d="M10.68 8.61L12 9.37L12 -2.03L10.68 -2.79z"/><path class="f" d="M13.32 8.61L12 9.37L12 -2.03L13.32 -2.79z"/><path class="f" d="M12 -3.55L13.32 -2.79L12 -2.03L10.68 -2.79z"/><path class="f" d="M20.89 14.5L22.2 15.26L22.2 3.86L20.89 3.1z"/><path class="f" d="M23.52 14.5L22.2 15.26L22.2 3.86L23.52 3.1z"/><path class="f" d="M22.2 2.34L23.52 3.1L22.2 3.86L20.89 3.1z"/><path class="f" d="M1.3 14.03L12.82 20.68L12.82 18.4L1.3 11.75z"/><path class="f" d="M21.05 15.93L12.82 20.68L12.82 18.4L21.05 13.65z"/><path class="f" d="M9.53 7L21.05 13.65L12.82 18.4L1.3 11.75z"/><path class="f" d="M9.86 -2.88L22.37 4.34L22.37 2.63L9.86 -4.59z"/><path class="f" d="M24.34 3.2L22.37 4.34L22.37 2.63L24.34 1.48z"/><path class="f" d="M11.84 -5.73L24.34 1.48L22.37 2.63L9.86 -4.59z"/><path d="M13.81 -1.74L14.63 1.58"/><path d="M17.1 0.16L17.1 3.01"/><path d="M20.39 2.06L19.57 4.43"/>',
+      spot:'<ellipse class="" cx="12" cy="16.09" rx="5.35" ry="3.09"/><path d="M12 10.2L12 -0.25"/><path class="f" d="M9.2 0.89L12 2.51L12 -0.72L9.2 -2.34z"/><path class="f" d="M14.8 0.89L12 2.51L12 -0.72L14.8 -2.34z"/><path class="f" d="M12 -3.95L14.8 -2.34L12 -0.72L9.2 -2.34z"/><path d="M12 2.32L12 19.15"/><path d="M9.2 0.7L4.6 15.81"/><path d="M14.8 0.7L19.4 15.81"/>',
+      pin:'<path class="f" d="M0.31 13.8L12 20.55L12 19.65L0.31 12.9z"/><path class="f" d="M23.69 13.8L12 20.55L12 19.65L23.69 12.9z"/><path class="f" d="M12 6.15L23.69 12.9L12 19.65L0.31 12.9z"/><path d="M7.32 8.85L19.01 15.6"/><path d="M19.01 10.2L7.32 16.95"/><ellipse class="" cx="12" cy="12.9" rx="1.54" ry="0.89"/><g transform="matrix(0.52 0.3 0 0.6 5.76 -5.1)"><path class="f" d="M12 24s-8-7-8-12.5a8 8 0 0 1 16 0C20 17 12 24 12 24z"/><circle cx="12" cy="11.5" r="3"/></g>',
+      shield:'<path class="f" d="M6.24 10.93L19.4 18.52L16.94 19.95L3.77 12.35z"/><path class="f" d="M5.83 11.63L18.17 18.75L18.17 4.51L5.83 -2.61z"/><g transform="matrix(0.48 0.28 0 0.55 6.24 -1.9)"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></g>',
+      check:'<path class="f" d="M6.24 10.93L19.4 18.52L16.94 19.95L3.77 12.35z"/><path class="f" d="M5.83 11.63L18.17 18.75L18.17 4.51L5.83 -2.61z"/><g transform="matrix(0.48 0.28 0 0.55 6.24 -1.9)"><path d="M3.5 12.5l6 6 11-13"/></g>',
+      star:'<path class="f" d="M6.24 10.93L19.4 18.52L16.94 19.95L3.77 12.35z"/><path class="f" d="M5.83 11.63L18.17 18.75L18.17 4.51L5.83 -2.61z"/><g transform="matrix(0.48 0.28 0 0.55 6.24 -1.9)"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></g>',
+      clock:'<path class="f" d="M6.24 10.93L19.4 18.52L16.94 19.95L3.77 12.35z"/><path class="f" d="M5.83 11.63L18.17 18.75L18.17 4.51L5.83 -2.61z"/><g transform="matrix(0.48 0.28 0 0.55 6.24 -1.9)"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></g>',
+      bolt:'<path class="f" d="M6.24 10.93L19.4 18.52L16.94 19.95L3.77 12.35z"/><path class="f" d="M5.83 11.63L18.17 18.75L18.17 4.51L5.83 -2.61z"/><g transform="matrix(0.48 0.28 0 0.55 6.24 -1.9)"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></g>',
+      bulb:'<path class="f" d="M6.24 10.93L19.4 18.52L16.94 19.95L3.77 12.35z"/><path class="f" d="M5.83 11.63L18.17 18.75L18.17 4.51L5.83 -2.61z"/><g transform="matrix(0.48 0.28 0 0.55 6.24 -1.9)"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></g>',
+      palette:'<path class="f" d="M6.24 10.93L19.4 18.52L16.94 19.95L3.77 12.35z"/><path class="f" d="M5.83 11.63L18.17 18.75L18.17 4.51L5.83 -2.61z"/><g transform="matrix(0.48 0.28 0 0.55 6.24 -1.9)"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 1.5-2.2-.5-1.2.3-2.3 1.6-2.3H17a4 4 0 0 0 4-4c0-5-4-9.5-9-9.5z"/><circle cx="7.5" cy="11.5" r="1.1"/><circle cx="10.5" cy="7.5" r="1.1"/><circle cx="15" cy="8" r="1.1"/></g>',
+      weather:'<path class="f" d="M6.24 10.93L19.4 18.52L16.94 19.95L3.77 12.35z"/><path class="f" d="M5.83 11.63L18.17 18.75L18.17 4.51L5.83 -2.61z"/><g transform="matrix(0.48 0.28 0 0.55 6.24 -1.9)"><path d="M7 15.5a4 4 0 0 1-.4-8A5.5 5.5 0 0 1 17 8.6a3.5 3.5 0 0 1 .5 6.9z"/><path d="M8.5 18.5l-1 2.5M12.5 18.5l-1 2.5M16.5 18.5l-1 2.5"/></g>',
+      cart:'<path class="f" d="M6.24 10.93L19.4 18.52L16.94 19.95L3.77 12.35z"/><path class="f" d="M5.83 11.63L18.17 18.75L18.17 4.51L5.83 -2.61z"/><g transform="matrix(0.48 0.28 0 0.55 6.24 -1.9)"><path d="M2 4h3l2.5 11h11L21 7H6"/><circle cx="9" cy="19.5" r="1.6"/><circle cx="17" cy="19.5" r="1.6"/></g>',
+      tools:'<path class="f" d="M6.24 10.93L19.4 18.52L16.94 19.95L3.77 12.35z"/><path class="f" d="M5.83 11.63L18.17 18.75L18.17 4.51L5.83 -2.61z"/><g transform="matrix(0.48 0.28 0 0.55 6.24 -1.9)"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></g>',
+      people:'<path class="f" d="M6.24 10.93L19.4 18.52L16.94 19.95L3.77 12.35z"/><path class="f" d="M5.83 11.63L18.17 18.75L18.17 4.51L5.83 -2.61z"/><g transform="matrix(0.48 0.28 0 0.55 6.24 -1.9)"><circle cx="12" cy="6" r="3.2"/><path d="M5.5 21v-3.5a6.5 6.5 0 0 1 13 0V21"/></g>',
+      map:'<path class="f" d="M-0.99 12.8L12 20.3L12 19.4L-0.99 11.9z"/><path class="f" d="M24.99 12.8L12 20.3L12 19.4L24.99 11.9z"/><path class="f" d="M12 4.4L24.99 11.9L12 19.4L-0.99 11.9z"/><g transform="matrix(0.51 0.29 -0.51 0.29 12 4.9)"><path d="M2 4l7-2 6 2 7-2v18l-7 2-6-2-7 2z"/><path d="M9 2v18M15 4v18"/></g>',
+      route:'<path class="f" d="M-0.99 12.8L12 20.3L12 19.4L-0.99 11.9z"/><path class="f" d="M24.99 12.8L12 20.3L12 19.4L24.99 11.9z"/><path class="f" d="M12 4.4L24.99 11.9L12 19.4L-0.99 11.9z"/><g transform="matrix(0.51 0.29 -0.51 0.29 12 4.9)"><circle cx="5" cy="19" r="2.2"/><circle cx="19" cy="5" r="2.2"/><path d="M7.2 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h8.8"/></g>',
+      layout:'<path class="f" d="M-0.99 12.8L12 20.3L12 19.4L-0.99 11.9z"/><path class="f" d="M24.99 12.8L12 20.3L12 19.4L24.99 11.9z"/><path class="f" d="M12 4.4L24.99 11.9L12 19.4L-0.99 11.9z"/><g transform="matrix(0.51 0.29 -0.51 0.29 12 4.9)"><path d="M2 2h20v20H2z"/><path d="M2 10h9V2M11 22v-7h11M15 10h7"/></g>',
+      ruler:'<path class="f" d="M-0.99 12.8L12 20.3L12 19.4L-0.99 11.9z"/><path class="f" d="M24.99 12.8L12 20.3L12 19.4L24.99 11.9z"/><path class="f" d="M12 4.4L24.99 11.9L12 19.4L-0.99 11.9z"/><g transform="matrix(0.51 0.29 -0.51 0.29 12 4.9)"><path d="M3 21L21 3"/><path d="M3 21h6M3 21v-6"/><path d="M7 13l2 2M11 9l2 2M15 5l2 2"/></g>',
+      doc:'<path class="f" d="M7.32 11.7L15.98 16.7L15.98 3.7L7.32 -1.3z"/><path class="f" d="M17.2 16L15.98 16.7L15.98 3.7L17.2 3z"/><path class="f" d="M8.54 -2L17.2 3L15.98 3.7L7.32 -1.3z"/><g transform="matrix(0.36 0.21 0 0.42 7.32 1.7)"><path d="M4 7h11M4 11h14M4 15h14M4 19h9"/></g>',
+      calendar:'<path class="f" d="M6.46 11.2L16.85 17.2L16.85 6.2L6.46 0.2z"/><path class="f" d="M18.06 16.5L16.85 17.2L16.85 6.2L18.06 5.5z"/><path class="f" d="M7.67 -0.5L18.06 5.5L16.85 6.2L6.46 0.2z"/><path d="M6.46 3.2L16.85 9.2"/><path d="M9.66 1.35L9.66 -0.25"/><path d="M14.86 4.35L14.86 2.75"/><g transform="matrix(0.36 0.21 0 0.42 7.15 0.8)"><path d="M3 4h3M10 4h3M17 4h3M3 9h3M10 9h3M17 9h3M3 14h3M10 14h3"/></g>',
+      pen:'<path class="f" d="M5.07 15L6.8 16L6.8 14L5.07 13z"/><path class="f" d="M18.93 9L6.8 16L6.8 14L18.93 7z"/><path class="f" d="M17.2 6L18.93 7L6.8 14L5.07 13z"/><path d="M5.07 15L3.77 15.75"/>'
+    };
+    const DEPT_ICON_RULES = [
+      [/scenograf/, 'stage'],
+      [/busy|ciężarow/, 'truck'],
+      [/koordynacja logistyki|całego eventu/, 'layers'],
+      [/dojazd|trasa|całej polsce|zjazd|dowoz|dowóz/, 'route'],
+      [/wodoodporn|pogod|deszcz|każdych warunk/, 'weather'],
+      [/oświetl/, 'spot'],
+      [/szacun|zapotrzeb|zarządzan/, 'check'],
+      [/haccp|bezpiecz|ochron|pewno|spok/, 'shield'],
+      [/koncesj|formalno|zgod|raport|rozlicz/, 'doc'],
+      [/kosztorys|budżet|koszt|oszczędn/, 'coins'],
+      [/namiot|zadasz|poszyci|stretch/, 'tent'],
+      [/samochod/, 'truck'],
+      [/hoshizaki|maszyn|fabryka lodu|w fabryce/, 'factory'],
+      [/kostka/, 'cube'],
+      [/pojemnik|zamraża/, 'box'],
+      [/harmonogram|planowan|punktual|plan transportu|plany dojazd/, 'calendar'],
+      [/obsług|ekip|koordynat|partner|podwykonaw|zespół|kadr/, 'people'],
+      [/lód|lodu|lodow|kostk|hoshizaki|mroż|zamraż|chłod/, 'ice'],
+      [/magazyn|przechowy|zaplecz|pojemnik/, 'warehouse'],
+      [/transport|dostaw|dowóz|dowozy|załadun|rozładun|samochod|logisty|zjazd/, 'truck'],
+      [/teren|wizja|dojazd|polsce|rysunk/, 'map'],
+      [/harmonogram|planowan|punktual|plan /, 'calendar'],
+      [/sprzedaż|fiskal|zamówien/, 'cart'],
+      [/obsług|ekip|koordynat|partner|podwykonaw|zespół|kadr/, 'people'],
+      [/neon|led|oświetl|podświetl|regał|funkcjonaln/, 'bolt'],
+      [/3d|wizualiz|projekt|moduł|mds/, 'cube'],
+      [/branding|dekorac|aranżac|motyw|personaliz|wygląd/, 'palette'],
+      [/koncep|pomysł|moodboard|brief|tematycz|kreatyw|założen/, 'bulb'],
+      [/bram|instalacj|scenograf/, 'gate'],
+      [/barmań|bar[oóyi]|stacje/, 'glass'],
+      [/elastycz|układ|kształt|dopasow|konfigur/, 'layout'],
+      [/szybk|ciągłość|demontaż/, 'clock'],
+      [/montaż|wykonan|ręcznie|warsztat|serwis|sprzęt/, 'tools'],
+      [/unikat|jakość|premium|efekt|spójn|precyz|porządek/, 'star'],
+      [/pakowan|worki|przechowy/, 'box'],
+      [/chill|vip|backstage|meble/, 'sofa'],
+      [/plan|rysunk|układ|kształt|projekt/, 'ruler'],
+      [/konfigur|stref|moduł|skal|warstw|elastycz/, 'layers'],
+      [/polsk|teren|lokal|miejsc/, 'pin']
+    ];
+    const DEPT_ICON_FALLBACK = ['check', 'star', 'layers', 'clock', 'layout', 'pin', 'ruler', 'bulb'];
+    // Ikona bez powtórzeń w obrębie jednej sekcji: pierwsza pasująca, której jeszcze nie użyto
+    function deptIconPick(text, used) {
+      const t = (text || '').toLowerCase();
+      const cands = DEPT_ICON_RULES.filter(([re]) => re.test(t)).map(([, n]) => n);
+      const name = cands.find(n => !used.has(n)) || DEPT_ICON_FALLBACK.find(n => !used.has(n)) || cands[0] || 'check';
+      used.add(name);
+      return name;
+    }
+    function deptIconFor(text, fallbackIdx) {
+      const t = (text || '').toLowerCase();
+      for (const [re, name] of DEPT_ICON_RULES) if (re.test(t)) return name;
+      const keys = Object.keys(DEPT_ICONS);
+      return keys[(fallbackIdx || 0) % keys.length];
+    }
+    function deptIconSvg(name) {
+      return '<svg class="dept-ico" viewBox="0 0 24 24" fill="none" stroke="url(#dept-ico-grad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + DEPT_ICONS[name].replace(/<circle cx="(7\.5|10\.5|15)"/g, '<circle fill="url(#dept-ico-grad)" stroke="none" cx="$1"') + '</svg>';
+    }
+    // Wskaźnik skali w motywie linii ArtBar: podstawa + 4 rosnące słupki, podświetlone wg poziomu
+    function deptLevelSvg(lit) {
+      const h = [9, 17, 25, 33];
+      let bars = '';
+      h.forEach((v, k) => {
+        const x = 46 + k * 12;
+        bars += `<line x1="${x}" y1="${36 - v}" x2="${x}" y2="36" class="${k < lit ? 'on' : 'off'}"/>`;
+      });
+      return `<svg class="dept-level" viewBox="0 0 86 38" fill="none" aria-hidden="true" focusable="false"><line x1="0" y1="36.5" x2="86" y2="36.5" class="base"/>${bars}</svg>`;
+    }
+    function decorateDeptIcons(dept, idx) {
+      if (!document.getElementById('dept-ico-defs')) {
+        document.body.insertAdjacentHTML('beforeend', '<svg id="dept-ico-defs" width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="dept-ico-grad" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="22"><stop offset="0" stop-color="#facb7d"/><stop offset="1" stop-color="#facb7d"/></linearGradient></defs></svg>');
+      }
+      const pad = (n) => String(n).padStart(2, '0');
+      // Plansza z piktogramem działu: opis jak na rysunku technicznym
+      if (modalBackdrop && dept) modalBackdrop.dataset.dept = dept.id;
+      const wrap = document.getElementById('modal-icon-wrap');
+      if (wrap && dept) wrap.setAttribute('data-caption', `Rys. ${pad(idx + 1)} / ${pad(DEPARTMENTS.length)} · ${sc(dept.title)}`);
+      const usedSrv = new Set(), usedBen = new Set(), usedFlow = new Set();
+      document.querySelectorAll('#modal-services-list .dept-service-item').forEach((el, i) => {
+        if (el.querySelector('.dept-ico')) return;
+        el.insertAdjacentHTML('afterbegin', '<span class="dept-ico-wrap dept-ico-srv">' + deptIconSvg(deptIconPick(el.textContent, usedSrv)) + '</span>');
+      });
+      document.querySelectorAll('#modal-benefits-list .dept-benefit-card').forEach((el, i) => {
+        if (el.querySelector('.dept-ico')) return;
+        const h = el.querySelector('.dept-benefit-header');
+        el.insertAdjacentHTML('afterbegin', `<span class="dept-cell-index">${pad(i + 1)}</span>`);
+        if (h) h.insertAdjacentHTML('beforebegin', '<span class="dept-ico-wrap dept-ico-ben">' + deptIconSvg(deptIconPick(h.textContent, usedBen)) + '</span>');
+      });
+      const scaleCards = document.querySelectorAll('#modal-scale-list .dept-scale-card');
+      scaleCards.forEach((el, i) => {
+        if (el.querySelector('.dept-level')) return;
+        const lit = Math.min(4, Math.round(1 + (i + 1) * (3 / scaleCards.length)));
+        const body = el.firstElementChild || el;
+        body.insertAdjacentHTML('afterbegin', deptLevelSvg(lit));
+      });
+      const gal = document.getElementById('modal-gallery');
+      if (gal) gal.style.setProperty('--dept-photos', Math.min(3, gal.children.length || 1));
+      const flow = document.getElementById('modal-workflow-list');
+      if (flow) flow.style.setProperty('--dept-steps', flow.children.length || 1);
+      document.querySelectorAll('#modal-workflow-list .dept-workflow-card').forEach((el, i) => {
+        if (el.querySelector('.dept-ico')) return;
+        const body = el.firstElementChild || el;
+        body.insertAdjacentHTML('afterbegin', '<span class="dept-flow-node">' + deptIconSvg(deptIconPick(el.textContent, usedFlow)) + '</span>');
+      });
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    // RUCH OKNA DZIAŁU (Struq, język „cut”): kreska rysuje, maska tnie, bez zanikania.
+    // Świeża kreska jest pomarańczowa i stygnie do złota. Przy ograniczeniu animacji nic się nie dzieje.
+    // ══════════════════════════════════════════════════════════════
+    const DEPT_EASE = 'cubic-bezier(.7,0,.2,1)';
+    let deptMotionIO = null;
+    let deptFlowRaf = 0;
+
+    function deptMotionOn() { return !reducedMotion.matches; }
+
+    // Rysuje każdą linię SVG po kolei (stroke-dashoffset na pathLength = 1), potem kreska stygnie do złota.
+    function deptDraw(svg, opts = {}) {
+      if (!svg || !deptMotionOn()) return;
+      const els = [...svg.querySelectorAll('path, line, polyline, polygon, rect, circle, ellipse')];
+      if (!els.length) return;
+      const total = opts.total || 900, dur = opts.dur || 420, delay = opts.delay || 0;
+      const step = els.length > 1 ? Math.max(0, (total - dur) / (els.length - 1)) : 0;
+      svg.classList.add('is-drawing');
+      els.forEach((el, i) => {
+        el.setAttribute('pathLength', '1');
+        el.style.strokeDasharray = '1';
+        el.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }],
+          { duration: dur, delay: delay + i * step, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'backwards' });
+        el.style.strokeDashoffset = '';
+      });
+      clearTimeout(svg._deptCool);
+      svg._deptCool = setTimeout(() => {
+        svg.classList.remove('is-drawing');
+        els.forEach((el) => { el.style.strokeDasharray = ''; el.removeAttribute('pathLength'); });
+      }, delay + total + 80);
+    }
+
+    // Uruchamia ponownie animację CSS na elemencie (przy przełączeniu działu).
+    function deptReplay(el, cls) {
+      if (!el) return;
+      el.classList.remove(cls);
+      void el.offsetWidth;
+      el.classList.add(cls);
+    }
+
+    // Przygotowanie: klasy stanów początkowych i obserwator wejścia w widok. Wywoływane po wyrenderowaniu działu.
+    function deptMotionPrepare() {
+      const bd = modalBackdrop;
+      if (!bd) return;
+      bd.classList.toggle('motion-on', deptMotionOn());
+      if (deptMotionIO) deptMotionIO.disconnect();
+      const flow = document.getElementById('modal-workflow-list');
+      if (flow && !flow.querySelector('.dept-flow-progress')) flow.insertAdjacentHTML('afterbegin', '<span class="dept-flow-progress" aria-hidden="true"></span>');
+      if (!deptMotionOn()) { deptFlowUpdate(true); return; }
+      // Stan początkowy otwarcia ustawiany od razu, w tej samej chwili co nowa treść (bez mignięcia przed animacją)
+      ['modal-title', 'modal-subtitle'].forEach((id) => { const el = document.getElementById(id); if (el) { el.classList.remove('cut-now'); el.classList.add('cut-wait'); } });
+      const hdr = document.getElementById('dept-modal-header');
+      if (hdr) { hdr.classList.remove('drawing'); hdr.classList.add('pre'); }
+      const lead = document.getElementById('modal-lead');
+      if (lead) { lead.classList.remove('fade-now'); lead.classList.add('fade-wait'); }
+      const plate = document.getElementById('modal-icon-wrap');
+      if (plate) {
+        plate.classList.remove('drawing'); plate.classList.add('pre');
+        const psvg = plate.querySelector('svg');
+        if (psvg) {
+          psvg.classList.add('is-drawing');
+          psvg.querySelectorAll('path, line, polyline, polygon, rect, circle, ellipse').forEach((el) => {
+            el.setAttribute('pathLength', '1'); el.style.strokeDasharray = '1'; el.style.strokeDashoffset = '1';
+          });
+        }
+      }
+      const targets = [];
+      bd.querySelectorAll('.dept-section-title').forEach((el) => { el.classList.add('rv-cut'); targets.push(el); });
+      bd.querySelectorAll('#modal-benefits-list > .dept-benefit-card, #modal-scale-list > .dept-scale-card, #modal-gallery > *').forEach((el) => targets.push(el));
+      bd.querySelectorAll('#modal-services-list > .dept-service-item').forEach((el, i) => { el.classList.add('rv-cut'); el.style.setProperty('--d', `${(i % 3) * 60 + Math.floor(i / 3) * 40}ms`); targets.push(el); });
+      bd.querySelectorAll('#modal-scale-list .dept-level .on').forEach((el, i) => el.style.setProperty('--i', i % 4));
+      const footer = document.getElementById('dept-modal-footer');
+      if (footer) targets.push(footer);
+      targets.forEach((el) => el.classList.remove('in'));
+      // Element przycięty maską do zera jest dla obserwatora niewidoczny, więc obserwujemy rodzica (sekcję, listę).
+      const groups = new Map();
+      targets.forEach((el) => {
+        const clipped = el.classList.contains('rv-cut') || el.parentElement?.id === 'modal-gallery';
+        const key = clipped ? el.parentElement : el;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(el);
+      });
+      deptMotionIO = new IntersectionObserver((entries) => {
+        entries.forEach((e) => {
+          if (!e.isIntersecting) return;
+          deptMotionIO.unobserve(e.target);
+          (groups.get(e.target) || []).forEach((el) => {
+            el.classList.add('in');
+            const ico = el.querySelector(':scope .dept-ico');
+            if (ico && (el.classList.contains('dept-benefit-card') || el.classList.contains('dept-service-item'))) {
+              deptDraw(ico, { total: 650, dur: 380, delay: (parseInt(getComputedStyle(el).getPropertyValue('--d')) || 0) + 120 });
+            }
+          });
+        });
+      }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+      groups.forEach((_, key) => deptMotionIO.observe(key));
+      deptFlowUpdate();
+    }
+
+    // Start po pokazaniu okna (także przy przełączeniu działu z paska): cięcie tytułu, kreślenie planszy.
+    function deptMotionStart() {
+      if (!deptMotionOn()) return;
+      ['modal-title', 'modal-subtitle'].forEach((id, i) => {
+        const el = document.getElementById(id);
+        if (el) { el.style.setProperty('--d', `${i * 90}ms`); deptReplay(el, 'cut-now'); el.classList.remove('cut-wait'); }
+      });
+      const leadEl = document.getElementById('modal-lead');
+      if (leadEl) { deptReplay(leadEl, 'fade-now'); leadEl.classList.remove('fade-wait'); }
+      const hdrEl = document.getElementById('dept-modal-header');
+      deptReplay(hdrEl, 'drawing'); hdrEl?.classList.remove('pre');
+      const wrap = document.getElementById('modal-icon-wrap');
+      if (wrap && !wrap.classList.contains('hidden') && wrap.offsetParent) {
+        deptReplay(wrap, 'drawing'); wrap.classList.remove('pre');
+        deptDraw(wrap.querySelector('svg'), { total: 1150, dur: 520, delay: 180 });
+      } else if (wrap) {
+        wrap.classList.remove('pre');
+        const psvg = wrap.querySelector('svg');
+        if (psvg) {
+          psvg.classList.remove('is-drawing');
+          psvg.querySelectorAll('[pathLength]').forEach((el) => { el.removeAttribute('pathLength'); el.style.strokeDasharray = ''; el.style.strokeDashoffset = ''; });
+        }
+      }
+      document.querySelectorAll('#modal-workflow-list .dept-flow-node .dept-ico').forEach((svg) => svg.classList.remove('is-drawing'));
+    }
+
+    // Proces: kreska prowadzona przez węzły w rytm przewijania; węzeł zapala się, gdy kreska do niego dojdzie.
+    function deptFlowUpdate(all) {
+      const list = document.getElementById('modal-workflow-list');
+      if (!list || !list.offsetParent) return;
+      const bar = list.querySelector('.dept-flow-progress');
+      const nodes = [...list.querySelectorAll('.dept-workflow-card')];
+      const vertical = getComputedStyle(list).gridTemplateColumns.split(' ').length < 2;
+      let p = 1;
+      if (!all && deptMotionOn()) {
+        const r = list.getBoundingClientRect(), vh = window.innerHeight;
+        p = vertical ? (vh * 0.62 - r.top) / Math.max(1, r.height - vh * 0.1) : (vh * 0.86 - r.top) / (vh * 0.42);
+        p = Math.min(1, Math.max(0, p));
+      }
+      if (bar) bar.style.setProperty('--p', p.toFixed(4));
+      nodes.forEach((n, i) => {
+        const lit = p >= (nodes.length > 1 ? i / (nodes.length - 1) : 0) - 0.001;
+        if (lit && !n.classList.contains('lit')) {
+          n.classList.add('lit');
+          deptDraw(n.querySelector('.dept-ico'), { total: 520, dur: 320 });
+        } else if (!lit) n.classList.remove('lit');
+      });
+    }
+    if (modalBackdrop) {
+      modalBackdrop.addEventListener('scroll', () => {
+        if (deptFlowRaf) return;
+        deptFlowRaf = requestAnimationFrame(() => { deptFlowRaf = 0; deptFlowUpdate(); });
+      }, { passive: true });
+      window.addEventListener('resize', () => deptFlowUpdate());
+    }
+
     let deptOpener;
     let deptOpenTimeout;
     keepDialogFocus(modalBackdrop);
@@ -1617,7 +1931,7 @@
       if (modalHeaderIcon) modalHeaderIcon.innerHTML = dept.iconSvg;
       if (modalBadge) modalBadge.textContent = dept.badge;
       modalTitle.textContent = dept.title;
-      modalSubtitle.innerHTML = fixPolishOrphans(dept.modalSubtitle || dept.subtitle);
+      modalSubtitle.innerHTML = fixPolishOrphans(sc(dept.modalSubtitle || dept.subtitle));
       modalLead.innerHTML = fixPolishOrphans(dept.lead);
       const leadTitleEl = document.getElementById('modal-lead-title');
       if (leadTitleEl) {
@@ -1626,7 +1940,7 @@
           leadTitleEl.textContent = '';
         } else {
           leadTitleEl.style.display = '';
-          leadTitleEl.textContent = dept.leadTitle || 'Filozofia i Zakres Operacyjny';
+          leadTitleEl.textContent = sc(dept.leadTitle || 'Filozofia i Zakres Operacyjny');
         }
       }
 
@@ -1635,7 +1949,7 @@
       const benefitsList = document.getElementById('modal-benefits-list');
       const benefitsTitle = document.getElementById('modal-benefits-title');
       if (dept.benefits && dept.benefits.length > 0) {
-        if (benefitsTitle && dept.benefitsTitle) benefitsTitle.textContent = dept.benefitsTitle;
+        if (benefitsTitle && dept.benefitsTitle) benefitsTitle.textContent = sc(dept.benefitsTitle);
         if (benefitsList) {
           benefitsList.className = dept.benefits.length === 6
             ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'
@@ -1644,7 +1958,7 @@
             <div class="dept-benefit-card dept-frame-card group/benefit relative flex flex-col justify-between">
               <div class="dept-frame-body-benefit flex-1 flex flex-col justify-start">
                 <div class="dept-benefit-header flex items-center gap-2.5 mb-2">
-                  <span class="dept-benefit-dot bg-[#FACB7D] shrink-0 shadow-[0_0_8px_rgba(250,203,125,0.7)] group-hover/benefit:scale-125 transition-transform duration-300"></span>
+                  <span class="dept-benefit-dot bg-[#FACB7D] shrink-0 transition-transform duration-300"></span>
                   <h4 class="dept-benefit-title font-bold text-white tracking-wide group-hover/benefit:text-[#FACB7D] transition-colors" style="font-family: 'Montserrat', sans-serif;">
                     ${b.title}
                   </h4>
@@ -1658,7 +1972,7 @@
           ` : `
             <div class="dept-benefit-card group/benefit bg-white/[0.03] border border-white/10 hover:border-[#FACB7D]/50 hover:bg-white/[0.05] transition-all duration-300 flex flex-col justify-start">
               <div class="dept-benefit-header flex items-center gap-2.5">
-                <span class="dept-benefit-dot bg-[#FACB7D] shrink-0 shadow-[0_0_8px_rgba(250,203,125,0.7)] group-hover/benefit:scale-125 transition-transform duration-300"></span>
+                <span class="dept-benefit-dot bg-[#FACB7D] shrink-0 transition-transform duration-300"></span>
                 <h4 class="dept-benefit-title font-bold text-white tracking-wide group-hover/benefit:text-[#FACB7D] transition-colors" style="font-family: 'Montserrat', sans-serif;">
                   ${b.title}
                 </h4>
@@ -1734,14 +2048,14 @@
 
       // Usługi: wyjustowana do lewej elegancka lista punktowana ze złotym kwadracikiem - lekkie wyróżnienie wytłuszczeń
       modalServicesList.innerHTML = dept.services.map((srv) => {
-        const fullText = fixPolishOrphans(srv.replace(/<br\s*\/?>/gi, ' '));
+        const fullText = fixPolishOrphans(sc(srv.replace(/<br\s*\/?>/gi, ' ')));
         const hasStrong = fullText.includes('<strong>');
 
         return `
           <div class="dept-service-item group/srv flex items-start text-left py-1 rounded transition-all duration-200 hover:translate-x-1">
-            <span class="dept-service-square bg-[#FACB7D] shrink-0 mt-[6px] inline-block shadow-[0_0_8px_rgba(250,203,125,0.65)] group-hover/srv:scale-125 group-hover/srv:shadow-[0_0_12px_rgba(250,203,125,1)] transition-all duration-300"></span>
-            <div class="flex-1 min-w-0 text-left drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]" style="font-family: 'Montserrat', sans-serif;">
-              <span class="dept-service-text ${hasStrong ? 'font-normal text-white/80' : 'font-semibold text-white'} uppercase tracking-wider block group-hover/srv:text-[#FACB7D] transition-colors duration-200">${fullText}</span>
+            <span class="dept-service-square bg-[#FACB7D] shrink-0 mt-[6px] inline-block transition-all duration-300"></span>
+            <div class="flex-1 min-w-0 text-left" style="font-family: 'Montserrat', sans-serif;">
+              <span class="dept-service-text ${hasStrong ? 'font-normal text-white/80' : 'font-semibold text-white'} block group-hover/srv:text-[#FACB7D] transition-colors duration-200">${fullText}</span>
             </div>
           </div>
         `;
@@ -1752,16 +2066,15 @@
       const scaleList = document.getElementById('modal-scale-list');
       const scaleTitle = document.getElementById('modal-scale-title');
       if (dept.scale && dept.scale.length > 0) {
-        if (scaleTitle && dept.scaleTitle) scaleTitle.textContent = dept.scaleTitle;
+        if (scaleTitle && dept.scaleTitle) scaleTitle.textContent = sc(dept.scaleTitle);
         if (scaleList) {
           scaleList.innerHTML = dept.scale.map((s) => dept.lineFrames ? `
             <div class="dept-scale-card dept-frame-card group/scale relative flex flex-col justify-between">
               <div class="dept-frame-body-scale flex-1 relative">
-                <div class="absolute -top-4 left-1/2 -translate-x-1/2 w-48 h-16 bg-[#FACB7D]/[0.08] blur-3xl pointer-events-none"></div>
-                ${s.badge ? `<div class="dept-scale-badge inline-flex items-center rounded-full font-mono font-bold text-[#FACB7D] bg-[#FACB7D]/10 border border-[#FACB7D]/30 tracking-widest uppercase">${s.badge}</div>` : ''}
-                <h4 class="dept-scale-title relative flex items-center gap-2.5 font-bold text-white tracking-wider uppercase group-hover/scale:text-[#FACB7D] transition-colors" style="font-family: 'Montserrat', sans-serif;">
-                  <span class="dept-scale-dot bg-[#FACB7D] shrink-0 inline-block shadow-[0_0_8px_rgba(250,203,125,0.7)] group-hover/scale:scale-125 group-hover/scale:shadow-[0_0_12px_rgba(250,203,125,1)] transition-all duration-300"></span>
-                  <span>${s.title}</span>
+                ${s.badge ? `<div class="dept-scale-badge inline-flex items-center rounded-full font-mono font-bold text-[#FACB7D] bg-[#FACB7D]/10 border border-[#FACB7D]/30">${s.badge}</div>` : ''}
+                <h4 class="dept-scale-title relative flex items-center gap-2.5 font-bold text-white group-hover/scale:text-[#FACB7D] transition-colors" style="font-family: 'Montserrat', sans-serif;">
+                  <span class="dept-scale-dot bg-[#FACB7D] shrink-0 inline-block transition-all duration-300"></span>
+                  <span>${sc(s.title)}</span>
                 </h4>
                 ${s.subtitle ? `<div class="text-[#FACB7D] font-medium text-sm sm:text-base tracking-wide mb-2">${s.subtitle}</div>` : ''}
                 <p class="dept-scale-desc relative text-[#f5efe6]/80 font-light">
@@ -1771,14 +2084,14 @@
               ${artbarLineFrame('bottom', 1)}
             </div>
           ` : `
-            <div class="dept-scale-card group/scale relative bg-gradient-to-b from-white/[0.05] via-[#0a0a0a]/90 to-black/95 border border-white/10 hover:border-[#FACB7D]/60 hover:shadow-[0_0_30px_rgba(250,203,125,0.15)] transition-all duration-300 flex flex-col justify-between">
+            <div class="dept-scale-card group/scale relative bg-gradient-to-b from-white/[0.05] via-[#0a0a0a]/90 to-black/95 border border-white/10 hover:border-[#FACB7D]/60 transition-all duration-300 flex flex-col justify-between">
               <div>
-                ${s.badge ? `<div class="dept-scale-badge inline-flex items-center rounded-full font-mono font-bold text-[#FACB7D] bg-[#FACB7D]/10 border border-[#FACB7D]/30 tracking-widest uppercase">
+                ${s.badge ? `<div class="dept-scale-badge inline-flex items-center rounded-full font-mono font-bold text-[#FACB7D] bg-[#FACB7D]/10 border border-[#FACB7D]/30">
                   ${s.badge}
                 </div>` : ''}
-                <h4 class="dept-scale-title flex items-center gap-2.5 font-bold text-white tracking-wider uppercase group-hover/scale:text-[#FACB7D] transition-colors" style="font-family: 'Montserrat', sans-serif;">
-                  <span class="dept-scale-dot bg-[#FACB7D] shrink-0 inline-block shadow-[0_0_8px_rgba(250,203,125,0.7)] group-hover/scale:scale-125 group-hover/scale:shadow-[0_0_12px_rgba(250,203,125,1)] transition-all duration-300"></span>
-                  <span>${s.title}</span>
+                <h4 class="dept-scale-title flex items-center gap-2.5 font-bold text-white group-hover/scale:text-[#FACB7D] transition-colors" style="font-family: 'Montserrat', sans-serif;">
+                  <span class="dept-scale-dot bg-[#FACB7D] shrink-0 inline-block transition-all duration-300"></span>
+                  <span>${sc(s.title)}</span>
                 </h4>
                 <p class="dept-scale-desc text-[#f5efe6]/80 font-light">
                   ${fixPolishOrphans(s.desc)}
@@ -1798,17 +2111,17 @@
       const workflowList = document.getElementById('modal-workflow-list');
       const workflowTitle = document.getElementById('modal-workflow-title');
       if (dept.workflow && dept.workflow.length > 0) {
-        if (workflowTitle && dept.workflowTitle) workflowTitle.textContent = dept.workflowTitle;
+        if (workflowTitle && dept.workflowTitle) workflowTitle.textContent = sc(dept.workflowTitle);
         if (workflowList) {
           workflowList.innerHTML = dept.workflow.map((step, i) => dept.lineFrames ? `
             <div class="dept-workflow-card dept-frame-card group/step relative flex flex-col justify-between">
               <div class="dept-frame-body-workflow flex-1">
                 <div class="dept-workflow-header flex items-center gap-2.5">
-                  <span class="dept-workflow-square bg-[#FACB7D] shrink-0 inline-block shadow-[0_0_8px_rgba(250,203,125,0.7)] group-hover/step:scale-125 group-hover/step:shadow-[0_0_12px_rgba(250,203,125,1)] transition-all duration-300"></span>
-                  <span class="dept-workflow-tag font-mono font-black text-[#FACB7D] tracking-widest">KROK 0${i + 1}</span>
+                  <span class="dept-workflow-square bg-[#FACB7D] shrink-0 inline-block transition-all duration-300"></span>
+                  <span class="dept-workflow-tag font-mono font-black text-[#FACB7D]">0${i + 1}</span>
                 </div>
-                <p class="dept-workflow-title font-bold text-white uppercase tracking-wider group-hover/step:text-[#FACB7D] transition-colors" style="font-family: 'Montserrat', sans-serif;">
-                  ${fixPolishOrphans(step)}
+                <p class="dept-workflow-title font-bold text-white group-hover/step:text-[#FACB7D] transition-colors" style="font-family: 'Montserrat', sans-serif;">
+                  ${fixPolishOrphans(sc(step))}
                 </p>
               </div>
               ${artbarLineFrame('bottom', 0.6)}
@@ -1816,11 +2129,11 @@
           ` : `
             <div class="dept-workflow-card group/step relative bg-white/[0.03] border border-white/10 hover:border-[#FACB7D]/50 hover:bg-white/[0.05] transition-all duration-300 flex flex-col justify-between">
               <div class="dept-workflow-header flex items-center gap-2.5">
-                <span class="dept-workflow-square bg-[#FACB7D] shrink-0 inline-block shadow-[0_0_8px_rgba(250,203,125,0.7)] group-hover/step:scale-125 group-hover/step:shadow-[0_0_12px_rgba(250,203,125,1)] transition-all duration-300"></span>
-                <span class="dept-workflow-tag font-mono font-black text-[#FACB7D] tracking-widest">KROK 0${i + 1}</span>
+                <span class="dept-workflow-square bg-[#FACB7D] shrink-0 inline-block transition-all duration-300"></span>
+                <span class="dept-workflow-tag font-mono font-black text-[#FACB7D]">0${i + 1}</span>
               </div>
-              <p class="dept-workflow-title font-bold text-white uppercase tracking-wider group-hover/step:text-[#FACB7D] transition-colors" style="font-family: 'Montserrat', sans-serif;">
-                ${fixPolishOrphans(step)}
+              <p class="dept-workflow-title font-bold text-white group-hover/step:text-[#FACB7D] transition-colors" style="font-family: 'Montserrat', sans-serif;">
+                ${fixPolishOrphans(sc(step))}
               </p>
             </div>
           `).join('');
@@ -1836,27 +2149,25 @@
       const teamList = document.getElementById('modal-team-list');
       const teamTitle = document.getElementById('modal-team-title');
       if (dept.team && dept.team.length > 0) {
-        if (teamTitle && dept.teamTitle) teamTitle.textContent = dept.teamTitle;
+        if (teamTitle && dept.teamTitle) teamTitle.textContent = sc(dept.teamTitle);
         if (teamList) {
           teamList.innerHTML = dept.team.map((m) => dept.lineFrames ? `
             <div class="dept-team-card dept-frame-card group/team relative flex flex-col justify-between">
               <div class="dept-frame-body-team flex-1 relative">
-                <div class="absolute -top-4 left-1/2 -translate-x-1/2 w-48 h-16 bg-[#FACB7D]/[0.08] blur-3xl pointer-events-none"></div>
                 <div class="flex flex-col sm:flex-row gap-5 items-start">
-                  <div class="w-24 h-32 sm:w-28 sm:h-36 shrink-0 rounded-lg overflow-hidden border border-[#FACB7D]/45 shadow-[0_10px_25px_rgba(0,0,0,0.8),0_0_20px_rgba(250,203,125,0.22)] group-hover/team:border-[#FACB7D]/70 group-hover/team:shadow-[0_10px_30px_rgba(0,0,0,0.9),0_0_30px_rgba(250,203,125,0.35)] relative bg-[#1a140b] transition-all duration-500">
+                  <div class="w-24 h-32 sm:w-28 sm:h-36 shrink-0 rounded-lg overflow-hidden border border-[#FACB7D]/45 group-hover/team:border-[#FACB7D]/70 relative bg-[#1a140b] transition-all duration-500">
                     <!-- Złote tło bez cieni na zdjęciu (takie samo jak w sekcji O nas) -->
                     <div class="absolute inset-0 bg-gradient-to-b from-[#FACB7D]/45 via-[#E5B869]/30 to-[#FACB7D]/25 pointer-events-none"></div>
-                    <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-44 sm:w-36 sm:h-48 bg-[#FACB7D]/35 rounded-full blur-2xl pointer-events-none"></div>
                     <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_45%,rgba(250,203,125,0.4)_0%,rgba(197,155,75,0.2)_60%,transparent_100%)] pointer-events-none"></div>
                     <!-- Portret -->
-                    <img src="${m.photo}" alt="${m.name}" class="relative z-10 w-full h-full object-cover object-top filter brightness-100 group-hover/team:scale-105 transition-transform duration-500">
+                    <img src="${m.photo}" alt="${m.name}" class="relative z-10 w-full h-full object-cover object-top filter brightness-100 transition-transform duration-500">
                   </div>
                   <div class="flex-1 min-w-0">
                     <div class="flex items-center gap-2 mb-1">
-                      <span class="w-2 h-2 bg-[#FACB7D] shrink-0 inline-block shadow-[0_0_8px_rgba(250,203,125,0.7)]"></span>
+                      <span class="w-2 h-2 bg-[#FACB7D] shrink-0 inline-block"></span>
                       <h4 class="font-serif-luxury font-bold text-lg sm:text-xl text-white group-hover/team:text-[#FACB7D] transition-colors">${m.name}</h4>
                     </div>
-                    <div class="text-xs uppercase tracking-widest text-[#FACB7D] font-mono mb-3">${m.role}</div>
+                    <div class="text-xs text-[#FACB7D] font-mono mb-3">${m.role}</div>
                     <p class="text-xs sm:text-sm text-[#f5efe6]/80 font-light leading-relaxed">${fixPolishOrphans(m.desc)}</p>
                   </div>
                 </div>
@@ -1872,20 +2183,19 @@
             <div class="dept-team-card group/team relative bg-white/[0.03] border border-white/10 hover:border-[#FACB7D]/50 hover:bg-white/[0.05] transition-all duration-300 p-6 sm:p-7 rounded-xl flex flex-col justify-between">
               <div>
                 <div class="flex flex-col sm:flex-row gap-5 items-start">
-                  <div class="w-24 h-32 sm:w-28 sm:h-36 shrink-0 rounded-lg overflow-hidden border border-[#FACB7D]/45 shadow-[0_10px_25px_rgba(0,0,0,0.8),0_0_20px_rgba(250,203,125,0.22)] group-hover/team:border-[#FACB7D]/70 group-hover/team:shadow-[0_10px_30px_rgba(0,0,0,0.9),0_0_30px_rgba(250,203,125,0.35)] relative bg-[#1a140b] transition-all duration-500">
+                  <div class="w-24 h-32 sm:w-28 sm:h-36 shrink-0 rounded-lg overflow-hidden border border-[#FACB7D]/45 group-hover/team:border-[#FACB7D]/70 relative bg-[#1a140b] transition-all duration-500">
                     <!-- Złote tło bez cieni na zdjęciu (takie samo jak w sekcji O nas) -->
                     <div class="absolute inset-0 bg-gradient-to-b from-[#FACB7D]/45 via-[#E5B869]/30 to-[#FACB7D]/25 pointer-events-none"></div>
-                    <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-44 sm:w-36 sm:h-48 bg-[#FACB7D]/35 rounded-full blur-2xl pointer-events-none"></div>
                     <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_45%,rgba(250,203,125,0.4)_0%,rgba(197,155,75,0.2)_60%,transparent_100%)] pointer-events-none"></div>
                     <!-- Portret -->
-                    <img src="${m.photo}" alt="${m.name}" class="relative z-10 w-full h-full object-cover object-top filter brightness-100 group-hover/team:scale-105 transition-transform duration-500">
+                    <img src="${m.photo}" alt="${m.name}" class="relative z-10 w-full h-full object-cover object-top filter brightness-100 transition-transform duration-500">
                   </div>
                   <div class="flex-1 min-w-0">
                     <div class="flex items-center gap-2 mb-1">
-                      <span class="w-2 h-2 bg-[#FACB7D] shrink-0 inline-block shadow-[0_0_8px_rgba(250,203,125,0.7)]"></span>
+                      <span class="w-2 h-2 bg-[#FACB7D] shrink-0 inline-block"></span>
                       <h4 class="font-serif-luxury font-bold text-lg sm:text-xl text-white group-hover/team:text-[#FACB7D] transition-colors">${m.name}</h4>
                     </div>
-                    <div class="text-xs uppercase tracking-widest text-[#FACB7D] font-mono mb-3">${m.role}</div>
+                    <div class="text-xs text-[#FACB7D] font-mono mb-3">${m.role}</div>
                     <p class="text-xs sm:text-sm text-[#f5efe6]/80 font-light leading-relaxed">${fixPolishOrphans(m.desc)}</p>
                   </div>
                 </div>
@@ -1996,14 +2306,14 @@
       if (dept.id === 'bar') {
         if (bar3dSec) bar3dSec.classList.remove('hidden');
         if (bar3dUnfoldMount) {
-          import('./assets/3d/mds-bar-viewer.js?v=nozoom').then(mod => {
+          import('../3d/mds-bar-viewer.js?v=nozoom').then(mod => {
             if (currentOpenDeptIdx === idx) {
               mod.mountMdsBarViewer(bar3dUnfoldMount);
             }
           }).catch(err => console.error('Blad montowania MDS Bar Viewer:', err));
         }
         if (bar3dPresetsMount) {
-          import('./assets/3d/bar-presets-viewer.js?v=clean1').then(mod => {
+          import('../3d/bar-presets-viewer.js?v=clean2').then(mod => {
             if (currentOpenDeptIdx === idx) {
               mod.mountBarPresetsViewer(bar3dPresetsMount);
             }
@@ -2011,8 +2321,8 @@
         }
       } else {
         if (bar3dSec) bar3dSec.classList.add('hidden');
-        import('./assets/3d/mds-bar-viewer.js?v=nozoom').then(m => m.destroyMdsBarViewer()).catch(() => {});
-        import('./assets/3d/bar-presets-viewer.js?v=clean1').then(m => m.destroyBarPresetsViewer()).catch(() => {});
+        import('../3d/mds-bar-viewer.js?v=nozoom').then(m => m.destroyMdsBarViewer()).catch(() => {});
+        import('../3d/bar-presets-viewer.js?v=clean2').then(m => m.destroyBarPresetsViewer()).catch(() => {});
         if (bar3dUnfoldMount) bar3dUnfoldMount.innerHTML = '';
         if (bar3dPresetsMount) bar3dPresetsMount.innerHTML = '';
       }
@@ -2027,7 +2337,7 @@
         if (namiotCol) namiotCol.classList.remove('hidden');
         if (namiotMCol) namiotMCol.classList.remove('hidden');
         if (namiotBgMount || namiotMBgMount) {
-          import('./assets/3d/namiot-viewer.js?v=bg_v17').then(mod => {
+          import('../3d/namiot-viewer.js?v=bg_v17').then(mod => {
             if (currentOpenDeptIdx === idx) {
               if (namiotBgMount) mod.mountNamiotBackground(namiotBgMount, 'assets/3d/namiot.glb');
               if (namiotMBgMount) mod.mountNamiotBackground(namiotMBgMount, 'assets/3d/namiotM.glb');
@@ -2041,7 +2351,7 @@
         if (namiotGap) namiotGap.classList.add('hidden');
         const namiotMGap = document.getElementById('namiot-m-spatial-gap');
         if (namiotMGap) namiotMGap.classList.add('hidden');
-        import('./assets/3d/namiot-viewer.js?v=bg_v17').then(m => m.destroyNamiotBackground()).catch(() => {});
+        import('../3d/namiot-viewer.js?v=bg_v17').then(m => m.destroyNamiotBackground()).catch(() => {});
         if (namiotBgMount) namiotBgMount.innerHTML = '';
         if (namiotMBgMount) namiotMBgMount.innerHTML = '';
       }
@@ -2052,7 +2362,7 @@
       const ice3dMount = document.getElementById('ice-3d-mount');
 
       if (dept.id === 'fabryka-lodu') {
-        if (modalIconWrap) modalIconWrap.classList.add('hidden');
+        if (modalIconWrap) modalIconWrap.classList.remove('hidden');
         if (modalHeaderIcon) modalHeaderIcon.classList.add('hidden');
         if (ice3dBg) ice3dBg.classList.remove('hidden');
         if (ice3dCol) ice3dCol.className = 'hidden lg:block lg:col-span-5 order-2';
@@ -2060,7 +2370,7 @@
         modalServicesList.className = 'grid grid-cols-1 sm:grid-cols-2 gap-x-8 lg:gap-x-12 gap-y-6 sm:gap-y-8';
         if (ice3dMount) {
           sizeIceBackground();
-          import('./assets/3d/ice-cubes-viewer.js?v=4').then(mod => {
+          import('../3d/ice-cubes-viewer.js?v=4').then(mod => {
             if (currentOpenDeptIdx === idx) mod.mountIceCubes(ice3dMount);
           }).catch(err => console.error('Blad montowania 3D kostek lodu:', err));
         }
@@ -2069,7 +2379,7 @@
         if (modalHeaderIcon && dept.id !== 'fabryka-lodu') modalHeaderIcon.classList.remove('hidden');
         if (ice3dBg) ice3dBg.classList.add('hidden');
         if (ice3dCol) ice3dCol.className = 'hidden';
-        import('./assets/3d/ice-cubes-viewer.js?v=4').then(m => m.destroyIceCubes()).catch(() => {});
+        import('../3d/ice-cubes-viewer.js?v=4').then(m => m.destroyIceCubes()).catch(() => {});
         if (ice3dMount) ice3dMount.innerHTML = '';
       }
 
@@ -2096,8 +2406,8 @@
       const deptPhotos = Array.isArray(dept.photos) ? dept.photos : [];
       if (gallerySection) gallerySection.classList.toggle('hidden', deptPhotos.length === 0);
       modalGallery.innerHTML = deptPhotos.map(pUrl => `
-        <div class="dept-gallery-card overflow-hidden border border-white/10 group relative shadow-lg">
-          <img src="${pUrl}" alt="Realizacja" class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500 filter brightness-90">
+        <div class="dept-gallery-card overflow-hidden border border-white/10 group relative">
+          <img src="${pUrl}" alt="Realizacja" class="w-full h-full object-cover transition-transform duration-500 filter brightness-90">
           <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
         </div>
       `).join('');
@@ -2114,10 +2424,15 @@
       if (stageDimOverlay) stageDimOverlay.classList.add('is-active');
       if (centerHub) centerHub.classList.add('hub-vanished');
 
+      decorateDeptIcons(dept, idx);
+      deptMotionPrepare();
+
       // FAZA 2: Wyłonienie się pełnego ekranu po wygaśnięciu logotypu
       deptOpenTimeout = setTimeout(() => {
         modalBackdrop.scrollTop = 0;
         modalBackdrop.classList.remove('is-hidden');
+        deptMotionStart();
+        requestAnimationFrame(() => deptFlowUpdate());
         sizeIceBackground();
         window.dispatchEvent(new Event('resize'));
         if (opener || isOpening || focusWasInTopbar) {
@@ -2147,14 +2462,14 @@
       if (ice3dBg) ice3dBg.classList.add('hidden');
       const ice3dCol = document.getElementById('ice-3d-col');
       if (ice3dCol) ice3dCol.className = 'hidden';
-      import('./assets/3d/ice-cubes-viewer.js?v=4').then(m => m.destroyIceCubes()).catch(() => {});
+      import('../3d/ice-cubes-viewer.js?v=4').then(m => m.destroyIceCubes()).catch(() => {});
       const ice3dMount = document.getElementById('ice-3d-mount');
       if (ice3dMount) ice3dMount.innerHTML = '';
 
       const bar3dSec = document.getElementById('dept-bar-3d-section');
       if (bar3dSec) bar3dSec.classList.add('hidden');
-      import('./assets/3d/mds-bar-viewer.js?v=nozoom').then(m => m.destroyMdsBarViewer()).catch(() => {});
-      import('./assets/3d/bar-presets-viewer.js?v=clean1').then(m => m.destroyBarPresetsViewer()).catch(() => {});
+      import('../3d/mds-bar-viewer.js?v=nozoom').then(m => m.destroyMdsBarViewer()).catch(() => {});
+      import('../3d/bar-presets-viewer.js?v=clean2').then(m => m.destroyBarPresetsViewer()).catch(() => {});
       const bar3dUnfoldMount = document.getElementById('dept-bar-unfold-3d-mount');
       const bar3dPresetsMount = document.getElementById('dept-bar-presets-3d-mount');
       if (bar3dUnfoldMount) bar3dUnfoldMount.innerHTML = '';
@@ -2168,7 +2483,7 @@
       if (namiotMCol) namiotMCol.classList.add('hidden');
       const namiotMGap = document.getElementById('namiot-m-spatial-gap');
       if (namiotMGap) namiotMGap.classList.add('hidden');
-      import('./assets/3d/namiot-viewer.js?v=bg_v17').then(m => m.destroyNamiotBackground()).catch(() => {});
+      import('../3d/namiot-viewer.js?v=bg_v17').then(m => m.destroyNamiotBackground()).catch(() => {});
       const namiotBgMount = document.getElementById('dept-namiot-bg-mount');
       if (namiotBgMount) namiotBgMount.innerHTML = '';
       const namiotMBgMount = document.getElementById('dept-namiot-m-bg-mount');
@@ -4574,8 +4889,8 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
       const nextItem = artbarNewsDatabase[nextIdx];
 
       if (currentModalNewsItem && currentModalNewsItem.id === 'bary-mds') {
-        import('./assets/3d/mds-bar-viewer.js?v=nozoom').then(m => m.destroyMdsBarViewer(document.getElementById('mds-3d-mount'))).catch(() => {});
-        import('./assets/3d/bar-presets-viewer.js?v=clean1').then(m => m.destroyBarPresetsViewer(document.getElementById('mds-presets-3d-mount'))).catch(() => {});
+        import('../3d/mds-bar-viewer.js?v=nozoom').then(m => m.destroyMdsBarViewer(document.getElementById('mds-3d-mount'))).catch(() => {});
+        import('../3d/bar-presets-viewer.js?v=clean2').then(m => m.destroyBarPresetsViewer(document.getElementById('mds-presets-3d-mount'))).catch(() => {});
       }
 
       
@@ -5287,14 +5602,14 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
             </div>
           `;
 
-          import('./assets/3d/mds-bar-viewer.js?v=nozoom').then((mod) => {
+          import('../3d/mds-bar-viewer.js?v=nozoom').then((mod) => {
             if (token !== nmOpenToken) return;
             mod.mountMdsBarViewer(document.getElementById('mds-3d-mount'));
           }).catch(err => {
             console.error('Blad montowania modulu 3D MDS:', err);
           });
 
-          import('./assets/3d/bar-presets-viewer.js?v=clean1').then((mod) => {
+          import('../3d/bar-presets-viewer.js?v=clean2').then((mod) => {
             if (token !== nmOpenToken) return;
             mod.mountBarPresetsViewer(document.getElementById('mds-presets-3d-mount'));
           }).catch(err => {
@@ -5305,8 +5620,8 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
         return;
       } else {
         // Zniszcz instancje 3D w oknie news jeśli przełączono na inny artykuł
-        import('./assets/3d/mds-bar-viewer.js?v=nozoom').then(m => m.destroyMdsBarViewer(document.getElementById('mds-3d-mount'))).catch(() => {});
-        import('./assets/3d/bar-presets-viewer.js?v=clean1').then(m => m.destroyBarPresetsViewer(document.getElementById('mds-presets-3d-mount'))).catch(() => {});
+        import('../3d/mds-bar-viewer.js?v=nozoom').then(m => m.destroyMdsBarViewer(document.getElementById('mds-3d-mount'))).catch(() => {});
+        import('../3d/bar-presets-viewer.js?v=clean2').then(m => m.destroyBarPresetsViewer(document.getElementById('mds-presets-3d-mount'))).catch(() => {});
 
         // Reset klas layoutu dla standardowych kart aktualności
         const textCol = document.getElementById('news-modal-textcol');
@@ -5723,8 +6038,8 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
       nmOpenToken++;
 
       // Zniszcz instancje Three.js w oknie news
-      import('./assets/3d/mds-bar-viewer.js?v=nozoom').then(m => m.destroyMdsBarViewer(document.getElementById('mds-3d-mount'))).catch(() => {});
-      import('./assets/3d/bar-presets-viewer.js?v=clean1').then(m => m.destroyBarPresetsViewer(document.getElementById('mds-presets-3d-mount'))).catch(() => {});
+      import('../3d/mds-bar-viewer.js?v=nozoom').then(m => m.destroyMdsBarViewer(document.getElementById('mds-3d-mount'))).catch(() => {});
+      import('../3d/bar-presets-viewer.js?v=clean2').then(m => m.destroyBarPresetsViewer(document.getElementById('mds-presets-3d-mount'))).catch(() => {});
 
       // Reset klas layoutu dla pewnosci po zamknieciu
       const bodyEl = document.getElementById('news-modal-body');

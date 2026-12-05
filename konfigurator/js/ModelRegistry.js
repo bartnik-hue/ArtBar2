@@ -105,9 +105,13 @@ export class ModelRegistry {
     }
 
     loadPlaceholderTexture() {
+        // Domyślne logo-zaślepka jest opcjonalne. Folderu „wzor” nie ma w projekcie, więc nie wysyłamy
+        // zapytania (wcześniej dawało błąd 404). Aby włączyć: wpisz ścieżkę do pliku w PLACEHOLDER_LOGO_URL.
+        const PLACEHOLDER_LOGO_URL = null;
+        if (!PLACEHOLDER_LOGO_URL) { this.placeholderLogoTexture = null; return; }
         const texLoader = new THREE.TextureLoader();
         texLoader.load(
-            'wzor/dlugi alpha0001.png',
+            PLACEHOLDER_LOGO_URL,
             (tex) => {
                 tex.colorSpace = THREE.SRGBColorSpace;
                 this.placeholderLogoTexture = tex;
