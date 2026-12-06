@@ -722,6 +722,8 @@
 
 /* — Ikony izometryczne: ściany brył w kolorze tła (zasłaniają linie za sobą), jak czarne modele 3D ze złotymi krawędziami — */
 #dept-modal-backdrop .dept-ico .f { fill: #070605; }
+#dept-modal-backdrop .dept-ico .ft { fill: #4a3b22; }
+#dept-modal-backdrop .dept-ico .fl { fill: #1b150c; }
 #dept-modal-backdrop .dept-ico-ben { width: 4rem !important; height: 4rem !important; }
 #dept-modal-backdrop .dept-ico-srv { width: 2.6rem !important; height: 2.6rem !important; }
 #dept-modal-backdrop .dept-flow-node .dept-ico { width: 2.9rem; height: 2.9rem; }
@@ -743,8 +745,8 @@
 /* Kreska w trakcie rysowania: pomarańczowa, bez wypełnienia; po zdjęciu klasy stygnie do złota */
 #dept-modal-backdrop .dept-ico { stroke: var(--d-gold); transition: stroke .8s ease; }
 #dept-modal-backdrop .dept-ico.is-drawing { stroke: var(--d-orange); transition: none; }
-#dept-modal-backdrop .dept-ico .f { transition: fill .5s ease; }
-#dept-modal-backdrop .dept-ico.is-drawing .f { fill: transparent; transition: none; }
+#dept-modal-backdrop .dept-ico .f, #dept-modal-backdrop .dept-ico .ft, #dept-modal-backdrop .dept-ico .fl { transition: fill .5s ease; }
+#dept-modal-backdrop .dept-ico.is-drawing .f, #dept-modal-backdrop .dept-ico.is-drawing .ft, #dept-modal-backdrop .dept-ico.is-drawing .fl { fill: transparent; transition: none; }
 #dept-modal-backdrop #modal-icon-wrap svg * { transition: stroke .8s ease, fill 1s ease; }
 #dept-modal-backdrop #modal-icon-wrap svg.is-drawing * { stroke: var(--d-orange) !important; fill: transparent !important; transition: none; }
 
