@@ -1662,7 +1662,7 @@
       document.querySelectorAll('#modal-workflow-list .dept-workflow-card').forEach((el, i) => {
         if (el.querySelector('.dept-ico')) return;
         const body = el.firstElementChild || el;
-        body.insertAdjacentHTML('afterbegin', '<span class="dept-flow-node">' + deptDash('flow') + '</span>');
+        body.insertAdjacentHTML('afterbegin', '<span class="dept-flow-node">' + deptBars() + '</span>');
       });
     }
 

@@ -919,3 +919,7 @@
 #dept-modal-backdrop .dept-srv-bars .dept-bars { stroke-width: 1.6px; opacity: .7; transition: opacity .3s ease; }
 #dept-modal-backdrop .dept-service-item:hover .dept-bars { opacity: 1; }
 #dept-modal-backdrop #modal-services-list > .dept-service-item { display: flex; align-items: flex-start; padding: .85rem 0 !important; border-bottom: 1px solid var(--d-hair); }
+
+/* Węzły procesu: cztery pionowe kreski zamiast poziomej */
+#dept-modal-backdrop .dept-flow-node .dept-ico.dept-bars { width: 2.1rem; height: 1.3rem; stroke-width: 1.8px; opacity: .9; }
+#dept-modal-backdrop .dept-workflow-card:hover .dept-flow-node .dept-bars { opacity: 1; }
