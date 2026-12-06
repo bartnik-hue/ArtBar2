@@ -923,3 +923,25 @@
 /* Węzły procesu: cztery pionowe kreski zamiast poziomej */
 #dept-modal-backdrop .dept-flow-node .dept-ico.dept-bars { width: 2.1rem; height: 1.3rem; stroke-width: 1.8px; opacity: .9; }
 #dept-modal-backdrop .dept-workflow-card:hover .dept-flow-node .dept-bars { opacity: 1; }
+
+/* Korzyści: układ tabelaryczny z piktogramem, liniami między wierszami i znakiem wodnym z kresek */
+#dept-modal-backdrop #modal-benefits-list > .dept-benefit-card { position: relative; overflow: hidden; padding: 1.7rem 0 !important; border-bottom: 1px solid var(--d-hair) !important; }
+#dept-modal-backdrop #modal-benefits-list > .dept-benefit-card:first-child { border-top: 1px solid var(--d-hair); }
+#dept-modal-backdrop #modal-benefits-list > .dept-benefit-card:last-child { border-bottom: 1px solid var(--d-hair) !important; }
+#dept-modal-backdrop #modal-benefits-list .dept-benefit-header { justify-content: flex-start; text-align: left; gap: 1.1rem; align-items: center; }
+#dept-modal-backdrop #modal-benefits-list .dept-pk-wrap { flex: none; width: 3.3rem; height: 3.3rem; color: var(--d-gold); filter: drop-shadow(0 0 7px rgba(250, 203, 125, .16)); transition: filter .4s ease, transform .4s ease; }
+#dept-modal-backdrop #modal-benefits-list .dept-pk { display: block; width: 100%; height: 100%; overflow: visible; }
+#dept-modal-backdrop #modal-benefits-list .dept-benefit-card:hover .dept-pk-wrap { filter: drop-shadow(0 0 11px rgba(250, 203, 125, .5)); transform: translateY(-2px); }
+#dept-modal-backdrop #modal-benefits-list .dept-frame-body-benefit { align-items: center; }
+#dept-modal-backdrop #modal-benefits-list .dept-benefit-desc { padding-right: 6.5rem; }
+#dept-modal-backdrop .dept-wm { position: absolute; right: 0; top: 50%; transform: translateY(-50%); opacity: .08; transition: opacity .5s ease; pointer-events: none; }
+#dept-modal-backdrop .dept-benefit-card:hover .dept-wm { opacity: .38; }
+@media (max-width: 52rem) {
+  #dept-modal-backdrop #modal-benefits-list .dept-benefit-desc { padding-right: 0; }
+  #dept-modal-backdrop .dept-wm { opacity: .06; }
+  #dept-modal-backdrop #modal-benefits-list .dept-pk-wrap { width: 2.7rem; height: 2.7rem; }
+}
+
+#dept-modal-backdrop { --d-pk-bg: #030303; }
+#dept-modal-backdrop #modal-benefits-list .dept-benefit-header { display: flex; }
+#dept-modal-backdrop #modal-benefits-list .dept-pk-wrap { display: block; }
