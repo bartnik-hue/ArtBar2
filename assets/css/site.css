@@ -1621,3 +1621,10 @@
     .mobile-node-icon-circle svg .cls-1 {
       fill: #facb7d !important;
     }
+
+/* Okno działu: tylko krótki fade (bez przesunięć i kaskady) */
+#dept-modal-backdrop { transition: opacity .3s ease; }
+#dept-modal-card { transition: opacity .3s ease; transform: none !important; }
+#dept-modal-backdrop.is-hidden #dept-modal-card { transform: none !important; opacity: 0; }
+.portal-anim-item { transform: none !important; transition: opacity .3s ease; }
+#dept-modal-backdrop:not(.is-hidden) .portal-anim-item { transition-delay: 0s !important; }

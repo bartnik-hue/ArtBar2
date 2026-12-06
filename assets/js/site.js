@@ -1714,7 +1714,8 @@
     let deptMotionIO = null;
     let deptFlowRaf = 0;
 
-    function deptMotionOn() { return !reducedMotion.matches; }
+    // Animacje wejścia elementów okna działu (rysowanie, cięcie, kaskada) wyłączone: zostaje sam krótki fade okna.
+    function deptMotionOn() { return false; }
 
     // Rysuje każdą linię SVG po kolei (stroke-dashoffset na pathLength = 1), potem kreska stygnie do złota.
     function deptDraw(svg, opts = {}) {
