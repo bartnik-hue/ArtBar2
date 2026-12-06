@@ -1904,7 +1904,6 @@
                   ${fixPolishOrphans(b.desc)}
                 </p>
               </div>
-              ${deptWm()}
             </div>
           ` : `
             <div class="dept-benefit-card group/benefit bg-white/[0.03] border border-white/10 hover:border-[#FACB7D]/50 hover:bg-white/[0.05] transition-all duration-300 flex flex-col justify-start">

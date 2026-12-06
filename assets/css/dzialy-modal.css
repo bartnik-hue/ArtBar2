@@ -945,3 +945,15 @@
 #dept-modal-backdrop { --d-pk-bg: #030303; }
 #dept-modal-backdrop #modal-benefits-list .dept-benefit-header { display: flex; }
 #dept-modal-backdrop #modal-benefits-list .dept-pk-wrap { display: block; }
+
+/* Korzyści: większy odstęp piktogramu od tytułu, cienki złoty separator, bez znaku wodnego */
+#dept-modal-backdrop .dept-wm { display: none !important; }
+#dept-modal-backdrop #modal-benefits-list .dept-benefit-desc { padding-right: 0; }
+#dept-modal-backdrop #modal-benefits-list .dept-benefit-header { gap: 1.6rem; }
+#dept-modal-backdrop #modal-benefits-list .dept-pk-wrap { width: 3.4rem; height: 3.4rem; padding-right: 1.5rem; margin-right: 1.5rem; box-sizing: content-box; border-right: 1px solid var(--d-hair-gold); }
+#dept-modal-backdrop #modal-benefits-list .dept-pk-wrap .dept-pk { width: 3.4rem; }
+@media (max-width: 52rem) {
+  #dept-modal-backdrop #modal-benefits-list .dept-benefit-header { gap: 1.2rem; }
+  #dept-modal-backdrop #modal-benefits-list .dept-pk-wrap { width: 2.7rem; height: 2.7rem; padding-right: 1rem; margin-right: 1rem; }
+  #dept-modal-backdrop #modal-benefits-list .dept-pk-wrap .dept-pk { width: 2.7rem; }
+}
