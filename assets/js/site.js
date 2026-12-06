@@ -1497,6 +1497,27 @@
 
     let currentOpenDeptIdx = 0;
 
+    // Fabryka Lodu: plansza z piktogramem unosi się nad kostkami 3D (paralaksa myszy i przewijania)
+    (function initPlankParallax() {
+      if (!modalBackdrop || !modalIconWrap) return;
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      let mx = 0, my = 0, raf = 0;
+      const apply = () => {
+        raf = 0;
+        if (modalBackdrop.dataset.dept !== 'fabryka-lodu') { modalIconWrap.style.removeProperty('--plx'); modalIconWrap.style.removeProperty('--ply'); return; }
+        const sy = modalBackdrop.scrollTop;
+        modalIconWrap.style.setProperty('--plx', (-mx * 18).toFixed(1) + 'px');
+        modalIconWrap.style.setProperty('--ply', (-my * 12 + sy * 0.14).toFixed(1) + 'px');
+      };
+      const queue = () => { if (!raf) raf = requestAnimationFrame(apply); };
+      modalBackdrop.addEventListener('mousemove', (e) => {
+        mx = (e.clientX / window.innerWidth - 0.5) * 2;
+        my = (e.clientY / window.innerHeight - 0.5) * 2;
+        queue();
+      }, { passive: true });
+      modalBackdrop.addEventListener('scroll', queue, { passive: true });
+    })();
+
     // Zdanie z WIELKICH LITER -> zdanie zwykłe (pierwsza litera duża, skróty zostają); tekst z małymi literami bez zmian
     const SC_KEEP = new Set(['MDS','LED','VIP','HACCP','3D','PDF','POS','RGB','ABC','ART','BAR']);
     function sc(text) {
