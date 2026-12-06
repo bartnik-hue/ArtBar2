@@ -957,3 +957,16 @@
   #dept-modal-backdrop #modal-benefits-list .dept-pk-wrap { width: 2.7rem; height: 2.7rem; padding-right: 1rem; margin-right: 1rem; }
   #dept-modal-backdrop #modal-benefits-list .dept-pk-wrap .dept-pk { width: 2.7rem; }
 }
+
+/* Wstęp działu: mniejszy odstęp między akapitem z planszą a kolejnymi listami */
+#dept-modal-backdrop #modal-icon-wrap.dept-watermark-symbol {
+  width: clamp(280px, 27vw, 400px) !important;
+  height: clamp(280px, 27vw, 400px) !important;
+  margin-bottom: .5rem !important;
+}
+#dept-modal-backdrop #modal-content-col > section:first-child + section { margin-top: calc(var(--d-section) * .5) !important; }
+@media (max-width: 48rem) {
+  #dept-modal-backdrop #modal-icon-wrap.dept-watermark-symbol:not(.hidden),
+  #dept-modal-backdrop[data-dept="fabryka-lodu"] #modal-icon-wrap.dept-watermark-symbol:not(.hidden),
+  #dept-modal-backdrop[data-dept="namioty"] #modal-icon-wrap.dept-watermark-symbol:not(.hidden) { margin: .75rem auto 1.5rem !important; }
+}
