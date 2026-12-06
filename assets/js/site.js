@@ -1608,15 +1608,20 @@
       return `<div class="dept-frame-line flex w-full pointer-events-none overflow-visible">${stretch(base)}<svg class="shrink-0 overflow-visible" width="${groupW}" height="${H}" viewBox="0 0 ${groupW} ${H}" fill="none">${bars}</svg></div>`;
     }
 
-    // Ozdobniki zamiast piktogramów: złote kreski (korzyści: długa kreska z odcinkami, usługi i kroki: krótka kreska jak punktator).
-    // Kreska jest rysowana jak dawniej ikona (deptDraw), więc animacja okna działu zostaje.
+    // Ozdobniki list (motyw kresek ArtBar): podziałka pod wierszem korzyści, miniaturowa podziałka jako punktator usług, kreska w węźle procesu.
     function deptDash(kind) {
-      const d = {
-        ben: ['0 0 64 8', 'M1 4H38M44 4H50M56 4H61'],
-        srv: ['0 0 24 8', 'M1 4H17'],
-        flow: ['0 0 24 8', 'M2 4H22']
-      }[kind] || ['0 0 24 8', 'M1 4H17'];
-      return '<svg class="dept-ico dept-dash dept-dash-' + kind + '" viewBox="' + d[0] + '" fill="none" stroke-linecap="round" preserveAspectRatio="xMinYMid meet" aria-hidden="true" focusable="false"><path d="' + d[1] + '"/></svg>';
+      return '<svg class="dept-ico dept-dash dept-dash-' + kind + '" viewBox="0 0 24 8" fill="none" stroke-linecap="round" preserveAspectRatio="xMinYMid meet" aria-hidden="true" focusable="false"><path d="M2 4H22"/></svg>';
+    }
+    // Punktator usług: cztery kreski o malejącej wysokości
+    function deptBars() {
+      const hs = [15, 11, 7, 3];
+      return '<svg class="dept-ico dept-bars" viewBox="0 0 34 20" fill="none" stroke-linecap="round" aria-hidden="true" focusable="false">' + hs.map((h, i) => '<path d="M' + (4 + 8 * i) + ' 18V' + (18 - h) + '"/>').join('') + '</svg>';
+    }
+    // Podziałka pod wierszem korzyści: grupa 4 kresek z lewej + linia na całą szerokość
+    function deptRule() {
+      const hs = [28, 21, 13, 6], H = 34, base = H - 3;
+      const bars = hs.map((h, i) => `<line class="dr-t" x1="${18 * (i + 1)}" y1="${base}" x2="${18 * (i + 1)}" y2="${base - h}" stroke="#FACB7D" stroke-width="1.3" stroke-linecap="square"/>`).join('');
+      return `<div class="dept-rule" aria-hidden="true"><svg class="dr-ticks" width="78" height="${H}" viewBox="0 0 78 ${H}" fill="none">${bars}</svg><span class="dr-ln"></span></div>`;
     }
     // Wskaźnik skali w motywie linii ArtBar: podstawa + 4 rosnące słupki, podświetlone wg poziomu
     function deptLevelSvg(lit) {
@@ -1639,13 +1644,10 @@
       if (wrap) wrap.removeAttribute('data-caption');
       document.querySelectorAll('#modal-services-list .dept-service-item').forEach((el, i) => {
         if (el.querySelector('.dept-ico')) return;
-        el.insertAdjacentHTML('afterbegin', '<span class="dept-ico-wrap dept-ico-srv dept-dash-wrap">' + deptDash('srv') + '</span>');
+        el.insertAdjacentHTML('afterbegin', '<span class="dept-ico-wrap dept-srv-bars">' + deptBars() + '</span>');
       });
       document.querySelectorAll('#modal-benefits-list .dept-benefit-card').forEach((el, i) => {
         if (el.querySelector('.dept-ico')) return;
-        const h = el.querySelector('.dept-benefit-header');
-        el.insertAdjacentHTML('afterbegin', `<span class="dept-cell-index">${pad(i + 1)}</span>`);
-        if (h) h.insertAdjacentHTML('beforebegin', '<span class="dept-ico-wrap dept-ico-ben dept-dash-wrap">' + deptDash('ben') + '</span>');
       });
       const scaleCards = document.querySelectorAll('#modal-scale-list .dept-scale-card');
       scaleCards.forEach((el, i) => {
@@ -1882,7 +1884,7 @@
                   ${fixPolishOrphans(b.desc)}
                 </p>
               </div>
-              ${artbarLineFrame('bottom', 0.6)}
+              ${deptRule()}
             </div>
           ` : `
             <div class="dept-benefit-card group/benefit bg-white/[0.03] border border-white/10 hover:border-[#FACB7D]/50 hover:bg-white/[0.05] transition-all duration-300 flex flex-col justify-start">

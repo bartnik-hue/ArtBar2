@@ -881,8 +881,41 @@
 #dept-modal-backdrop.motion-on .dept-scale-card:not(.in) .dept-orn { clip-path: inset(0 100% 0 0); }
 #dept-modal-backdrop.motion-on .dept-scale-card.in .dept-orn { animation: deptCut .7s var(--d-ease) .2s backwards; }
 
-/* — Ozdobniki: złote kreski zamiast piktogramów (korzyści, usługi, kroki procesu) — */
+/* — Listy z motywem kresek ArtBar — */
 #dept-modal-backdrop .dept-dash { stroke-width: 2px; }
-#dept-modal-backdrop #modal-benefits-list .dept-ico-ben.dept-dash-wrap { width: 4.5rem !important; height: .6rem !important; margin: 0 0 1.1rem !important; grid-row: auto !important; align-self: flex-start !important; }
-#dept-modal-backdrop #modal-services-list .dept-ico-srv.dept-dash-wrap { width: 1.7rem !important; height: .6rem !important; margin: 0 .9rem 0 0 !important; align-self: center !important; }
 #dept-modal-backdrop .dept-flow-node .dept-ico.dept-dash { width: 1.6rem; height: .6rem; }
+
+/* Korzyści: tytuł po lewej, opis po prawej, pod wierszem kreski i linia (bez numeracji, bez kwadracików) */
+#dept-modal-backdrop #modal-benefits-list .dept-frame-body-benefit { grid-template-columns: minmax(0, .9fr) minmax(0, 1.7fr) !important; }
+#dept-modal-backdrop #modal-benefits-list .dept-benefit-dot { display: none !important; }
+#dept-modal-backdrop #modal-benefits-list .dept-benefit-header { justify-content: center; text-align: center; }
+#dept-modal-backdrop #modal-benefits-list > .dept-benefit-card { padding: 1.9rem 0 0 !important; }
+#dept-modal-backdrop #modal-benefits-list > .dept-benefit-card::after,
+#dept-modal-backdrop #modal-benefits-list > .dept-benefit-card::before { display: none !important; }
+#dept-modal-backdrop #modal-benefits-list > .dept-benefit-card:last-child { border-bottom: 0 !important; }
+#dept-modal-backdrop .dept-rule { display: flex; align-items: flex-end; margin-top: 1.2rem; pointer-events: none; filter: drop-shadow(0 0 7px rgba(250, 203, 125, .25)); transition: filter .3s ease; }
+#dept-modal-backdrop .dept-rule .dr-ticks { flex: none; overflow: visible; }
+#dept-modal-backdrop .dept-rule .dr-t { opacity: .85; transition: opacity .3s ease, stroke-width .3s ease; }
+#dept-modal-backdrop .dept-rule .dr-ln { flex: 1; display: block; height: 0; border-top: 1.3px solid var(--d-gold); margin-bottom: 3px; transform-origin: left center; }
+#dept-modal-backdrop .dept-benefit-card:hover .dept-rule { filter: drop-shadow(0 0 9px rgba(250, 203, 125, .7)); }
+#dept-modal-backdrop .dept-benefit-card:hover .dr-t { opacity: 1; stroke-width: 2; }
+#dept-modal-backdrop.motion-on #modal-benefits-list > .dept-benefit-card:not(.in) .dr-ln { transform: scaleX(0); }
+#dept-modal-backdrop.motion-on #modal-benefits-list > .dept-benefit-card:not(.in) .dr-t { transform: scaleY(0); }
+#dept-modal-backdrop.motion-on #modal-benefits-list > .dept-benefit-card.in .dr-ln { transition: transform .8s var(--d-ease) .3s; }
+#dept-modal-backdrop.motion-on #modal-benefits-list > .dept-benefit-card .dr-t { transform-box: fill-box; transform-origin: center bottom; }
+#dept-modal-backdrop.motion-on #modal-benefits-list > .dept-benefit-card.in .dr-t { transition: transform .45s var(--d-ease), opacity .3s ease, stroke-width .3s ease; }
+#dept-modal-backdrop.motion-on #modal-benefits-list > .dept-benefit-card.in .dr-t:nth-child(1) { transition-delay: .1s; }
+#dept-modal-backdrop.motion-on #modal-benefits-list > .dept-benefit-card.in .dr-t:nth-child(2) { transition-delay: .18s; }
+#dept-modal-backdrop.motion-on #modal-benefits-list > .dept-benefit-card.in .dr-t:nth-child(3) { transition-delay: .26s; }
+#dept-modal-backdrop.motion-on #modal-benefits-list > .dept-benefit-card.in .dr-t:nth-child(4) { transition-delay: .34s; }
+@media (max-width: 52rem) {
+  #dept-modal-backdrop #modal-benefits-list .dept-frame-body-benefit { grid-template-columns: minmax(0, 1fr) !important; row-gap: .6rem; }
+  #dept-modal-backdrop #modal-benefits-list .dept-benefit-header { justify-content: flex-start; text-align: left; }
+}
+
+/* Usługi: punktator z czterech kresek, linia pod każdą pozycją */
+#dept-modal-backdrop .dept-service-square { display: none !important; }
+#dept-modal-backdrop .dept-srv-bars { display: inline-flex; flex: none; width: 2.1rem; height: 1.25rem; margin: .12rem 1.1rem 0 0; }
+#dept-modal-backdrop .dept-srv-bars .dept-bars { stroke-width: 1.6px; opacity: .7; transition: opacity .3s ease; }
+#dept-modal-backdrop .dept-service-item:hover .dept-bars { opacity: 1; }
+#dept-modal-backdrop #modal-services-list > .dept-service-item { display: flex; align-items: flex-start; padding: .85rem 0 !important; border-bottom: 1px solid var(--d-hair); }
