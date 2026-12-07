@@ -159,6 +159,13 @@ export class BrandingManager {
         this.scopeDirty = false;
     }
 
+    /** Część odcięta od układu dostaje kopię jego własnego wyglądu (bez skoku wizualnego). */
+    cloneLayoutLook(fromId, toId) {
+        if (fromId == null || toId == null || !this.hasLayoutLook(fromId)) return;
+        const look = this.activeLayoutId === fromId ? this.captureLook() : this.layoutLooks.get(fromId);
+        if (look) this.layoutLooks.set(toId, { ...look });
+    }
+
     /** Układ wraca do ustawień całego baru. */
     resetLayoutLook(groupId) {
         this.layoutLooks.delete(groupId);

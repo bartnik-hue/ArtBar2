@@ -43,6 +43,17 @@ export class BarBuilder {
         this.pickedUpOriginal = null;
         this.ghostGroupItems = null;
         this.pickedUpGroupOriginal = null;
+
+        // Reguła „regał/lodówka za barem": ten sam obrót, zaplecze leży za barem w strefie obsługi.
+        // depth = odległość środków wzdłuż osi baru (m), overlap = minimalne zachodzenie na siebie wzdłuż frontu (m)
+        this.backRule = { minDepth: 0.7, maxDepth: 2.6, minOverlap: 0.2 };
+
+        // Haki ustawiane przez aplikację (wygląd i LED są przypisane do numeru układu)
+        this.onGroupSplit = null;      // (staryNumer, nowyNumer) – odcięta część dostaje kopię wyglądu
+        this.onGroupsChanged = null;   // (zmienioneModuły) – po przenumerowaniu układów
+        this.isGroupPinned = () => false;  // układ właśnie edytowany w panelu (jego numer nie może przepaść)
+        this.hasOwnLook = () => false;     // czy układ ma własny wygląd/LED
+        this.lastSync = null;          // wynik ostatniej synchronizacji { changed, joined }
     }
 
     /** Zapewnia numer układu modułowi (łącząc go z połączonymi sąsiadami, jeśli ich nie mają). */
@@ -238,6 +249,8 @@ export class BarBuilder {
         });
 
         this.notifyChange();
+        // Stare projekty: regał postawiony osobno za barem trafia do jego układu (zapisane układy nie są rozdzielane)
+        this.syncGroups({ allowSplit: false });
         return {
             brandingDataUrl: projectData.brandingDataUrl || null,
             brandingSettings: projectData.brandingSettings || null,
@@ -289,6 +302,8 @@ export class BarBuilder {
     removeSelected() {
         if (this.selectedModule) {
             this.removeModule(this.selectedModule);
+            // Usunięty element mógł łączyć dwie części układu
+            this.syncGroups();
         }
     }
 
@@ -344,6 +359,7 @@ export class BarBuilder {
         });
         this.generateSocketHandles(anchor);
         this.notifyChange();
+        this.syncGroups({ focus: anchor });
         return members.length;
     }
 
@@ -353,6 +369,8 @@ export class BarBuilder {
         this.selectedModule.mesh.rotation.y = this.selectedModule.rotationY;
         this.generateSocketHandles(this.selectedModule);
         this.notifyChange();
+        // Po obrocie element może zacząć (lub przestać) pasować do baru
+        this.syncGroups({ focus: this.selectedModule });
     }
 
     /**
@@ -436,7 +454,7 @@ export class BarBuilder {
     /**
      * Zwraca bezpośrednio połączone moduły sąsiednie (wg logicznego attachedTo oraz fizycznego styku gniazd)
      */
-    getDirectNeighbors(mod) {
+    getDirectNeighbors(mod, includeLogical = true) {
         const neighbors = [];
         const threshold = 0.28; // promień tolerancji styków złączy (28 cm)
         const modSockets = this.getModuleWorldSockets(mod);
@@ -444,8 +462,14 @@ export class BarBuilder {
         for (const other of this.modules) {
             if (other === mod) continue;
 
-            // Sprawdź relację logiczną
-            if (other.attachedTo?.parentModuleId === mod.id || mod.attachedTo?.parentModuleId === other.id) {
+            // Sprawdź relację logiczną (pomijana przy ustalaniu układów z samej geometrii – może być nieaktualna)
+            if (includeLogical && (other.attachedTo?.parentModuleId === mod.id || mod.attachedTo?.parentModuleId === other.id)) {
+                neighbors.push(other);
+                continue;
+            }
+
+            // Regał / lodówka stojące za barem (obrócone tak samo) tworzą z nim jeden moduł
+            if (this.isBackBehindBar(mod, other) || this.isBackBehindBar(other, mod)) {
                 neighbors.push(other);
                 continue;
             }
@@ -497,6 +521,129 @@ export class BarBuilder {
         }
 
         return neighbors;
+    }
+
+    isBarKey(key) {
+        return key === 'BAR_STRAIGHT' || (typeof key === 'string' && key.startsWith('BAR_CORNER'));
+    }
+
+    isBackKey(key) {
+        return key === 'BACK_SHELF' || key === 'BACK_FRIDGE' || key === 'BACK_FRIDGE_SLIM';
+    }
+
+    /**
+     * Czy `back` (regał / lodówka) stoi za `bar` (bar prosty / narożnik) tak, jak w układzie baru:
+     * - ten sam obrót (front regału patrzy na bar),
+     * - leży po stronie obsługi (tył baru), w odległości od minDepth do maxDepth,
+     * - oba elementy zachodzą na siebie wzdłuż frontu (nie wystarczy samo „gdzieś za barem").
+     */
+    isBackBehindBar(back, bar) {
+        if (!back || !bar || !this.isBackKey(back.modelKey) || !this.isBarKey(bar.modelKey)) return false;
+        const rb = bar.mesh.rotation.y;
+        if (!this.isSameRotation(back.mesh.rotation.y, rb)) return false;
+
+        const dx = back.mesh.position.x - bar.mesh.position.x;
+        const dz = back.mesh.position.z - bar.mesh.position.z;
+        const sin = Math.sin(rb), cos = Math.cos(rb);
+        const along = dx * cos - dz * sin;      // wzdłuż frontu baru (lokalne X)
+        const depth = -(dx * sin + dz * cos);   // za barem, w stronę zaplecza (lokalne -Z)
+
+        const rule = this.backRule;
+        if (depth < rule.minDepth || depth > rule.maxDepth) return false;
+
+        const barW = (this.registry.getCalibrationFor(bar.modelKey) || {}).width || 1.5;
+        const backW = (this.registry.getCalibrationFor(back.modelKey) || {}).width || 1.5;
+        return Math.abs(along) < (barW / 2 + backW / 2 - rule.minOverlap);
+    }
+
+    /**
+     * Automatyczne wykrywanie modułów (układów): każdy zestaw elementów, które się stykają
+     * (gniazda, regały pod kątem 90°, regał/lodówka za barem), dostaje wspólny numer układu.
+     * - łączenie: elementy z różnych układów, które zetknęły się ze sobą, trafiają do jednego
+     *   (zostaje numer układu z większą liczbą elementów, przy remisie ten z własnym wyglądem, potem starszy),
+     * - rozdzielanie (allowSplit): część, która przestała się stykać, dostaje własny numer
+     *   i kopię wyglądu układu, z którego wyszła.
+     * `focus` – element, który właśnie postawiono/obrócono (do komunikatu o dołączeniu).
+     */
+    syncGroups({ allowSplit = true, focus = null } = {}) {
+        const mods = this.modules;
+        this.lastSync = null;
+        if (!mods.length) return null;
+
+        // 1. Składowe spójności z samej geometrii
+        const index = new Map(mods.map((m, i) => [m, i]));
+        const parent = mods.map((_, i) => i);
+        const find = (i) => {
+            while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; }
+            return i;
+        };
+        mods.forEach((m, i) => {
+            this.getDirectNeighbors(m, false).forEach(n => {
+                const j = index.get(n);
+                if (j === undefined) return;
+                const a = find(i), b = find(j);
+                if (a !== b) parent[a] = b;
+            });
+        });
+        const byRoot = new Map();
+        mods.forEach((m, i) => {
+            const r = find(i);
+            if (!byRoot.has(r)) byRoot.set(r, []);
+            byRoot.get(r).push(m);
+        });
+        const comps = [...byRoot.values()];
+
+        // 2. Ile elementów każdego numeru leży w której składowej
+        const before = new Map(mods.map(m => [m, m.groupId || null]));
+        const counts = comps.map(list => {
+            const c = new Map();
+            list.forEach(m => { if (m.groupId) c.set(m.groupId, (c.get(m.groupId) || 0) + 1); });
+            return c;
+        });
+
+        // 3. Przy rozdzielaniu numer zachowuje składowa, która ma go najwięcej (remis: starsza)
+        const keeper = new Map();
+        if (allowSplit) {
+            counts.forEach((c, ci) => c.forEach((n, id) => {
+                const cur = keeper.get(id);
+                if (cur === undefined || n > counts[cur].get(id)) keeper.set(id, ci);
+            }));
+        }
+
+        // 4. Numer dla każdej składowej
+        comps.forEach((list, ci) => {
+            const c = counts[ci];
+            const candidates = [...c.keys()].filter(id => !allowSplit || keeper.get(id) === ci);
+            let chosen;
+            if (candidates.length) {
+                candidates.sort((a, b) =>
+                    (Number(!!this.isGroupPinned(b)) - Number(!!this.isGroupPinned(a))) ||
+                    (c.get(b) - c.get(a)) ||
+                    (Number(!!this.hasOwnLook(b)) - Number(!!this.hasOwnLook(a))) ||
+                    (a - b));
+                chosen = candidates[0];
+            } else {
+                chosen = this.nextGroupId++;
+                let donor = null, best = 0;
+                c.forEach((n, id) => { if (n > best) { best = n; donor = id; } });
+                if (donor != null && this.onGroupSplit) this.onGroupSplit(donor, chosen);
+            }
+            list.forEach(m => { m.groupId = chosen; });
+        });
+
+        // 5. Co się zmieniło
+        const changed = mods.filter(m => before.get(m) !== m.groupId);
+        let joined = 0;
+        if (focus && changed.some(m => m.groupId === focus.groupId)) {
+            const size = mods.filter(m => m.groupId === focus.groupId).length;
+            if (size > 1) joined = size;
+        }
+        this.lastSync = { changed: changed.length, joined };
+        if (changed.length) {
+            this.notifyChange();
+            if (this.onGroupsChanged) this.onGroupsChanged(changed);
+        }
+        return this.lastSync;
     }
 
     /**
@@ -888,6 +1035,7 @@ export class BarBuilder {
             };
             newModule.groupId = this.ensureGroupId(parentModule);
             this.selectModule(newModule);
+            this.syncGroups({ focus: newModule });
         }
         return newModule;
     }
@@ -1263,6 +1411,8 @@ export class BarBuilder {
             if (anchorMod) {
                 this.selectModule(anchorMod);
             }
+            // Postawiony układ stykający się z innym staje się z nim jednym modułem
+            this.syncGroups({ focus: anchorMod });
             // Gotowy układ postawiony na scenie (samouczek przechodzi wtedy do kolejnego kroku)
             if (wasPreset && anchorMod && this.onPresetPlaced) this.onPresetPlaced();
             return anchorMod;
@@ -1304,6 +1454,8 @@ export class BarBuilder {
         }
 
         this.cancelGhost();
+        // Dostawiony / postawiony element łączy się z układem, do którego pasuje (np. bar z regałem za nim)
+        if (mod) this.syncGroups({ focus: mod });
         return mod;
     }
 
@@ -1404,6 +1556,7 @@ export class BarBuilder {
             default:
                 console.warn('Nieznany preset:', presetName);
         }
+        this.syncGroups({ allowSplit: false });
     }
 
     /**

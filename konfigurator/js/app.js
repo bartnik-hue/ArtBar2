@@ -3,12 +3,12 @@ window.THREE = THREE;
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js?v=93';
 
 import { ModelRegistry } from './ModelRegistry.js';
-import { BarBuilder } from './BarBuilder.js?v=112';
-import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=128';
-import { LedManager } from './LedManager.js?v=133';
-import { Tour } from './Tour.js?v=133';
+import { BarBuilder } from './BarBuilder.js?v=113';
+import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=129';
+import { LedManager } from './LedManager.js?v=134';
+import { Tour } from './Tour.js?v=134';
 import { CalibrationTool } from './CalibrationTool.js';
-import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=138';
+import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=139';
 import { computePrintSpec, renderPrintSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=98';
 import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=137';
 import { captureCleanViews, openProjectCard } from './ProjectCard.js?v=137';
@@ -63,6 +63,15 @@ class ArtbarApp {
             }
         };
         this.barBuilder.onSelectionChanged = () => this.updateModuleGraphicUI();
+
+        // Automatyczne wykrywanie modułów: wygląd i LED są przypisane do numeru układu
+        this.barBuilder.isGroupPinned = (id) => this.brandingManager.activeLayoutId === id || this.ledManager.activeLayoutId === id;
+        this.barBuilder.hasOwnLook = (id) => this.brandingManager.hasLayoutLook(id) || this.ledManager.hasLayoutLed(id);
+        this.barBuilder.onGroupSplit = (from, to) => {
+            this.brandingManager.cloneLayoutLook(from, to);
+            this.ledManager.cloneLayoutLed(from, to);
+        };
+        this.barBuilder.onGroupsChanged = () => this.ledManager.applyToAll();
 
         this.activeSocketClickContext = null;
 
@@ -515,7 +524,8 @@ class ArtbarApp {
                 this.barBuilder.updateGhost(intersectPoint, e.shiftKey);
             }
             this.barBuilder.placeGhost();
-            this.showToast('Postawiono moduł.');
+            const sync = this.barBuilder.lastSync;
+            this.showToast(sync && sync.joined ? t('toast_layout_joined', { count: sync.joined }) : 'Postawiono moduł.');
             return;
         }
 

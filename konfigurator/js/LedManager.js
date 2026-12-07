@@ -127,6 +127,13 @@ export class LedManager {
         if (refresh) { this.applyToAll(); this.notifyChanged(); this.scopeDirty = false; }
     }
 
+    /** Część odcięta od układu dostaje kopię jego własnego oświetlenia. */
+    cloneLayoutLed(fromId, toId) {
+        if (fromId == null || toId == null || !this.hasLayoutLed(fromId)) return;
+        const look = this.activeLayoutId === fromId ? this.captureLook() : this.layoutLeds.get(fromId);
+        if (look) this.layoutLeds.set(toId, { ...look });
+    }
+
     resetLayoutLed(groupId) {
         this.layoutLeds.delete(groupId);
         if (this.activeLayoutId === groupId) this.applyLook(this.globalSaved);
@@ -512,6 +519,9 @@ export class LedManager {
         const g = this.activeLayoutId != null ? this.globalSaved : this.captureLook();
         const own = new Map(this.layoutLeds);
         if (this.activeLayoutId != null && this.scopeDirty) own.set(this.activeLayoutId, this.captureLook());
+        // Nie zapisuj ustawień układów, których już nie ma na scenie (po scaleniu / rozdzieleniu)
+        const alive = new Set(this.barBuilder.modules.map(m => m.groupId));
+        [...own.keys()].forEach(id => { if (!alive.has(id)) own.delete(id); });
         return {
             enabled: g.isEnabled,
             color: g.color,
