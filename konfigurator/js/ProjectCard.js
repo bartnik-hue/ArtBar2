@@ -3,7 +3,7 @@
  * Zawiera: widoki 3D baru (bez siatki, uchwytów i podglądu), zestawienie, wymiary grafik i rysunek techniczny.
  */
 import * as THREE from 'three';
-import { buildTechDrawingSVG } from './TechDrawing.js?v=137';
+import { buildTechDrawingSVG } from './TechDrawing.js?v=138';
 
 const VIEW_DIRS = [
     { dir: [-0.8, 0.62, 1], pl: 'Widok 3D z lewej strony', en: '3D view from the left' },
@@ -123,7 +123,7 @@ export function specTableHtml(app) {
 export function buildProjectCardHtml(app, views) {
     const en = app.currentLang === 'en';
     const date = new Date().toLocaleDateString(en ? 'en-US' : 'pl-PL');
-    const sheets = buildTechDrawingSVG(app.barBuilder, app.brandingManager, app.currentLang, { moduleSheets: false }) || '';
+    const sheets = buildTechDrawingSVG(app.barBuilder, app.brandingManager, app.currentLang) || '';
     const printSpec = document.getElementById('print-spec-content')?.innerHTML || '';
     const viewsHtml = views.map(v => `<figure><img src="${v.url}" alt=""><figcaption>${esc(v.label)}</figcaption></figure>`).join('');
     const title = en ? 'Project card – Art Bar Solutions' : 'Karta projektu – Art Bar Solutions';

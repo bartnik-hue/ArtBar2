@@ -26,12 +26,6 @@ function typeOf(modelKey) {
 
 const r1 = v => Math.round(v * 2) / 2; // zaokrąglenie do 0,5 cm
 const SHEET_W = 297, SHEET_H = 210;
-const MODULE_NAMES = {
-    bar:    { pl: 'Bar prosty', en: 'Straight bar' },
-    corner: { pl: 'Narożnik', en: 'Corner' },
-    shelf:  { pl: 'Regał zaplecza', en: 'Back shelf' },
-    fridge: { pl: 'Lodówka', en: 'Fridge' }
-};
 const EXCLUDE_NAME = /(^|[_\W])led|Led|[Gg]low|[Ll]ogo|[Bb]ottle/;
 
 function isExcluded(mesh, root) {
@@ -289,84 +283,7 @@ function renderAxonView(items, azDeg, elDeg, frame, caption) {
         + `<text x="${frame.x + 2}" y="${frame.y + 4}" font-size="2.6" font-weight="700" fill="#8a6a2c">${caption}</text>`;
 }
 
-// ── Arkusze wymiarowe: moduły osobno i układy ────────────────────────────
-/** Moduł w jego własnych osiach (bez obrotu sceny), z zachowaniem rozmiaru. */
-function moduleInOwnAxes(item) {
-    const world = item.m.mesh.matrixWorld.clone();
-    const scale = new THREE.Vector3().setFromMatrixScale(world);
-    const toAxes = new THREE.Matrix4().makeScale(scale.x, scale.y, scale.z)
-        .multiply(world.clone().invert());
-    const box = new THREE.Box3();
-    const point = new THREE.Vector3();
-    const project = (vertices, measure) => {
-        const projected = new Float32Array(vertices.length);
-        for (let i = 0; i < vertices.length; i += 3) {
-            point.fromArray(vertices, i).applyMatrix4(toAxes);
-            point.toArray(projected, i);
-            if (measure) box.expandByPoint(point);
-        }
-        return projected;
-    };
-    const parts = item.ex.parts.map(part => ({
-        ...part,
-        tris: project(part.tris, true),
-        edges: project(part.edges, false)
-    }));
-    return { parts, box };
-}
-
-function moduleDetail(item, x, y, width, height, marker, lang) {
-    const ex = moduleInOwnAxes(item);
-    const size = ex.box.getSize(new THREE.Vector3());
-    const scale = Math.min((width - 25) / Math.max(size.x, 0.01), (height - 29) / Math.max(size.z, 0.01));
-    const x0 = x + 17 + (width - 25 - size.x * scale) / 2;
-    const y0 = y + 18 + (height - 29 - size.z * scale) / 2;
-    const x1 = x0 + size.x * scale, y1 = y0 + size.z * scale;
-    const X = value => x0 + (value - ex.box.min.x) * scale;
-    const Y = value => y0 + (value - ex.box.min.z) * scale;
-    const dy = y0 - 4, dx = x0 - 5;
-    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    const cm = value => formatCm(r1(value * 100), lang) + ' cm';
-    const name = MODULE_NAMES[item.type][lang === 'en' ? 'en' : 'pl'];
-    const label = lang === 'en' ? 'Height' : 'Wysokość';
-    return `<g class="tech-module-detail">
-        <rect x="${x}" y="${y}" width="${width}" height="${height}" fill="#fff" stroke="#bbb" stroke-width="0.35"/>
-        <text x="${x + 4}" y="${y + 6}" font-size="3.3" font-weight="700">${item.tag} · ${name}</text>
-        ${planModule(ex, X, Y, item.type, `detail-${item.tag}`)}
-        <path d="M${x0} ${dy - 1}V${y0} M${x1} ${dy - 1}V${y0} M${dx - 1} ${y0}H${x0} M${dx - 1} ${y1}H${x0}" fill="none" stroke="#777" stroke-width="0.2"/>
-        <path d="M${x0} ${dy}H${x1}" fill="none" stroke="#111" stroke-width="0.3" marker-start="url(#${marker})" marker-end="url(#${marker})"/>
-        <path d="M${dx} ${y0}V${y1}" fill="none" stroke="#111" stroke-width="0.3" marker-start="url(#${marker})" marker-end="url(#${marker})"/>
-        <text x="${cx}" y="${dy - 1.4}" font-size="2.8" text-anchor="middle">${cm(size.x)}</text>
-        <text x="${dx - 1.5}" y="${cy}" transform="rotate(-90 ${dx - 1.5} ${cy})" font-size="2.8" text-anchor="middle">${cm(size.z)}</text>
-        <text x="${x + 4}" y="${y + height - 4}" font-size="2.9">${label}: ${cm(size.y)}</text>
-    </g>`;
-}
-
-function moduleSheets(items, lang, pageStart, totalPages) {
-    const en = lang === 'en';
-    const title = en ? 'INDIVIDUAL MODULE DIMENSIONS' : 'WYMIARY POSZCZEGÓLNYCH MODUŁÓW';
-    const note = en ? 'Top views in individual scales · Units: cm' : 'Rzuty z góry w osobnych skalach · Jednostki: cm';
-    const perPage = 6, width = 89, height = 80;
-    const count = Math.ceil(items.length / perPage);
-    let sheets = '';
-    for (let i = 0; i < count; i++) {
-        const marker = `detail-arrow-${i}`;
-        const details = items.slice(i * perPage, (i + 1) * perPage).map((item, index) =>
-            moduleDetail(item, 10 + (index % 3) * 94, 24 + Math.floor(index / 3) * 86, width, height, marker, lang)
-        ).join('');
-        sheets += `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SHEET_W} ${SHEET_H}" width="100%" font-family="Montserrat, Arial, sans-serif" class="tech-drawing-svg">
-            <defs><marker id="${marker}" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L6,3 L0,6 z" fill="#111"/></marker></defs>
-            <rect width="${SHEET_W}" height="${SHEET_H}" fill="#fff"/>
-            <rect x="6" y="6" width="285" height="198" fill="none" stroke="#111" stroke-width="0.5"/>
-            <text x="10" y="14" font-size="4" font-weight="700">${title}</text>
-            <text x="10" y="20" font-size="3" fill="#444">${note}</text>
-            <text x="286" y="14" text-anchor="end" font-size="3">${pageStart + i} / ${totalPages}</text>
-            ${details}
-        </svg>`;
-    }
-    return sheets;
-}
-
+// ── Arkusze układów (wymiary całości; bez wymiarów poszczególnych modułów) ──
 /** Dzieli moduły na układy (zestawy: bar z regałami) wg numeru układu. */
 function groupLayouts(items) {
     const map = new Map();
@@ -381,21 +298,6 @@ function groupLayouts(items) {
         const y0 = Math.min(...list.map(i => i.box.min.y)), y1 = Math.max(...list.map(i => i.box.max.y));
         return { items: list, x0, x1, z0, z1, W: x1 - x0, D: z1 - z0, H: (y1 - y0) * 100 };
     });
-}
-
-/** Odcinki wymiarowe wzdłuż osi: kolejne, nienakładające się przedziały modułów. */
-function chainIntervals(list, a, b) {
-    const sorted = list.map(i => [i[a], i[b]]).sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-    const out = [];
-    sorted.forEach(([lo, hi]) => {
-        const last = out[out.length - 1];
-        if (!last) { out.push([lo, hi]); return; }
-        if (Math.abs(lo - last[0]) < 1 && Math.abs(hi - last[1]) < 1) return;
-        const overlap = Math.min(hi, last[1]) - Math.max(lo, last[0]);
-        if (overlap > 0.5 * Math.min(hi - lo, last[1] - last[0])) return;
-        out.push([lo, hi]);
-    });
-    return out;
 }
 
 function layoutSheets(groups, pageStart, totalPages, lang) {
@@ -413,13 +315,11 @@ function layoutSheets(groups, pageStart, totalPages, lang) {
         const gx0 = ox, gx1 = ox + grp.W * sc, gy0 = oy, gy1 = oy + grp.D * sc;
 
         const counters = { bar: 0, corner: 0, shelf: 0, fridge: 0 };
-        const rows = [];
         let shapes = '', labels = '';
         grp.items.forEach((it, i) => {
             counters[it.type]++;
             const st = TYPE_STYLE[it.type];
             const tag = `${st.label[en ? 'en' : 'pl']}${counters[it.type]}`;
-            rows.push({ tag, w: it.x1 - it.x0, d: it.z1 - it.z0, h: (it.box.max.y - it.box.min.y) * 100 });
             shapes += planModule(it.ex, X, Y, it.type, `ly${gi}m${i}`);
             const cx = ox + ((it.x0 + it.x1) / 2 - grp.x0) * sc, cy = oy + ((it.z0 + it.z1) / 2 - grp.z0) * sc;
             const fs = Math.max(1.6, Math.min(3.2, Math.min((it.x1 - it.x0), (it.z1 - it.z0)) * sc / 4.2));
@@ -441,15 +341,10 @@ function layoutSheets(groups, pageStart, totalPages, lang) {
                 + `<text x="${tx0}" y="${my}" font-size="${bold ? 3.2 : 2.6}" ${bold ? 'font-weight="700"' : ''} text-anchor="middle" transform="rotate(-90 ${tx0} ${my})">${txt}</text>`;
         };
 
-        const front = grp.items.filter(i => i.type === 'bar' || i.type === 'corner');
-        const back = grp.items.filter(i => i.type === 'shelf' || i.type === 'fridge');
+        // Tylko wymiary całego układu (szerokość i głębokość) – bez wymiarów poszczególnych modułów
         let dims = '';
-        if (front.length) chainIntervals(front, 'x0', 'x1').forEach(([lo, hi]) => { dims += dimX(lo, hi, gy1 + 8, gy1, cmTxt(hi - lo)); });
-        dims += dimX(grp.x0, grp.x1, gy1 + 16, gy1, cmTxt(grp.W), true);
-        if (back.length) chainIntervals(back, 'x0', 'x1').forEach(([lo, hi]) => { dims += dimX(lo, hi, gy0 - 8, gy0, cmTxt(hi - lo)); });
-        if (front.length) chainIntervals(front, 'z0', 'z1').forEach(([lo, hi]) => { dims += dimZ(lo, hi, gx0 - 8, gx0, cmTxt(hi - lo)); });
-        dims += dimZ(grp.z0, grp.z1, gx0 - 16, gx0, cmTxt(grp.D), true);
-        if (back.length) chainIntervals(back, 'z0', 'z1').forEach(([lo, hi]) => { dims += dimZ(lo, hi, gx1 + 8, gx1, cmTxt(hi - lo)); });
+        dims += dimX(grp.x0, grp.x1, gy1 + 8, gy1, cmTxt(grp.W), true);
+        dims += dimZ(grp.z0, grp.z1, gx0 - 8, gx0, cmTxt(grp.D), true);
 
         const tx = 222;
         let ty = 30;
@@ -457,10 +352,6 @@ function layoutSheets(groups, pageStart, totalPages, lang) {
         let table = tl(`${en ? 'LAYOUT' : 'UKŁAD'} ${gi + 1} (${grp.items.length} ${en ? 'items' : 'el.'})`, 'font-weight="700" fill="#8a6a2c"');
         table += tl(`${en ? 'Size (W × D × H)' : 'Gabaryt (szer. × gł. × wys.)'}:`);
         table += tl(`${cmTxt(grp.W)} × ${cmTxt(grp.D)} × ${cmTxt(grp.H)} cm`, 'font-weight="700"');
-        ty += 2;
-        table += tl(en ? 'ELEMENTS (W × D × H, cm)' : 'ELEMENTY (SZ. × GŁ. × WYS., cm)', 'font-weight="700" fill="#8a6a2c"');
-        rows.slice(0, 34).forEach(r => { table += tl(`${r.tag}: ${cmTxt(r.w)} × ${cmTxt(r.d)} × ${cmTxt(r.h)}`, 'font-size="2.5"'); });
-        if (rows.length > 34) table += tl(`… +${rows.length - 34}`, 'font-size="2.5"');
 
         sheets += `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SHEET_W} ${SHEET_H}" width="100%" font-family="Montserrat, Arial, sans-serif" class="tech-drawing-svg">
             <defs><marker id="${mk}" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L6,3 L0,6 z" fill="#111"/></marker></defs>
@@ -468,7 +359,7 @@ function layoutSheets(groups, pageStart, totalPages, lang) {
             <rect x="6" y="6" width="285" height="198" fill="none" stroke="#111" stroke-width="0.5"/>
             <line x1="216" y1="22" x2="216" y2="204" stroke="#111" stroke-width="0.35"/>
             <text x="10" y="14" font-size="4" font-weight="700">${title} ${gi + 1}</text>
-            <text x="10" y="20" font-size="3" fill="#444">${en ? 'Top view in own scale · chains: front (bottom, left) and back (top, right) · Units: cm' : 'Rzut z góry w osobnej skali · łańcuchy: front (dół, lewa) i zaplecze (góra, prawa) · Jednostki: cm'}</text>
+            <text x="10" y="20" font-size="3" fill="#444">${en ? 'Top view in own scale · overall layout dimensions · Units: cm' : 'Rzut z góry w osobnej skali · wymiary całego układu · Jednostki: cm'}</text>
             <text x="286" y="14" text-anchor="end" font-size="3">${pageStart + gi} / ${totalPages}</text>
             ${shapes}${labels}${dims}${table}
         </svg>`;
@@ -512,15 +403,12 @@ export function buildTechDrawingSVG(barBuilder, brandingManager, lang = 'pl', op
         const st = TYPE_STYLE[it.type];
         const tag = `${st.label[en ? 'en' : 'pl']}${counters[it.type]}`;
         it.tag = tag;
-        const a = r1(it.x1 - it.x0), b = r1(it.z1 - it.z0);
-        const w = Math.max(a, b), d = Math.min(a, b); // długość × głębokość
         const cx = ox + ((it.x0 + it.x1) / 2 - minX) * scale, cy = oy + ((it.z0 + it.z1) / 2 - minZ) * scale;
         const pw = (it.x1 - it.x0) * scale, ph = (it.z1 - it.z0) * scale;
         const fs = Math.max(1.6, Math.min(3.2, Math.min(pw, ph) / 4.2));
         shapes += planModule(it.ex, X, Y, it.type, `pm${idx}`);
         const halo = 'paint-order="stroke" stroke="#fff" stroke-width="0.7" stroke-linejoin="round"';
-        labels += `<text x="${cx.toFixed(2)}" y="${(cy - fs * 0.2).toFixed(2)}" font-size="${fs.toFixed(2)}" font-weight="700" text-anchor="middle" fill="#222" ${halo}>${tag}</text>`;
-        labels += `<text x="${cx.toFixed(2)}" y="${(cy + fs * 0.95).toFixed(2)}" font-size="${(fs * 0.72).toFixed(2)}" text-anchor="middle" fill="#555" ${halo}>${formatCm(w, lang)}×${formatCm(d, lang)}</text>`;
+        labels += `<text x="${cx.toFixed(2)}" y="${cy.toFixed(2)}" dominant-baseline="central" font-size="${fs.toFixed(2)}" font-weight="700" text-anchor="middle" fill="#222" ${halo}>${tag}</text>`;
     });
 
     const cmTxtOv = v => formatCm(r1(v), lang);
@@ -642,10 +530,8 @@ export function buildTechDrawingSVG(barBuilder, brandingManager, lang = 'pl', op
   <text x="${tx}" y="${sheetH - 13}" font-size="2.6">${en ? 'Date' : 'Data'}: ${date}</text>
   <text x="${tx}" y="${sheetH - 8.5}" font-size="2.2" fill="#666">${en ? 'Generated by the 3D bar configurator' : 'Wygenerowano w konfiguratorze baru 3D'}</text>
 </svg>`;
-    const modulePages = opts.moduleSheets === false ? 0 : Math.ceil(items.length / 6);
-    const totalPages = 1 + layouts.length + modulePages;
-    // Tagi modułów (B1, N1, R1...) potrzebne arkuszom pojedynczych modułów ustawia pętla rzutu powyżej
-    return overview + layoutSheets(layouts, 2, totalPages, lang) + (modulePages ? moduleSheets(items, lang, 2 + layouts.length, totalPages) : '');
+    const totalPages = 1 + layouts.length;
+    return overview + layoutSheets(layouts, 2, totalPages, lang);
 }
 
 /** Otwiera rysunek w nowym oknie z ustawieniem A4 poziomo i wywołuje drukowanie (zapis do PDF z okna druku). */
