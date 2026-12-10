@@ -9,7 +9,7 @@ import { LedManager } from './LedManager.js?v=134';
 import { Tour } from './Tour.js?v=134';
 import { CalibrationTool } from './CalibrationTool.js';
 import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=139';
-import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=145';
+import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=146';
 import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=144';
 import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=144';
 import { Wizard } from './Wizard.js?v=120';
@@ -1788,6 +1788,7 @@ class ArtbarApp {
             if (successScreen) successScreen.style.display = 'none';
 
             // Otwórz okno modalne
+            this.renderQuoteGraphicSpec();
             modalSaveSend.classList.add('visible');
             this.showToast(t('toast_quote_opened'));
         };
@@ -1994,8 +1995,12 @@ class ArtbarApp {
         const labelGfxFile = document.getElementById('quote-gfx-file-name');
         const radioGfxOwn = document.getElementById('quote-gfx-own');
 
+        formSaveSend?.addEventListener('change', (event) => {
+            if (event.target.name === 'quote-graphics') this.renderQuoteGraphicSpec();
+        });
         btnGfxFile?.addEventListener('click', () => {
             if (radioGfxOwn) radioGfxOwn.checked = true;
+            this.renderQuoteGraphicSpec();
             inputGfxFile?.click();
         });
         inputGfxFile?.addEventListener('change', () => {
@@ -2150,6 +2155,7 @@ class ArtbarApp {
             this.brandingManager.updateFrontPanoramas();
         }
         this.renderPrintSpec();
+        if (document.getElementById('modal-save-send')?.classList.contains('visible')) this.renderQuoteGraphicSpec();
         this.updateModuleGraphicUI();
         this.updateEmptyState();
         this.wizard?.updateStats(stats);
@@ -2177,6 +2183,23 @@ class ArtbarApp {
         el.innerHTML = renderPanoramaGraphicSpecHTML(this.printSpec, this.currentLang, {
             moduleIds, mode: this.brandingManager.backgroundMode
         });
+    }
+
+    renderQuoteGraphicSpec() {
+        const el = document.getElementById('quote-graphic-spec');
+        if (!el || !this.printSpec) return;
+        el.hidden = !document.getElementById('quote-gfx-own')?.checked;
+        if (el.hidden) return;
+
+        const selected = this.barBuilder.selectedModule;
+        const moduleIds = selected ? new Set(this.barBuilder.getGroupMembers(selected).map(m => m.id)) : null;
+        const en = this.currentLang === 'en';
+        const heading = selected
+            ? (en ? 'Artwork for the selected layout' : 'Grafiki dla zaznaczonego układu')
+            : (en ? 'Artwork for the full project' : 'Grafiki dla całego projektu');
+        el.innerHTML = `<p class="quote-graphic-spec-title">${heading}</p>${renderPanoramaGraphicSpecHTML(
+            this.printSpec, this.currentLang, { moduleIds, showPreviewNote: false }
+        )}`;
     }
 
     /** Duży napis na pustej scenie (znika, gdy jest moduł albo układ czeka na postawienie). */

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Artbar Solutions - Konfigurator Barów Eventowych 3D</title>
-    <link rel="stylesheet" href="css/style.css?v=145">
+    <link rel="stylesheet" href="css/style.css?v=146">
     <!-- Google Fonts: Montserrat & Cinzel dla luksusowego wyglądu -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1056,13 +1056,14 @@
                             <div class="quote-radio-group">
                                 <div class="quote-radio-row">
                                     <label class="quote-radio-label">
-                                        <input type="radio" name="quote-graphics" value="own" id="quote-gfx-own">
+                                        <input type="radio" name="quote-graphics" value="own" id="quote-gfx-own" aria-controls="quote-graphic-spec">
                                         <span data-i18n="quote_gfx_own">Mam własną grafikę</span>
                                     </label>
                                     <button type="button" class="btn-quote-file" id="btn-quote-gfx-file" data-i18n="quote_gfx_add_file">Dodaj plik</button>
                                     <input type="file" id="quote-gfx-file-input" accept="image/*,.pdf,.ai,.eps,.svg" style="display: none;">
                                     <span class="quote-file-hint" id="quote-gfx-file-name" data-i18n="quote_gfx_file_later">(możesz ją też przesłać później)</span>
                                 </div>
+                                <div id="quote-graphic-spec" class="upload-hint quote-graphic-spec" hidden></div>
                                 <label class="quote-radio-label">
                                     <input type="radio" name="quote-graphics" value="standard" id="quote-gfx-standard" checked>
                                     <span data-i18n="quote_gfx_standard">Chcę standardową grafikę Art Bar (w cenie wynajmu)</span>
@@ -1148,6 +1149,6 @@
     <div id="toast-container"></div>
 
     <!-- GŁÓWNY SKRYPT APLIKACJI -->
-    <script type="module" src="js/app.js?v=145"></script>
+    <script type="module" src="js/app.js?v=146"></script>
 </body>
 </html>

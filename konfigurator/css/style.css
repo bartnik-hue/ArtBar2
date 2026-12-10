@@ -2432,6 +2432,17 @@ body, html {
     color: rgba(245, 239, 230, 0.52);
 }
 
+.quote-graphic-spec {
+    border-left: 2px solid rgba(250, 203, 125, 0.45);
+    padding: 6px 10px;
+    font-size: 0.78rem;
+}
+.quote-graphic-spec-title {
+    margin: 0 0 4px;
+    color: var(--text-main);
+    font-weight: 600;
+}
+
 .quote-checkbox-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));

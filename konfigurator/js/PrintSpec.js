@@ -162,7 +162,7 @@ export function renderPrintSpecHTML(spec, lang = 'pl') {
 }
 
 /** Wymiary plików widoczne przed wgraniem grafiki panoramicznej. */
-export function renderPanoramaGraphicSpecHTML(spec, lang = 'pl', { moduleIds, mode } = {}) {
+export function renderPanoramaGraphicSpecHTML(spec, lang = 'pl', { moduleIds, mode, showPreviewNote = true } = {}) {
     const en = lang === 'en';
     const inScope = part => !moduleIds || moduleIds.has(part.moduleId);
     const runSizes = (runs, name) => runs.flatMap((run, index) => {
@@ -202,7 +202,7 @@ export function renderPanoramaGraphicSpecHTML(spec, lang = 'pl', { moduleIds, mo
         <strong>${format}</strong>
         <div>${heading}</div>
         <dl class="panorama-upload-sizes">${rows}</dl>
-        ${mode === 'repeat' ? '' : `<div>${previewNote}</div>`}`;
+        ${showPreviewNote && mode !== 'repeat' ? `<div>${previewNote}</div>` : ''}`;
 }
 
 /** Krótki opis wymiaru dla grafiki wgrywanej na pojedynczy moduł. */

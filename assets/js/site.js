@@ -400,7 +400,8 @@
         photos: [
           'assets/images/dzialy/bar-1.webp',
           'assets/images/dzialy/bar-2.webp',
-          'assets/images/dzialy/bar-3.webp'
+          'assets/images/dzialy/bar-3.webp',
+          'assets/images/dzialy/bar-4.webp'
         ]
       },
       {
@@ -732,7 +733,7 @@
           'DOSTAWY NA BIEŻĄCO W TRAKCIE EVENTU',
           'DEMONTAŻ, ZAŁADUNEK I POWRÓT DO MAGAZYNU'
         ],
-        photos: []
+        photos: ['assets/images/dzialy/logistyka-1.webp']
       },
       {
         id: 'namioty',
@@ -1696,7 +1697,10 @@
         if (t && !el.querySelector('.dept-orn')) t.insertAdjacentHTML('afterend', '<span class="dept-orn" aria-hidden="true"></span>');
       });
       const gal = document.getElementById('modal-gallery');
-      if (gal) gal.style.setProperty('--dept-photos', Math.min(3, gal.children.length || 1));
+      if (gal) {
+        const count = gal.children.length;
+        gal.style.setProperty('--dept-photos', count === 4 ? 2 : Math.min(3, count || 1));
+      }
       const flow = document.getElementById('modal-workflow-list');
       if (flow) flow.style.setProperty('--dept-steps', flow.children.length || 1);
       document.querySelectorAll('#modal-workflow-list .dept-workflow-card').forEach((el, i) => {
