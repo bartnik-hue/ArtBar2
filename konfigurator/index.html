@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Artbar Solutions - Konfigurator Barów Eventowych 3D</title>
-    <link rel="stylesheet" href="css/style.css?v=152">
+    <link rel="stylesheet" href="css/style.css?v=157">
     <!-- Google Fonts: Montserrat & Cinzel dla luksusowego wyglądu -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -32,16 +32,7 @@
         <canvas id="three-canvas"></canvas>
     </div>
 
-    <!-- KREATOR: ZAKŁADKI KROKÓW (dok z prawej, na całą wysokość) -->
-    <nav class="wizard-steps" id="wizard-steps" aria-label="Kroki konfiguratora">
-        <button type="button" class="wizard-step" data-step="0"><span class="wizard-step-num">1</span><span class="wizard-step-txt" data-i18n="wiz_step_layout">Układy</span></button>
-        <button type="button" class="wizard-step" data-step="1"><span class="wizard-step-num">2</span><span class="wizard-step-txt" data-i18n="wiz_step_fronts">Grafiki</span></button>
-        <button type="button" class="wizard-step" data-step="2"><span class="wizard-step-num">3</span><span class="wizard-step-txt" data-i18n="wiz_step_led">LED</span></button>
-        <button type="button" class="wizard-step" data-step="3"><span class="wizard-step-num">4</span><span class="wizard-step-txt" data-i18n="wiz_step_send">Wycena</span></button>
-        <button type="button" class="dock-toggle" id="btn-dock-toggle" aria-expanded="true" aria-label="Zwiń panel" data-i18n-title="dock_toggle" title="Zwiń / rozwiń panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    </nav>
-
-    <!-- GÓRNY PASEK NAWIGACJI (BRANDING + MENU GÓRNE) -->
+    <!-- GÓRNY PASEK NAWIGACJI (LOGO + TOOLBAR GÓRNY) -->
     <div class="top-nav-bar" id="top-nav-bar">
         <header class="top-header">
             <div class="brand-badge">
@@ -51,27 +42,57 @@
 
         <!-- PRAWY GÓRNY TOOLBAR -->
         <div class="top-actions">
-            <button class="btn-tool wizard-hidden" id="btn-open-presets" data-short="Układy" data-i18n-short="tool_presets_short" title="Wybierz gotowy układ baru" data-i18n-title="tool_presets_title">
-                <svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
-                <span class="btn-tool-txt" data-i18n="tool_presets">Gotowe Układy</span>
-            </button>
-            <button class="btn-tool wizard-hidden" id="btn-open-branding" data-short="Branding" data-i18n-short="tool_branding_short" title="Wgraj własną grafikę na fronty" data-i18n-title="tool_branding_title">
-                <svg viewBox="0 0 24 24"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>
-                <span class="btn-tool-txt" data-i18n="tool_branding">Branding / Grafika</span>
-            </button>
-            <button class="btn-tool wizard-hidden" id="btn-open-led" data-short="LED" data-i18n-short="tool_led_short" title="Ustawienia podświetlenia LED (kolor i natężenie)" data-i18n-title="tool_led_title">
-                <svg viewBox="0 0 24 24"><path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7zm2.85 11.1l-.85.6V16h-4v-2.3l-.85-.6C7.8 12.16 7 10.63 7 9c0-2.76 2.24-5 5-5s5 2.24 5 5c0 1.63-.8 3.16-2.15 4.1z"/></svg>
-                <span class="btn-tool-txt" data-i18n="tool_led">Ustawienia LED</span>
+            <div class="presets-dropdown-wrap" id="presets-dropdown-wrap">
+                <button class="btn-tool btn-presets-dropdown" id="btn-presets-dropdown" type="button" aria-haspopup="true" aria-expanded="false" data-short="Układy" data-i18n-short="tool_presets_short" title="Wybierz gotowy układ baru" data-i18n-title="tool_presets_title">
+                    <svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+                    <span class="btn-tool-txt" data-i18n="tool_presets">Gotowe układy</span>
+                    <span class="btn-caret" aria-hidden="true">▾</span>
+                </button>
+                <div class="presets-dropdown-menu" id="presets-dropdown-menu" hidden>
+                    <div class="presets-dropdown-head">
+                        <span data-i18n="presets_title">Gotowe układy barów</span>
+                    </div>
+                    <div class="presets-grid presets-grid-dropdown">
+                        <div class="preset-card" data-preset="straight">
+                            <div class="preset-icon">━━━</div>
+                            <div class="preset-name" data-i18n="preset_straight_name">Układ Prosty (Długi)</div>
+                            <div class="preset-desc" data-i18n="preset_straight_desc">Linia 7.5m (5 modułów) + 3 regały i 2 lodówki</div>
+                        </div>
+                        <div class="preset-card" data-preset="l_shape">
+                            <div class="preset-icon">┗━━</div>
+                            <div class="preset-name" data-i18n="preset_l_shape_name">Litera L (Narożny)</div>
+                            <div class="preset-desc" data-i18n="preset_l_shape_desc">Narożnik (8 modułów) + 3 regały i 2 lodówki</div>
+                        </div>
+                        <div class="preset-card" data-preset="l_shape_mirror">
+                            <div class="preset-icon">━━┛</div>
+                            <div class="preset-name" data-i18n="preset_l_shape_name">Litera L (Narożny)</div>
+                            <div class="preset-desc" data-i18n="preset_l_shape_desc">Narożnik (8 modułów) + 3 regały i 2 lodówki</div>
+                        </div>
+                        <div class="preset-card" data-preset="horseshoe">
+                            <div class="preset-icon">⊔</div>
+                            <div class="preset-name" data-i18n="preset_horseshoe_name">Podkowa (U)</div>
+                            <div class="preset-desc" data-i18n="preset_horseshoe_desc">Układ U (11 modułów) + wyspa regałów i chłodziarek</div>
+                        </div>
+                        <div class="preset-card" data-preset="island">
+                            <div class="preset-icon">◻</div>
+                            <div class="preset-name" data-i18n="preset_island_name">Wyspa 360°</div>
+                            <div class="preset-desc" data-i18n="preset_island_desc">Pełny obwód (16 modułów) + 4 regały centralne</div>
+                        </div>
+                        <div class="preset-card" data-preset="empty">
+                            <div class="preset-icon">＋</div>
+                            <div class="preset-name" data-i18n="preset_empty_name">Zacznij od zera</div>
+                            <div class="preset-desc" data-i18n="preset_empty_desc">Pusta scena, moduły dodasz na dole</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <button class="btn-tool btn-quote-cta" id="btn-open-quote" type="button" data-short="Wycena" title="Podsumowanie i wycena projektu">
+                <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/></svg>
+                <span class="btn-tool-txt">Wycena</span>
+                <span class="quote-count-badge" id="quote-count-badge" hidden>0</span>
             </button>
 
-            <button class="btn-tool wizard-hidden" id="btn-open-summary" data-short="Podsumowanie" data-i18n-short="tool_summary_short" title="Zestawienie elementów baru" data-i18n-title="tool_summary_title">
-                <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/></svg>
-                <span class="btn-tool-txt" data-i18n="tool_summary">Podsumowanie</span>
-            </button>
-            <button class="btn-tool btn-save-send-cta wizard-hidden" id="btn-save-send" data-short="Wyślij" data-i18n-short="tool_save_send_short" title="Zapisz ten układ i wyślij formularz zapytania" data-i18n-title="tool_save_send_title">
-                <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
-                <span class="btn-tool-txt" data-i18n="tool_save_send">Zapisz i wyślij</span>
-            </button>
             <button class="btn-tool btn-tour" id="btn-open-tutorial" type="button" data-short="Tutorial" data-i18n-short="tool_tour_short" title="Przewodnik krok po kroku" data-i18n-title="tool_tour_title">
                 <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l7 4.5-7 4.5z"/></svg>
                 <span class="btn-tool-txt" data-i18n="tool_tour">Tutorial</span>
@@ -89,7 +110,7 @@
                 <div class="more-menu" id="more-menu">
             <button class="btn-tool" id="btn-open-scene-settings" data-short="Scena" data-i18n-short="tool_scene_short" title="Ustawienia tła i oświetlenia sceny" data-i18n-title="tool_scene_title">
                 <svg viewBox="0 0 24 24"><path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41l-1.06-1.06zm1.06-10.96c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z"/></svg>
-                <span class="btn-tool-txt" data-i18n="tool_scene">Ustawienia Sceny</span>
+                <span class="btn-tool-txt" data-i18n="tool_scene">Scena i światło</span>
             </button>
             <button class="btn-tool" id="btn-open-calib" data-short="Admin" data-i18n-short="tool_calib_short" title="Narzędzie administracyjne kalibracji offsetów" data-i18n-title="tool_calib_title" style="display: none;">
                 <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
@@ -120,8 +141,8 @@
         <div class="scene-empty-inner">
             <span class="scene-empty-kicker" data-i18n="empty_kicker">Konfigurator barów</span>
             <h2 class="scene-empty-title" data-i18n="empty_title">Zaprojektuj swój bar</h2>
-            <p class="scene-empty-text" data-i18n="empty_text">Wybierz gotowy układ w ramce obok<br>i postaw go na scenie</p>
-            <svg class="scene-empty-arrow" viewBox="0 0 48 16" aria-hidden="true"><path d="M0 8h44m0 0-7-6m7 6-7 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <p class="scene-empty-text" data-i18n="empty_text">Wybierz gotowy układ u góry albo dodaj pojedyncze moduły z dolnego paska</p>
+            <button type="button" class="btn-empty-presets" id="btn-empty-presets">Wybierz gotowy układ ▾</button>
         </div>
     </div>
 
@@ -249,25 +270,13 @@
             <span class="radial-icon">↻</span>
             <span class="radial-label" data-i18n="radial_rotate">Obróć</span>
         </button>
-        <button class="radial-btn radial-btn-move" id="radial-btn-move" title="Przesuń ten pojedynczy moduł" data-i18n-title="radial_move_title">
-            <span class="radial-icon">✥</span>
-            <span class="radial-label" data-i18n="radial_move">Przesuń</span>
-        </button>
-        <button class="radial-btn radial-btn-move-all" id="radial-btn-move-all" title="Przesuń cały moduł wraz ze wszystkimi połączonymi obiektami" data-i18n-title="radial_move_all_title">
-            <span class="radial-icon">⊞</span>
-            <span class="radial-label radial-label-multiline" data-i18n="radial_move_all">Przesuń<br>cały moduł</span>
+        <button class="radial-btn radial-btn-rotate-all" id="radial-btn-rotate-all" title="Obróć cały moduł (bar z regałami) o 90° (Shift+R)" data-i18n-title="radial_rotate_all_title">
+            <span class="radial-icon">⟳</span>
+            <span class="radial-label radial-label-multiline" data-i18n="radial_rotate_all">Obróć<br>cały moduł</span>
         </button>
         <button class="radial-btn radial-btn-delete" id="radial-btn-delete" title="Usuń ten moduł (Klawisz Del)" data-i18n-title="radial_delete_title">
             <span class="radial-icon">✕</span>
             <span class="radial-label" data-i18n="radial_delete">Usuń</span>
-        </button>
-        <button class="radial-btn radial-btn-graphic" id="radial-btn-graphic" title="Wgraj grafikę tylko na ten moduł" data-i18n-title="radial_graphic_title">
-            <span class="radial-icon">🖼</span>
-            <span class="radial-label" data-i18n="radial_graphic">Grafika</span>
-        </button>
-        <button class="radial-btn radial-btn-rotate-all" id="radial-btn-rotate-all" title="Obróć cały moduł (bar z regałami) o 90° (Shift+R)" data-i18n-title="radial_rotate_all_title">
-            <span class="radial-icon">⟳</span>
-            <span class="radial-label radial-label-multiline" data-i18n="radial_rotate_all">Obróć<br>cały moduł</span>
         </button>
         <button class="radial-btn radial-btn-delete-all" id="radial-btn-delete-all" title="Usuń cały moduł wraz ze wszystkimi połączonymi obiektami (Shift+Del)" data-i18n-title="radial_delete_all_title">
             <span class="radial-icon">🗑</span>
@@ -275,186 +284,266 @@
         </button>
     </div>
 
-    <!-- WYSKIWANY PANEL BOCZNY: PRESETY UKŁADÓW -->
-    <div class="side-panel" id="panel-presets">
-        <div class="panel-header">
-            <span class="panel-title" data-i18n="presets_title">Gotowe Układy Barów</span>
-            <button class="panel-close-btn">&times;</button>
-        </div>
-        <div class="panel-content">
-            <div class="presets-grid">
-                <div class="preset-card" data-preset="straight">
-                    <div class="preset-icon">━━━</div>
-                    <div class="preset-name" data-i18n="preset_straight_name">Układ Prosty (Długi)</div>
-                    <div class="preset-desc" data-i18n="preset_straight_desc">Linia 7.5m (5 modułów) + 3 regały i 2 lodówki</div>
-                </div>
-                <div class="preset-card" data-preset="l_shape">
-                    <div class="preset-icon">┗━━</div>
-                    <div class="preset-name" data-i18n="preset_l_shape_name">Litera L (Narożny)</div>
-                    <div class="preset-desc" data-i18n="preset_l_shape_desc">Narożnik (8 modułów) + 3 regały i 2 lodówki</div>
-                </div>
-                <div class="preset-card" data-preset="l_shape_mirror">
-                    <div class="preset-icon">━━┛</div>
-                    <div class="preset-name" data-i18n="preset_l_shape_name">Litera L (Narożny)</div>
-                    <div class="preset-desc" data-i18n="preset_l_shape_desc">Narożnik (8 modułów) + 3 regały i 2 lodówki</div>
-                </div>
-                <div class="preset-card" data-preset="horseshoe">
-                    <div class="preset-icon">⊔</div>
-                    <div class="preset-name" data-i18n="preset_horseshoe_name">Podkowa (U)</div>
-                    <div class="preset-desc" data-i18n="preset_horseshoe_desc">Układ U (11 modułów) + wyspa regałów i chłodziarek</div>
-                </div>
-                <div class="preset-card" data-preset="empty">
-                    <div class="preset-icon">＋</div>
-                    <div class="preset-name" data-i18n="preset_empty_name">Zacznij od zera</div>
-                    <div class="preset-desc" data-i18n="preset_empty_desc">Pusta scena, moduły dodasz w kroku 2</div>
-                </div>
-                <div class="preset-card" data-preset="island">
-                    <div class="preset-icon">◻</div>
-                    <div class="preset-name" data-i18n="preset_island_name">Wyspa 360°</div>
-                    <div class="preset-desc" data-i18n="preset_island_desc">Pełny obwód (16 modułów) + 4 regały centralne</div>
-                </div>
-            </div>
-        </div>
-    </div>
+    <!-- PRZYCISK OTWARCIA INSPEKTORA PO ZWINIĘCIU -->
+    <button type="button" class="prop-expand-pill" id="btn-inspector-expand" title="Otwórz właściwości">
+        <svg viewBox="0 0 24 24" width="16" height="16"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Właściwości</span>
+    </button>
 
-    <!-- WYSKIWANY PANEL BOCZNY: BRANDING & TŁO FRONTÓW -->
-    <div class="side-panel" id="panel-branding" style="width: 360px;">
-        <div class="panel-header">
-            <span class="panel-title" data-i18n="branding_panel_title">Branding & Grafika Baru</span>
-            <button class="panel-close-btn">&times;</button>
+    <!-- NOWOCZESNY INSPEKTOR PO PRAWEJ: WŁAŚCIWOŚCI -->
+    <aside class="prop-inspector is-empty" id="panel-properties" aria-label="Właściwości obiektu">
+        <div class="prop-header">
+            <div class="prop-header-titles">
+                <span class="prop-title">Właściwości</span>
+                <span class="prop-subtitle" id="prop-selection-sub">Brak zaznaczenia</span>
+            </div>
+            <button type="button" class="dock-toggle prop-collapse-btn" id="btn-inspector-toggle" aria-expanded="true" title="Zwiń panel Właściwości">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
         </div>
-        <div class="panel-content">
-            <label class="common-look" id="common-look-toggle">
-                <input type="checkbox" id="chk-common-look" checked>
-                <span class="common-look-box" aria-hidden="true"></span>
-                <span class="common-look-txt" data-i18n="common_look">Wspólna grafika dla wszystkich modułów</span>
-            </label>
-            <p class="common-look-note" id="common-look-note" data-i18n="common_look_pick" style="display: none;">Zaznacz układ na scenie, aby ustawić jego własną grafikę.</p>
-            <div class="module-own-banner" id="selected-module-graphic-banner" hidden>
-                <div class="module-own-banner-head">
-                    <span class="module-own-banner-title" id="selected-module-graphic-title" data-i18n="module_own_graphic_title">Ten moduł ma własną grafikę</span>
-                    <button type="button" class="btn-micro module-own-reset-btn" id="btn-module-graphic-reset-top" data-i18n="module_reset_short">Resetuj</button>
-                </div>
-                <div class="module-own-banner-body">
-                    <img class="module-own-banner-thumb" id="selected-module-graphic-thumb" alt="" hidden>
-                    <span class="module-own-banner-swatch" id="selected-module-graphic-swatch" hidden></span>
-                    <div class="module-own-banner-meta">
-                        <div class="module-own-banner-mod" id="selected-module-graphic-mod"></div>
-                        <div class="module-own-banner-file" id="selected-module-graphic-file"></div>
-                    </div>
-                    <button type="button" class="btn-micro" id="btn-module-graphic-change-top" data-i18n="module_change_short">Zmień</button>
-                </div>
-            </div>
-            <!-- ZAZNACZONY MODUŁ: wygląd tylko jednego modułu -->
-            <div id="branding-module-scope" style="display: none;">
-                <div class="gold-hint" data-hint="fronts_module" role="note">
-                <svg class="gold-hint-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"/></svg>
-                <p class="gold-hint-text" data-i18n="hint_fronts_module"></p>
-                <button type="button" class="gold-hint-close" data-i18n-title="hint_close" title="Zamknij podpowiedź">&times;</button>
-            </div>
-                <div class="scene-group" id="group-module-graphic">
-                    <div class="branding-section-header">
-                        <span class="branding-section-title" id="module-scope-title" data-i18n="module_look_title">Wygląd modułu</span>
-                        <div class="module-scope-header-actions">
-                            <button type="button" class="btn-micro module-own-reset-btn" id="btn-module-scope-reset-top" data-i18n="module_reset_short" hidden>Resetuj</button>
-                            <button type="button" class="btn-micro" id="btn-module-scope-back" data-i18n="scope_back_layout">← Cały układ</button>
-                        </div>
-                    </div>
-                    <div class="module-graphic-target" id="module-graphic-target"></div>
-                    <div class="module-look-controls" id="module-look-controls">
-                        <div class="solid-color-row">
-                            <span class="solid-color-label" data-i18n="module_color_label">Kolor frontu</span>
-                            <div class="color-presets-row module-color-chips" id="module-color-chips">
-                                <span class="module-basic-option">
-                                    <button class="color-chip solid-chip active" data-color="" title="Domyślny czarny front basic – w cenie wynajmu." data-i18n-title="branding_basic_front_note" style="background: #141414;"></button>
-                                    <span class="rental-badge" data-i18n="badge_rental">w cenie wynajmu</span>
-                                </span>
-                                <button class="color-chip solid-chip" data-color="#FFFFFF" style="background: #FFFFFF;" title="Biały"></button>
-                                <button class="color-chip solid-chip" data-color="#C9A45C" style="background: #C9A45C;" title="Złoty"></button>
-                                <button class="color-chip solid-chip" data-color="#D32F2F" style="background: #D32F2F;" title="Czerwony"></button>
-                                <button class="color-chip solid-chip" data-color="#1565C0" style="background: #1565C0;" title="Niebieski"></button>
-                                <button class="color-chip solid-chip" data-color="#2E7D32" style="background: #2E7D32;" title="Zielony"></button>
-                                <button class="color-chip solid-chip" data-color="#F9A825" style="background: #F9A825;" title="Żółty"></button>
-                                <input type="color" class="color-picker-input solid-color-custom" id="module-color-custom" value="#D32F2F" title="Dowolny kolor">
-                            </div>
-                        </div>
-                        <div class="module-catalog-label" data-i18n="module_catalog_label">Wzór z katalogu</div>
-                        <div class="module-catalog-grid" id="module-catalog-grid"></div>
-                        <div class="upload-hint" data-i18n="module_catalog_note">Wzór jest przycięty do proporcji tego modułu.</div>
-                        <div class="upload-hint module-graphic-spec" id="module-graphic-spec"></div>
-                        <div style="display: flex; gap: 8px; margin-top: 8px;">
-                            <button class="btn-tool active" id="btn-module-graphic-upload" style="flex: 1; justify-content: center;" disabled data-i18n="branding_module_upload">Wgraj grafikę modułu</button>
-                            <button class="btn-tool" id="btn-module-graphic-clear" style="flex: 1; justify-content: center;" disabled data-i18n="module_reset">Przywróć domyślny wygląd modułu</button>
-                        </div>
-                        <input type="file" id="module-graphic-file-input" accept="image/png,image/jpeg,image/webp" style="display: none;">
-                    </div>
-                </div>
+
+        <div class="prop-body">
+            <!-- STAN PUSTY GDY NIC NIE JEST ZAZNACZONE -->
+            <div class="prop-empty-state" id="prop-empty-state">
+                <div class="prop-empty-icon" aria-hidden="true">◎</div>
+                <div class="prop-empty-title" data-i18n="prop_empty_title">Brak zaznaczenia</div>
+                <div class="prop-empty-desc" data-i18n="prop_empty_desc">Zaznacz układ lub pojedynczy element na scenie 3D, aby edytować jego właściwości.</div>
             </div>
 
-            <!-- CAŁY BAR -->
-            <div id="branding-bar-scope">
-            <div class="layout-scope-head" id="layout-scope-head" style="display: none;">
-                <div class="branding-section-header">
-                    <span class="branding-section-title" id="layout-scope-title">Ten układ</span>
+            <!-- 0. AKTYWNE ZAZNACZENIE -->
+            <div class="prop-scope-box" id="prop-scope-box" hidden>
+                <div class="prop-scope-head">
+                    <div class="prop-scope-badge" id="prop-scope-title">Wszystkie moduły</div>
+                    <button type="button" class="btn-micro module-own-reset-btn" id="btn-prop-scope-reset" hidden>Resetuj</button>
                 </div>
-                <p class="layout-scope-desc" data-i18n="layout_scope_desc">Zmiany poniżej dotyczą tylko tego układu. Pozostałe układy zachowują swój wygląd.</p>
-                <div class="layout-scope-actions">
-                    <button type="button" class="btn-micro" id="btn-layout-scope-module" data-i18n="layout_scope_only_module">Tylko ten moduł</button>
-                    <button type="button" class="btn-micro" id="btn-layout-scope-reset" data-i18n="layout_scope_reset">Użyj wspólnej grafiki</button>
+                <div class="prop-level-hint" id="prop-level-hint" hidden></div>
+            </div>
+
+            <!-- 1. GRAFIKA I FRONTY -->
+            <section class="prop-section" id="prop-section-graphics">
+                <div class="prop-cat-header">
+                    <span class="prop-cat-title">Grafika i fronty</span>
+                    <button type="button" class="btn-link-micro" id="btn-prop-reset-graphic">Resetuj</button>
                 </div>
-            </div>
-            <div class="gold-hint" data-hint="fronts_bar" role="note">
-                <svg class="gold-hint-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"/></svg>
-                <p class="gold-hint-text" data-i18n="hint_fronts_bar"></p>
-                <button type="button" class="gold-hint-close" data-i18n-title="hint_close" title="Zamknij podpowiedź">&times;</button>
-            </div>
-            <!-- SEKCJA 1: TŁO FRONTÓW (GRAFIKA PANORAMICZNA CIĄGŁA) -->
-            <div class="scene-group" id="group-panorama-bg">
-                <div class="branding-section-header">
-                    <span class="branding-section-title" data-i18n="branding_sec1_title">1. Tło Frontów (Panorama)</span>
-                    <label class="switch" title="Włącz lub wyłącz tło panoramiczne na frontach" data-i18n-title="branding_sec1_toggle_title">
-                        <input type="checkbox" id="toggle-panorama-enable">
+
+                <button type="button" class="prop-catalog-picker" id="btn-open-catalog">
+                    <span class="prop-catalog-preview">
+                        <img id="prop-catalog-thumb" alt="" hidden>
+                        <span id="prop-catalog-swatch" class="prop-catalog-swatch"></span>
+                    </span>
+                    <span class="prop-catalog-meta">
+                        <span class="prop-catalog-kicker">Wzór frontu</span>
+                        <span class="prop-catalog-label" id="prop-catalog-label">Czarny front basic (domyślny)</span>
+                    </span>
+                    <span class="prop-catalog-caret" aria-hidden="true">▾</span>
+                </button>
+
+                <div class="prop-btn-row">
+                    <button type="button" class="btn-prop-secondary" id="btn-prop-upload-graphic">Wgraj własną grafikę</button>
+                    <input type="file" id="prop-graphic-file-input" accept="image/*" style="display: none;">
+                </div>
+
+                <div class="prop-row-block">
+                    <div class="prop-mini-label">Kolor jednolity</div>
+                    <div class="color-presets-row prop-swatches" id="prop-solid-chips">
+                        <button type="button" class="color-chip solid-chip active" data-color="" title="Czarny basic (w cenie wynajmu)" style="background: #141414;"></button>
+                        <button type="button" class="color-chip solid-chip" data-color="#FFFFFF" style="background: #FFFFFF;" title="Biały"></button>
+                        <button type="button" class="color-chip solid-chip" data-color="#C9A45C" style="background: #C9A45C;" title="Złoty"></button>
+                        <button type="button" class="color-chip solid-chip" data-color="#D32F2F" style="background: #D32F2F;" title="Czerwony"></button>
+                        <button type="button" class="color-chip solid-chip" data-color="#1565C0" style="background: #1565C0;" title="Niebieski"></button>
+                        <button type="button" class="color-chip solid-chip" data-color="#2E7D32" style="background: #2E7D32;" title="Zielony"></button>
+                        <input type="color" id="prop-solid-custom" class="color-picker-input" value="#C9A45C" title="Dowolny kolor">
+                    </div>
+                </div>
+
+                <div class="prop-pano-controls" id="prop-pano-controls" hidden>
+                    <div class="panorama-mode-selector prop-segmented">
+                        <button type="button" class="panorama-mode-btn active" id="btn-prop-mode-chain" data-mode="chain">Ciągły pas</button>
+                        <button type="button" class="panorama-mode-btn" id="btn-prop-mode-repeat" data-mode="repeat">Powtarzaj</button>
+                    </div>
+                    <div class="scene-control-row" id="prop-span-row">
+                        <div class="scene-label-val">
+                            <span>Szerokość wzoru:</span>
+                            <strong id="val-prop-span">5 mod. (7.5 m)</strong>
+                        </div>
+                        <input type="range" id="slider-prop-span" min="1" max="10" step="1" value="5" class="scene-slider">
+                    </div>
+                </div>
+                <div class="upload-hint prop-spec-hint" id="panorama-graphic-spec"></div>
+            </section>
+
+            <!-- 2. LOGO (NAKŁADKA NA FRONT) -->
+            <section class="prop-section" id="prop-section-logo">
+                <div class="prop-cat-header">
+                    <span class="prop-cat-title" data-i18n="branding_sec2_title">Logotyp na barze</span>
+                    <label class="switch" title="Włącz lub wyłącz logotyp na frontach">
+                        <input type="checkbox" id="branding-enable-toggle">
                         <span class="switch-slider"></span>
                     </label>
                 </div>
-                <div style="font-size: 0.72rem; color: var(--text-muted); margin-bottom: 8px;" data-i18n="branding_sec1_desc">
-                    Grafika rozciąga się w płynną całość na połączonych frontach barów oraz regałów zaplecza (za półkami).
+
+                <div class="prop-btn-row">
+                    <button type="button" class="btn-prop-secondary" id="btn-prop-logo-upload" data-i18n="branding_logo_upload">Wgraj plik logo</button>
+                    <button type="button" class="btn-prop-ghost" id="btn-reset-branding" hidden data-i18n="branding_logo_remove">Usuń</button>
+                    <input type="file" id="branding-file-input" accept="image/*" style="display: none;">
                 </div>
 
-                <!-- Tryb mapowania: Ciągła panorama vs Powtarzaj na module -->
-                <div class="panorama-mode-selector">
-                    <button class="panorama-mode-btn active" id="btn-mode-chain" data-mode="chain" title="Grafika tworzy jedną ciągłą całość na wszystkich modułach w linii" data-i18n-title="branding_mode_chain_title" data-i18n="branding_mode_chain">
-                        Ciągły pas (Cały bar)
-                    </button>
-                    <button class="panorama-mode-btn" id="btn-mode-repeat" data-mode="repeat" title="Każdy moduł powtarza całą grafikę" data-i18n-title="branding_mode_repeat_title" data-i18n="branding_mode_repeat">
-                        Powtarzaj moduł
-                    </button>
+                <div class="texture-preview-box prop-logo-preview" id="branding-preview-box">
+                    <img class="texture-thumb" id="branding-preview-img" src="" alt="Podgląd logo">
                 </div>
 
-                <!-- Długość wzoru w modułach baru (domyślnie 5 barów) -->
-                <div class="scene-control-row" id="row-panorama-span" style="margin: 6px 0 6px 0;">
-                    <div class="scene-label-val">
-                        <span data-i18n="branding_span_bar_label">Długość na barze:</span>
-                        <strong id="val-panorama-span">5 barów (7.5 m)</strong>
+                <div id="branding-adjust-controls" style="display: none;">
+                    <div class="prop-cat-subhead">
+                        <span data-i18n="branding_adjust_title">Dopasowanie logo</span>
+                        <button type="button" class="btn-micro" id="btn-auto-aspect" data-i18n="branding_auto_aspect">Auto</button>
                     </div>
-                    <input type="range" id="slider-panorama-span" min="1" max="10" step="1" value="5" class="scene-slider" title="Liczba modułów baru, na jaką przypada 1 pełna długość grafiki (domyślnie 5 barów)">
-                </div>
-
-                <!-- Długość wzoru w modułach regałów (domyślnie 3 regały) -->
-                <div class="scene-control-row" id="row-panorama-shelf-span" style="margin: 0 0 8px 0;">
-                    <div class="scene-label-val">
-                        <span data-i18n="branding_span_shelf_label">Długość na regałach:</span>
-                        <strong id="val-panorama-shelf-span">3 regały (4.5 m)</strong>
+                    <div class="scene-control-row">
+                        <div class="scene-label-val">
+                            <span data-i18n="branding_scale_label">Skala:</span>
+                            <strong id="val-branding-scale">100%</strong>
+                        </div>
+                        <input type="range" id="slider-branding-scale" min="20" max="250" step="1" value="100" class="scene-slider">
                     </div>
-                    <input type="range" id="slider-panorama-shelf-span" min="1" max="10" step="1" value="3" class="scene-slider" title="Liczba modułów regałów zaplecza, na jaką przypada 1 pełna długość grafiki (domyślnie 3 regały)">
+                    <div class="scene-control-row">
+                        <div class="scene-label-val">
+                            <span data-i18n="branding_posy_label">Wysokość (pion):</span>
+                            <strong id="val-branding-posy">0.55 m</strong>
+                        </div>
+                        <input type="range" id="slider-branding-posy" min="0.25" max="0.85" step="0.01" value="0.55" class="scene-slider">
+                    </div>
+                </div>
+            </section>
+
+            <!-- 3. PODŚWIETLENIE LED -->
+            <section class="prop-section" id="prop-section-led">
+                <div class="prop-cat-header">
+                    <span class="prop-cat-title" data-i18n="led_panel_title">Podświetlenie LED</span>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <button type="button" class="btn-link-micro" id="btn-led-scope-reset" hidden>Resetuj</button>
+                        <label class="switch">
+                            <input type="checkbox" id="led-enable-toggle" checked>
+                            <span class="switch-slider"></span>
+                        </label>
+                    </div>
                 </div>
 
-                <div style="font-size: 0.75rem; font-weight: 600; color: var(--text-main); margin-top: 6px;" data-i18n="branding_catalog_label">
-                    Wybierz gotowy wzór z katalogu:
+                <div class="prop-row-block">
+                    <div class="color-presets-row prop-swatches" id="prop-led-chips">
+                        <button type="button" class="color-chip led-chip active" data-color="#FACB7D" style="background: #FACB7D;" title="Złoty Artbar"></button>
+                        <button type="button" class="color-chip led-chip" data-color="#FFE0B2" style="background: #FFE0B2;" title="Ciepły biały"></button>
+                        <button type="button" class="color-chip led-chip" data-color="#FFFFFF" style="background: #FFFFFF;" title="Biały"></button>
+                        <button type="button" class="color-chip led-chip" data-color="#00D2FF" style="background: #00D2FF;" title="Cyjan"></button>
+                        <button type="button" class="color-chip led-chip" data-color="#1A73E8" style="background: #1A73E8;" title="Błękit"></button>
+                        <button type="button" class="color-chip led-chip" data-color="#9C27B0" style="background: #9C27B0;" title="Fiolet"></button>
+                        <button type="button" class="color-chip led-chip" data-color="#FF2A6D" style="background: #FF2A6D;" title="Magenta"></button>
+                        <button type="button" class="color-chip led-chip" data-color="#00E676" style="background: #00E676;" title="Limonka"></button>
+                        <input type="color" id="led-color-custom" value="#FACB7D" class="color-picker-input" title="Własny kolor LED">
+                    </div>
                 </div>
-                <div class="rental-note" data-i18n="branding_rental_note">Wzory z katalogu i czarny front basic są w cenie wynajmu.</div>
-                <!-- Miniatury gotowych grafik -->
-                <div class="panorama-presets-grid" id="panorama-presets-container">
+
+                <div class="scene-control-row">
+                    <div class="scene-label-val">
+                        <span data-i18n="led_intensity_label">Jasność LED:</span>
+                        <strong id="val-led-intensity">2.5</strong>
+                    </div>
+                    <input type="range" id="slider-led-intensity" min="0.2" max="8.0" step="0.1" value="2.5" class="scene-slider">
+                </div>
+
+                <div class="prop-inline-switch" id="prop-led-shelves-row">
+                    <span data-i18n="led_shelves_title">Podświetlenie półek regałów</span>
+                    <label class="switch">
+                        <input type="checkbox" id="led-shelves-toggle" checked>
+                        <span class="switch-slider"></span>
+                    </label>
+                </div>
+
+                <div class="prop-row-block">
+                    <div class="prop-mini-label" data-i18n="led_off_title">Po wyłączeniu LED</div>
+                    <div class="panorama-mode-selector prop-segmented">
+                        <button type="button" class="panorama-mode-btn active" id="btn-led-off-invisible" data-i18n="led_off_invisible">Niewidoczne</button>
+                        <button type="button" class="panorama-mode-btn" id="btn-led-off-black" data-i18n="led_off_black">Czarny profil</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 4. SCENA I OŚWIETLENIE (ZWIJANE) -->
+            <details class="prop-section prop-accordion" id="prop-section-scene">
+                <summary class="prop-accordion-summary">
+                    <span class="prop-cat-title" data-i18n="scene_panel_title">Scena i światło</span>
+                    <span class="prop-acc-caret" aria-hidden="true">▾</span>
+                </summary>
+                <div class="prop-accordion-body">
+                    <div class="prop-mini-label" data-i18n="scene_bg_title">Kolor tła sceny</div>
+                    <div class="color-presets-row prop-swatches" id="prop-scene-chips">
+                        <button type="button" class="color-chip active" data-color="#121212" style="background: #121212;" title="Ciemny studyjny"></button>
+                        <button type="button" class="color-chip" data-color="#22252a" style="background: #22252a;" title="Grafitowy"></button>
+                        <button type="button" class="color-chip" data-color="#3b4252" style="background: #3b4252;" title="Stalowy granat"></button>
+                        <button type="button" class="color-chip" data-color="#d8dce2" style="background: #d8dce2;" title="Jasnoszary"></button>
+                        <button type="button" class="color-chip" data-color="#ffffff" style="background: #ffffff;" title="Biały"></button>
+                        <input type="color" id="scene-bg-custom" value="#121212" class="color-picker-input" title="Własny kolor tła">
+                    </div>
+
+                    <div class="scene-control-row">
+                        <div class="scene-label-val">
+                            <span data-i18n="scene_light_main">Główne światło:</span>
+                            <strong id="val-light-main">2.2</strong>
+                        </div>
+                        <input type="range" id="scene-light-main" min="0" max="5" step="0.1" value="2.2" class="scene-slider">
+                    </div>
+                    <div class="scene-control-row">
+                        <div class="scene-label-val">
+                            <span data-i18n="scene_light_ambient">Światło otoczenia:</span>
+                            <strong id="val-light-ambient">0.8</strong>
+                        </div>
+                        <input type="range" id="scene-light-ambient" min="0" max="3" step="0.1" value="0.8" class="scene-slider">
+                    </div>
+                    <div class="scene-control-row">
+                        <div class="scene-label-val">
+                            <span data-i18n="scene_light_azimuth">Kierunek światła:</span>
+                            <strong id="val-light-azimuth">38°</strong>
+                        </div>
+                        <input type="range" id="scene-light-azimuth" min="0" max="360" step="1" value="38" class="scene-slider">
+                    </div>
+                    <div class="scene-control-row">
+                        <div class="scene-label-val">
+                            <span data-i18n="scene_light_elevation">Wysokość światła:</span>
+                            <strong id="val-light-elevation">55°</strong>
+                        </div>
+                        <input type="range" id="scene-light-elevation" min="15" max="85" step="1" value="55" class="scene-slider">
+                    </div>
+                    <div class="scene-control-row">
+                        <div class="scene-label-val">
+                            <span data-i18n="scene_floor_roughness">Chropowatość podłogi:</span>
+                            <strong id="val-floor-roughness">0.50 (Półmat)</strong>
+                        </div>
+                        <input type="range" id="slider-floor-roughness" min="0.05" max="1.0" step="0.01" value="0.50" class="scene-slider">
+                    </div>
+                    <div class="scene-control-row">
+                        <div class="scene-label-val">
+                            <span data-i18n="scene_floor_metalness">Refleksyjność podłogi:</span>
+                            <strong id="val-floor-metalness">0.20</strong>
+                        </div>
+                        <input type="range" id="slider-floor-metalness" min="0.0" max="0.8" step="0.01" value="0.20" class="scene-slider">
+                    </div>
+                </div>
+            </details>
+        </div>
+    </aside>
+
+    <!-- MODAL POPUP: KATALOG GOTOWYCH WZORÓW -->
+    <div class="modal-overlay" id="modal-catalog">
+        <div class="modal-window catalog-modal-window">
+            <div class="modal-header">
+                <div class="modal-header-left">
+                    <div>
+                        <div class="modal-title" data-i18n="branding_catalog_label">Katalog wzorów frontów</div>
+                        <div class="modal-subtitle" id="catalog-modal-sub" data-i18n="branding_rental_note">Wzory z katalogu i czarny front basic są w cenie wynajmu.</div>
+                    </div>
+                </div>
+                <button type="button" class="panel-close-btn" id="btn-close-catalog" title="Zamknij">&times;</button>
+            </div>
+            <div class="modal-body catalog-modal-body">
+                <div class="panorama-presets-grid catalog-modal-grid" id="panorama-presets-container">
                     <div class="panorama-card" data-preset="kwiaty2">
                         <img class="panorama-thumb" src="grafiki/thumbs/kwiaty2.webp" loading="lazy" decoding="async" alt="Kwiaty Botaniczne">
                         <span class="rental-badge" data-i18n="badge_rental">w cenie wynajmu</span>
@@ -531,331 +620,6 @@
                         <span class="panorama-title" data-i18n="pano_sage">Szałwia Botanika</span>
                     </div>
                 </div>
-
-
-                <!-- Wgranie własnego tła -->
-                <div class="upload-dropzone" id="panorama-dropzone" style="padding: 12px 10px; margin-top: 6px;">
-                    <span style="font-size: 1.2rem; display: block; margin-bottom: 2px;">🖼</span>
-                    <div class="upload-txt" style="font-size: 0.78rem;" data-i18n="branding_upload_custom">Wgraj własną grafikę</div>
-                    <div class="upload-hint" id="panorama-graphic-spec"><strong>Format pliku: JPG lub PNG (RGB).</strong> Dodaj moduł baru lub regał, aby zobaczyć wymiary pliku.</div>
-                    <input type="file" id="panorama-file-input" accept="image/*" style="display: none;">
-                </div>
-
-                <div style="display: flex; gap: 8px; margin-top: 8px;">
-                    <button class="btn-tool" id="btn-reset-panorama" style="flex: 1; justify-content: center; font-size: 0.75rem;" data-i18n="branding_reset_pano">
-                        Przywróć domyślny front
-                    </button>
-                </div>
-                <div class="rental-note" style="margin-top: 6px;" data-i18n="branding_basic_front_note">Domyślny czarny front basic – w cenie wynajmu.</div>
-            </div>
-
-            <!-- SEKCJA 1B: JEDNOLITY KOLOR FRONTÓW I REGAŁÓW -->
-            <div class="scene-group" id="group-solid-colors">
-                <div class="branding-section-header">
-                    <span class="branding-section-title" data-i18n="branding_colors_title">Kolor frontów i regałów</span>
-                </div>
-                <div style="font-size: 0.72rem; color: var(--text-muted); margin-bottom: 8px;" data-i18n="branding_colors_desc">Masz tylko logo w PNG? Wybierz kolor marki dla frontów, a logo dodaj w sekcji Logotyp. Kolor działa, gdy tło panoramiczne jest wyłączone.</div>
-                <div class="solid-color-row">
-                    <span class="solid-color-label" data-i18n="branding_colors_front">Fronty baru:</span>
-                    <div class="color-presets-row solid-chips" data-target="front">
-                        <button class="color-chip solid-chip active" data-color="" title="Front basic (czarny) – w cenie wynajmu" style="background: #141414;"></button>
-                        <button class="color-chip solid-chip" data-color="#FFFFFF" style="background: #FFFFFF;" title="Biały"></button>
-                        <button class="color-chip solid-chip" data-color="#C9A45C" style="background: #C9A45C;" title="Złoty"></button>
-                        <button class="color-chip solid-chip" data-color="#D32F2F" style="background: #D32F2F;" title="Czerwony"></button>
-                        <button class="color-chip solid-chip" data-color="#1565C0" style="background: #1565C0;" title="Niebieski"></button>
-                        <button class="color-chip solid-chip" data-color="#2E7D32" style="background: #2E7D32;" title="Zielony"></button>
-                        <button class="color-chip solid-chip" data-color="#F9A825" style="background: #F9A825;" title="Żółty"></button>
-                        <input type="color" class="color-picker-input solid-color-custom" value="#D32F2F" title="Dowolny kolor">
-                    </div>
-                </div>
-                <div class="solid-color-row">
-                    <span class="solid-color-label" data-i18n="branding_colors_shelf">Regały:</span>
-                    <div class="color-presets-row solid-chips" data-target="shelf">
-                        <button class="color-chip solid-chip active" data-color="" title="Czarny (domyślny)" style="background: #141414;"></button>
-                        <button class="color-chip solid-chip" data-color="#FFFFFF" style="background: #FFFFFF;" title="Biały"></button>
-                        <button class="color-chip solid-chip" data-color="#C9A45C" style="background: #C9A45C;" title="Złoty"></button>
-                        <button class="color-chip solid-chip" data-color="#D32F2F" style="background: #D32F2F;" title="Czerwony"></button>
-                        <button class="color-chip solid-chip" data-color="#1565C0" style="background: #1565C0;" title="Niebieski"></button>
-                        <button class="color-chip solid-chip" data-color="#2E7D32" style="background: #2E7D32;" title="Zielony"></button>
-                        <button class="color-chip solid-chip" data-color="#F9A825" style="background: #F9A825;" title="Żółty"></button>
-                        <input type="color" class="color-picker-input solid-color-custom" value="#D32F2F" title="Dowolny kolor">
-                    </div>
-                </div>
-            </div>
-
-            <!-- SEKCJA 1C: MODUŁY Z WŁASNYM WYGLĄDEM -->
-            <div class="scene-group" id="group-module-overrides">
-                <button class="btn-tool" id="btn-module-graphic-clear-all" style="width: 100%; justify-content: center;" data-i18n="branding_module_clear_all">Usuń grafiki ze wszystkich modułów</button>
-            </div>
-
-            <!-- SEKCJA 2: LOGOTYP / BRANDING NAKŁADKOWY -->
-            <div class="scene-group" id="group-logo-overlay">
-                <div class="branding-section-header">
-                    <span class="branding-section-title" data-i18n="branding_sec2_title">2. Logotyp (Nakładka)</span>
-                    <label class="switch" title="Włącz lub wyłącz logotyp na frontach" data-i18n-title="branding_sec2_toggle_title">
-                        <input type="checkbox" id="branding-enable-toggle">
-                        <span class="switch-slider"></span>
-                    </label>
-                </div>
-                <div style="font-size: 0.72rem; color: var(--text-muted); margin-bottom: 8px;" data-i18n="branding_sec2_desc">
-                    Logotyp marki lub klienta wyświetlany centralnie na modułach baru.
-                </div>
-
-                <div class="upload-dropzone" id="branding-dropzone" style="padding: 14px 10px;">
-                    <span class="upload-icon" style="font-size: 1.4rem; margin-bottom: 4px;">📁</span>
-                    <div class="upload-txt" data-i18n="branding_logo_upload">Wgraj plik logo</div>
-                    <div class="upload-hint" data-i18n="branding_logo_upload_hint">PNG z przezroczystością, JPG lub SVG</div>
-                    <input type="file" id="branding-file-input" accept="image/*" style="display: none;">
-                </div>
-
-                <div class="texture-preview-box" id="branding-preview-box">
-                    <span class="stat-label" data-i18n="branding_logo_preview">Podgląd wgranego logo:</span>
-                    <img class="texture-thumb" id="branding-preview-img" src="" alt="Podgląd logo">
-                    <div style="display: flex; gap: 8px;">
-                        <button class="btn-tool active" id="btn-apply-branding" style="flex: 1; justify-content: center;" data-i18n="branding_logo_apply">Zastosuj do frontów</button>
-                        <button class="btn-tool" id="btn-reset-branding" style="flex: 1; justify-content: center;" data-i18n="branding_logo_remove">Usuń logo</button>
-                    </div>
-                </div>
-
-                <!-- KONTROLKI SKALI I ROZMIARU BRANDINGU -->
-                <div id="branding-adjust-controls" style="display: none; margin-top: 10px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                        <span style="font-size: 0.76rem; font-weight: 600; color: var(--primary); text-transform: uppercase;" data-i18n="branding_adjust_title">Dopasowanie logo</span>
-                        <button class="btn-micro" id="btn-auto-aspect" title="Dopasuj rozmiar do oryginalnych proporcji pliku graficznego" data-i18n-title="branding_auto_aspect_title" data-i18n="branding_auto_aspect">Auto-proporcje</button>
-                    </div>
-
-                    <!-- Skala ogólna -->
-                    <div class="scene-control-row">
-                        <div class="scene-label-val">
-                            <span data-i18n="branding_scale_label">Skala:</span>
-                            <strong id="val-branding-scale">100%</strong>
-                        </div>
-                        <input type="range" id="slider-branding-scale" min="20" max="250" step="1" value="100" class="scene-slider">
-                    </div>
-
-                    <!-- Blokada proporcji checkbox -->
-                    <div style="display: flex; align-items: center; justify-content: space-between; margin: 4px 0;">
-                        <label for="toggle-branding-lock-aspect" style="font-size: 0.76rem; color: var(--text-muted); cursor: pointer;" data-i18n="branding_lock_aspect">
-                            Zablokuj proporcje (AR)
-                        </label>
-                        <input type="checkbox" id="toggle-branding-lock-aspect" checked style="accent-color: var(--primary); cursor: pointer;">
-                    </div>
-
-                    <!-- Szerokość -->
-                    <div class="scene-control-row">
-                        <div class="scene-label-val">
-                            <span data-i18n="branding_width_label">Szerokość:</span>
-                            <strong id="val-branding-width">1.20 m</strong>
-                        </div>
-                        <input type="range" id="slider-branding-width" min="0.20" max="1.45" step="0.01" value="1.20" class="scene-slider">
-                    </div>
-
-                    <!-- Wysokość -->
-                    <div class="scene-control-row">
-                        <div class="scene-label-val">
-                            <span data-i18n="branding_height_label">Wysokość:</span>
-                            <strong id="val-branding-height">0.45 m</strong>
-                        </div>
-                        <input type="range" id="slider-branding-height" min="0.10" max="0.75" step="0.01" value="0.45" class="scene-slider">
-                    </div>
-
-                    <!-- Pozycja pionowa Y -->
-                    <div class="scene-control-row">
-                        <div class="scene-label-val">
-                            <span data-i18n="branding_posy_label">Wysokość na barze (Pion):</span>
-                            <strong id="val-branding-posy">0.55 m</strong>
-                        </div>
-                        <input type="range" id="slider-branding-posy" min="0.25" max="0.85" step="0.01" value="0.55" class="scene-slider">
-                    </div>
-                </div>
-            </div>
-            </div><!-- /branding-bar-scope -->
-        </div>
-    </div>
-
-    <!-- WYSKIWANY PANEL BOCZNY: USTAWIENIA LED -->
-    <div class="side-panel" id="panel-led" style="width: 350px;">
-        <div class="panel-header">
-            <span class="panel-title" data-i18n="led_panel_title">Podświetlenie LED</span>
-            <button class="panel-close-btn">&times;</button>
-        </div>
-        <div class="panel-content">
-            <div class="gold-hint" data-hint="led" role="note">
-                <svg class="gold-hint-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"/></svg>
-                <p class="gold-hint-text" data-i18n="hint_led"></p>
-                <button type="button" class="gold-hint-close" data-i18n-title="hint_close" title="Zamknij podpowiedź">&times;</button>
-            </div>
-            <label class="common-look" id="led-common-toggle">
-                <input type="checkbox" id="chk-common-led" checked>
-                <span class="common-look-box" aria-hidden="true"></span>
-                <span class="common-look-txt" data-i18n="led_common">Wspólne ustawienia LED dla wszystkich modułów</span>
-            </label>
-            <p class="common-look-note" id="led-common-note" data-i18n="led_common_pick" style="display: none;">Zaznacz układ na scenie, aby ustawić jego własne światło LED.</p>
-            <div class="layout-scope-head" id="led-scope-head" style="display: none;">
-                <div class="branding-section-header">
-                    <span class="branding-section-title" id="led-scope-title">Ten układ</span>
-                    <button type="button" class="btn-micro" id="btn-led-scope-reset" data-i18n="led_scope_reset">Użyj wspólnych ustawień</button>
-                </div>
-                <p class="layout-scope-desc" data-i18n="led_scope_desc">Zmiany poniżej dotyczą tylko zaznaczonego układu.</p>
-            </div>
-            <!-- Włącz / wyłącz LED -->
-            <div class="scene-group" style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.08);">
-                <div>
-                    <div style="font-weight: 600; font-size: 0.95rem; color: #fff;" data-i18n="led_enable_label">Włącz LED</div>
-                    <div style="font-size: 0.76rem; color: var(--text-muted);" data-i18n="led_enable_desc">Świecenie listew i elementów LED</div>
-                </div>
-                <label class="switch">
-                    <input type="checkbox" id="led-enable-toggle" checked>
-                    <span class="switch-slider"></span>
-                </label>
-            </div>
-
-            <!-- Paleta barw i kolor własny -->
-            <div class="scene-group">
-                <div class="scene-group-title" data-i18n="led_color_title">Kolor Światła LED</div>
-                <div class="color-presets-row" style="flex-wrap: wrap; gap: 8px;">
-                    <button class="color-chip led-chip active" data-color="#FACB7D" style="background: #FACB7D;" title="Złoty Artbar (3200K Warm Gold)"></button>
-                    <button class="color-chip led-chip" data-color="#FFE0B2" style="background: #FFE0B2;" title="Ciepły biały (3000K)"></button>
-                    <button class="color-chip led-chip" data-color="#FFFFFF" style="background: #FFFFFF;" title="Neutralny biały (4500K)"></button>
-                    <button class="color-chip led-chip" data-color="#D0E8FF" style="background: #D0E8FF;" title="Zimny biały (6500K)"></button>
-                    <button class="color-chip led-chip" data-color="#00D2FF" style="background: #00D2FF;" title="Cyjan / Neon Blue"></button>
-                    <button class="color-chip led-chip" data-color="#1A73E8" style="background: #1A73E8;" title="Głęboki błękit"></button>
-                    <button class="color-chip led-chip" data-color="#9C27B0" style="background: #9C27B0;" title="Fiolet / Purpura"></button>
-                    <button class="color-chip led-chip" data-color="#FF2A6D" style="background: #FF2A6D;" title="Neon Magenta / Róż"></button>
-                    <button class="color-chip led-chip" data-color="#E53935" style="background: #E53935;" title="Czerwień"></button>
-                    <button class="color-chip led-chip" data-color="#FFB300" style="background: #FFB300;" title="Bursztyn / Amber"></button>
-                    <button class="color-chip led-chip" data-color="#00E676" style="background: #00E676;" title="Limonka / Neon Green"></button>
-                    <input type="color" id="led-color-custom" value="#FACB7D" class="color-picker-input" title="Własny kolor LED">
-                </div>
-            </div>
-
-            <!-- Podświetlenie półek regałów -->
-            <div class="scene-group">
-                <div class="branding-section-header">
-                    <span class="scene-group-title" style="margin: 0;" data-i18n="led_shelves_title">Podświetlenie półek regałów</span>
-                    <label class="switch">
-                        <input type="checkbox" id="led-shelves-toggle" checked>
-                        <span class="switch-slider"></span>
-                    </label>
-                </div>
-                <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 6px;" data-i18n="led_shelves_desc">Świecąca grafika półek regału podświetla butelki z obu stron.</div>
-            </div>
-
-            <details class="adv-details">
-                <summary data-i18n="wiz_led_more">Więcej ustawień LED</summary>
-            <!-- Natężenie świecenia -->
-            <div class="scene-group">
-                <div class="scene-group-title" data-i18n="led_intensity_title">Natężenie Świecenia (Emisja)</div>
-                <div class="scene-control-row">
-                    <div class="scene-label-val">
-                        <span data-i18n="led_intensity_label">Jasność LED:</span>
-                        <strong id="val-led-intensity">2.5</strong>
-                    </div>
-                    <input type="range" id="slider-led-intensity" min="0.2" max="8.0" step="0.1" value="2.5" class="scene-slider">
-                </div>
-                <div style="display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--text-muted); margin-top: 4px;">
-                    <span data-i18n="led_intensity_subtle">Dyskretne (0.2)</span>
-                    <span data-i18n="led_intensity_std">Standard (2.5)</span>
-                    <span data-i18n="led_intensity_vivid">Intensywny neon (8.0)</span>
-                </div>
-            </div>
-            <!-- Wygląd po wyłączeniu -->
-            <div class="scene-group" style="padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.08);">
-                <div class="scene-group-title" style="margin-bottom: 6px;" data-i18n="led_off_title">Gdy LED jest wyłączony</div>
-                <div style="display: flex; gap: 8px;">
-                    <button class="panorama-mode-btn active" id="btn-led-off-invisible" title="Listwa LED staje się całkowicie niewidoczna / przezroczysta" data-i18n-title="led_off_invisible_title" data-i18n="led_off_invisible">
-                        Niewidoczna (Przezroczysta)
-                    </button>
-                    <button class="panorama-mode-btn" id="btn-led-off-black" title="Listwa LED przyjmuje matowy czarny profil" data-i18n-title="led_off_black_title" data-i18n="led_off_black">
-                        Czarny profil
-                    </button>
-                </div>
-            </div>
-
-            </details>
-        </div>
-    </div>
-
-    <!-- WYSKIWANY PANEL BOCZNY: USTAWIENIA SCENY -->
-    <div class="side-panel" id="panel-scene-settings">
-        <div class="panel-header">
-            <span class="panel-title" data-i18n="scene_panel_title">Ustawienia Sceny</span>
-            <button class="panel-close-btn">&times;</button>
-        </div>
-        <div class="panel-content">
-            <!-- Kolor tła -->
-            <div class="scene-group">
-                <div class="scene-group-title" data-i18n="scene_bg_title">Kolor Tła Sceny</div>
-                <div class="color-presets-row">
-                    <button class="color-chip active" data-color="#121212" style="background: #121212;" title="Ciemny studyjny (domyślny)"></button>
-                    <button class="color-chip" data-color="#22252a" style="background: #22252a;" title="Grafitowy"></button>
-                    <button class="color-chip" data-color="#3b4252" style="background: #3b4252;" title="Stalowy granat"></button>
-                    <button class="color-chip" data-color="#d8dce2" style="background: #d8dce2;" title="Jasnoszary"></button>
-                    <button class="color-chip" data-color="#ffffff" style="background: #ffffff;" title="Biały"></button>
-                    <input type="color" id="scene-bg-custom" value="#121212" class="color-picker-input" title="Własny kolor tła">
-                </div>
-            </div>
-
-            <!-- Natężenie światła -->
-            <div class="scene-group">
-                <div class="scene-group-title" data-i18n="scene_light_intensity_title">Natężenie Oświetlenia</div>
-                <div class="scene-control-row">
-                    <div class="scene-label-val">
-                        <span data-i18n="scene_light_main">Główne światło:</span>
-                        <strong id="val-light-main">2.2</strong>
-                    </div>
-                    <input type="range" id="scene-light-main" min="0" max="5" step="0.1" value="2.2" class="scene-slider">
-                </div>
-                <div class="scene-control-row">
-                    <div class="scene-label-val">
-                        <span data-i18n="scene_light_ambient">Światło otoczenia (Ambient):</span>
-                        <strong id="val-light-ambient">0.8</strong>
-                    </div>
-                    <input type="range" id="scene-light-ambient" min="0" max="3" step="0.1" value="0.8" class="scene-slider">
-                </div>
-            </div>
-
-            <!-- Kierunek światła / słońca -->
-            <div class="scene-group">
-                <div class="scene-group-title" data-i18n="scene_light_dir_title">Kierunek Padania Światła</div>
-                <div class="scene-control-row">
-                    <div class="scene-label-val">
-                        <span data-i18n="scene_light_azimuth">Kierunek poziomy (Azymut):</span>
-                        <strong id="val-light-azimuth">38°</strong>
-                    </div>
-                    <input type="range" id="scene-light-azimuth" min="0" max="360" step="1" value="38" class="scene-slider">
-                </div>
-                <div class="scene-control-row">
-                    <div class="scene-label-val">
-                        <span data-i18n="scene_light_elevation">Wysokość światła (Elewacja):</span>
-                        <strong id="val-light-elevation">55°</strong>
-                    </div>
-                    <input type="range" id="scene-light-elevation" min="15" max="85" step="1" value="55" class="scene-slider">
-                </div>
-            </div>
-
-            <!-- Właściwości materiału podłogi -->
-            <div class="scene-group">
-                <div class="scene-group-title" data-i18n="scene_floor_title">Materiał Podłogi</div>
-                <div class="scene-control-row">
-                    <div class="scene-label-val">
-                        <span data-i18n="scene_floor_roughness">Połysk / Chropowatość:</span>
-                        <strong id="val-floor-roughness">0.50 (Półmat)</strong>
-                    </div>
-                    <input type="range" id="slider-floor-roughness" min="0.05" max="1.0" step="0.01" value="0.50" class="scene-slider" title="0.05 = wysoki połysk / lustro, 1.0 = pełny mat">
-                </div>
-                <div style="display: flex; justify-content: space-between; font-size: 0.70rem; color: var(--text-muted); margin-top: 2px;">
-                    <span data-i18n="scene_floor_high_gloss">Wysoki połysk</span>
-                    <span data-i18n="scene_floor_semi_matte">Półmat</span>
-                    <span data-i18n="scene_floor_full_matte">Pełny mat</span>
-                </div>
-                <div class="scene-control-row" style="margin-top: 8px;">
-                    <div class="scene-label-val">
-                        <span data-i18n="scene_floor_metalness">Refleksyjność / Metaliczność:</span>
-                        <strong id="val-floor-metalness">0.20</strong>
-                    </div>
-                    <input type="range" id="slider-floor-metalness" min="0.0" max="0.8" step="0.01" value="0.20" class="scene-slider" title="Głębia i siła odbicia podłogi">
-                </div>
             </div>
         </div>
     </div>
@@ -871,68 +635,63 @@
         </div>
     </div>
 
-    <!-- WYSKIWANY PANEL BOCZNY: PODSUMOWANIE / SPECYFIKACJA -->
-    <div class="side-panel" id="panel-summary">
-        <div class="panel-header">
-            <span class="panel-title" data-i18n="summary_panel_title">Podsumowanie Konfiguracji</span>
-            <button class="panel-close-btn">&times;</button>
-        </div>
-        <div class="panel-content">
-            <div class="gold-hint" data-hint="send" role="note">
-                <svg class="gold-hint-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"/></svg>
-                <p class="gold-hint-text" data-i18n="hint_send"></p>
-                <button type="button" class="gold-hint-close" data-i18n-title="hint_close" title="Zamknij podpowiedź">&times;</button>
+    <!-- MODAL OKNO: WYCENA / PODSUMOWANIE KONFIGURACJI -->
+    <div class="modal-overlay" id="panel-summary">
+        <div class="modal-window summary-modal-window">
+            <div class="modal-header">
+                <div class="modal-header-left">
+                    <div>
+                        <div class="modal-title" data-i18n="summary_panel_title">Wycena i specyfikacja projektu</div>
+                        <div class="modal-subtitle">Zestawienie modułów, wymiary grafik do druku oraz wysyłka zapytania</div>
+                    </div>
+                </div>
+                <button class="panel-close-btn" id="btn-close-summary">&times;</button>
             </div>
-            <div class="calib-group">
-                <div class="calib-title" data-i18n="summary_spec_title">Specyfikacja Sprzętu</div>
-                <div class="calib-row">
-                    <span data-i18n="summary_straight">Moduł prosty baru (1.5m):</span>
-                    <strong class="stat-val" id="sum-straight">0 szt.</strong>
+            <div class="modal-body summary-modal-body">
+                <div class="calib-group">
+                    <div class="calib-title" data-i18n="summary_spec_title">Specyfikacja Sprzętu</div>
+                    <div class="calib-row">
+                        <span data-i18n="summary_straight">Moduł prosty baru (1.5m):</span>
+                        <strong class="stat-val" id="sum-straight">0 szt.</strong>
+                    </div>
+                    <div class="calib-row">
+                        <span data-i18n="summary_corner">Narożnik 90°:</span>
+                        <strong class="stat-val" id="sum-corners">0 szt.</strong>
+                    </div>
+                    <div class="calib-row">
+                        <span data-i18n="summary_shelf">Regał zaplecza z półkami:</span>
+                        <strong class="stat-val" id="sum-shelves">0 szt.</strong>
+                    </div>
+                    <div class="calib-row">
+                        <span data-i18n="summary_fridge">Lodówka (1.0m):</span>
+                        <strong class="stat-val" id="sum-fridges">0 szt.</strong>
+                    </div>
+                    <div class="calib-row">
+                        <span data-i18n="summary_fridge_slim">Lodówka (0.5m):</span>
+                        <strong class="stat-val" id="sum-fridges-slim">0 szt.</strong>
+                    </div>
+                    <div class="calib-row" style="margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 8px;">
+                        <span style="color: var(--primary);" data-i18n="summary_total_length">Łączna długość frontu baru:</span>
+                        <strong class="stat-val" id="sum-total-length" style="color: var(--primary);">0.0 m</strong>
+                    </div>
                 </div>
-                <div class="calib-row">
-                    <span data-i18n="summary_corner">Narożnik 90°:</span>
-                    <strong class="stat-val" id="sum-corners">0 szt.</strong>
+
+                <div class="calib-group" id="print-spec-group">
+                    <div class="calib-title" data-i18n="summary_print_title">Wymiary grafik do druku</div>
+                    <div id="print-spec-content" class="print-spec-content"></div>
                 </div>
-                <div class="calib-row">
-                    <span data-i18n="summary_shelf">Regał zaplecza z półkami:</span>
-                    <strong class="stat-val" id="sum-shelves">0 szt.</strong>
-                </div>
-                <div class="calib-row">
-                    <span data-i18n="summary_fridge">Lodówka (1.0m):</span>
-                    <strong class="stat-val" id="sum-fridges">0 szt.</strong>
-                </div>
-                <div class="calib-row">
-                    <span data-i18n="summary_fridge_slim">Lodówka (0.5m):</span>
-                    <strong class="stat-val" id="sum-fridges-slim">0 szt.</strong>
-                </div>
-                <div class="calib-row" style="margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 8px;">
-                    <span style="color: var(--primary);" data-i18n="summary_total_length">Łączna długość frontu baru:</span>
-                    <strong class="stat-val" id="sum-total-length" style="color: var(--primary);">0.0 m</strong>
+
+                <div style="display: grid; gap: 8px; margin-top: 12px;">
+                    <button class="btn-tool" id="btn-summary-tech-drawing" style="width: 100%; justify-content: center;" data-i18n="hud_tech_drawing_title">Rysunek techniczny z wymiarami do wydruku</button>
+                    <button class="btn-tool active" id="btn-print-spec" style="width: 100%; justify-content: center;" data-i18n="summary_btn_print">
+                        Karta projektu: drukuj / zapisz PDF
+                    </button>
+                    <button class="btn-tool btn-save-send-cta" id="btn-summary-send" style="width: 100%; justify-content: center;">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="margin-right: 6px;"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+                        <span data-i18n="summary_btn_send">Zapisz i wyślij zapytanie</span>
+                    </button>
                 </div>
             </div>
-
-            <div class="calib-group" id="print-spec-group">
-                <div class="calib-title" data-i18n="summary_print_title">Wymiary grafik do druku</div>
-                <div id="print-spec-content" class="print-spec-content"></div>
-            </div>
-
-            <button class="btn-tool" id="btn-summary-tech-drawing" style="width: 100%; justify-content: center;" data-i18n="hud_tech_drawing_title">Rysunek techniczny z wymiarami do wydruku</button>
-            <button class="btn-tool active" id="btn-print-spec" style="width: 100%; justify-content: center;" data-i18n="summary_btn_print">
-                Karta projektu: drukuj / zapisz PDF
-            </button>
-            <button class="btn-tool btn-save-send-cta" id="btn-summary-send" style="width: 100%; justify-content: center; margin-top: 8px;">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="margin-right: 6px;"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
-                <span data-i18n="summary_btn_send">Zapisz i wyślij zapytanie</span>
-            </button>
-        </div>
-    </div>
-
-    <!-- KREATOR: STOPKA Z NAWIGACJĄ (przenoszona do panelu bieżącego kroku) -->
-    <div class="wizard-footer" id="wizard-footer">
-        <div class="wizard-footer-hint" id="wizard-footer-hint"></div>
-        <div class="wizard-footer-btns">
-            <button type="button" class="btn-tool" id="btn-wizard-prev">&larr; <span data-i18n="wiz_prev">Wstecz</span></button>
-            <button type="button" class="btn-tool active" id="btn-wizard-next"><span id="btn-wizard-next-txt" data-i18n="wiz_next">Dalej</span> &rarr;</button>
         </div>
     </div>
 
@@ -1188,6 +947,6 @@
     <div id="toast-container"></div>
 
     <!-- GŁÓWNY SKRYPT APLIKACJI -->
-    <script type="module" src="js/app.js?v=152"></script>
+    <script type="module" src="js/app.js?v=157"></script>
 </body>
 </html>

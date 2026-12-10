@@ -1,69 +1,84 @@
 /**
- * Tour: złoty dymek-przewodnik. Krok po kroku opowiada, co zrobić w danym dziale konfiguratora.
- * Uruchamia go przycisk „Tutorial” obok „Pomoc”; przy pierwszej wizycie startuje sam.
+ * Interaktywny samouczek krok po kroku z wykrywaniem akcji na żywo na scenie 3D.
+ * Uruchamia się automatycznie przy pierwszej wizycie oraz na żądanie spod przycisku „Tutorial”.
  */
-import { t } from './i18n.js?v=152';
+import { t } from './i18n.js?v=157';
 
 const SEEN_KEY = 'artbar_tour_off';
+const ALWAYS_KEY = 'artbar_tour_always';
 
-// side: left | top | bottom | scene | center; spot: element podświetlany złotą ramką; tab: zakładka kroku do aktywacji
+const TOTAL_STEPS = 8;
+
 const STEPS = [
-    { id: 'welcome', tab: null, spot: null, side: 'center' },
-    { id: 'layouts', tab: 0, spot: '#panel-presets', side: 'left' },
-    { id: 'place', tab: 0, spot: null, side: 'scene' },
-    { id: 'add', tab: 0, spot: '.bottom-controls', side: 'top' },
-    { id: 'edit', tab: 0, spot: null, side: 'scene' },
-    { id: 'graphics', tab: 1, spot: '#panel-branding', side: 'left' },
-    { id: 'led', tab: 2, spot: '#panel-led', side: 'left' },
-    { id: 'send', tab: 3, spot: '#panel-summary', side: 'left' },
-    { id: 'done', tab: null, spot: '#btn-open-tutorial', side: 'bottom' }
+    { id: 'welcome', stepNum: 0, act: null, side: 'center' },
+    { id: 'preset', stepNum: 1, act: 'tour_act_1', side: 'bottom' },
+    { id: 'group_tools', stepNum: 2, act: 'tour_act_1', side: 'scene' },
+    { id: 'subgroup', stepNum: 3, act: 'tour_act_1', side: 'scene' },
+    { id: 'single', stepNum: 4, act: 'tour_act_2', side: 'scene' },
+    { id: 'build_blocks', stepNum: 5, act: 'tour_act_2', side: 'top' },
+    { id: 'graphics', stepNum: 6, act: 'tour_act_3', side: 'left' },
+    { id: 'led', stepNum: 7, act: 'tour_act_3', side: 'left' },
+    { id: 'quote', stepNum: 8, act: 'tour_act_3', side: 'bottom' },
+    { id: 'done', stepNum: TOTAL_STEPS, act: 'tour_act_done', side: 'bottom' }
 ];
 
 export class Tour {
     constructor(app) {
         this.app = app;
         this.index = -1;
-        this.startTab = 0;
+        this.completedStep = false;
+        this.presetGhostPicked = false;
+        this.userToggledAlways = false;
+        this.autoAdvanceTimer = null;
         this.build();
+
         document.getElementById('btn-open-tutorial')?.addEventListener('click', () => this.start());
         window.addEventListener('resize', () => this.active && this.place());
         document.addEventListener('keydown', (e) => {
             if (!this.active) return;
             if (e.key === 'Escape') this.close(true);
-            else if (e.key === 'ArrowRight' || e.key === 'Enter') { if (document.activeElement?.tagName !== 'BUTTON') this.go(1); }
-            else if (e.key === 'ArrowLeft') this.go(-1);
+            else if (e.key === 'ArrowRight' || e.key === 'Enter') {
+                if (document.activeElement?.tagName !== 'BUTTON') this.go(1);
+            } else if (e.key === 'ArrowLeft') {
+                this.go(-1);
+            }
         });
     }
 
     get active() { return this.index >= 0; }
+    get currentStep() { return this.index >= 0 ? STEPS[this.index] : null; }
 
-    /**
-     * Samouczek reaguje na działania użytkownika: wybór układu przenosi do kroku „Postaw go na scenie”,
-     * a postawienie układu do kroku „Dostaw własne elementy”. Dalej przechodzi się przyciskiem „Dalej”.
-     */
-    onAction(action) {
-        if (!this.active) return;
-        const id = STEPS[this.index]?.id;
-        const next = { layouts: 'place', place: 'add' }[action];
-        if (!next) return;
-        // Wybór układu działa także z kroku powitania; postawienie układu przeskakuje też krok „Postaw go”, jeśli ktoś był szybszy
-        const from = action === 'layouts' ? ['welcome', 'layouts'] : ['welcome', 'layouts', 'place'];
-        if (!from.includes(id)) return;
-        clearTimeout(this.autoT);
-        this.autoT = setTimeout(() => {
-            const i = STEPS.findIndex(s => s.id === next);
-            if (this.active && i > this.index) { this.index = i; this.show(); }
-        }, action === 'place' ? 450 : 150);
+    /** Tutorial startuje automatycznie tylko przy pierwszej wizycie, chyba że użytkownik zaznaczył „Pokazuj przy każdym starcie”. */
+    static autoStart() {
+        try {
+            if (localStorage.getItem(ALWAYS_KEY) === '1') return true;
+            return localStorage.getItem(SEEN_KEY) !== '1';
+        } catch (_) {
+            return true;
+        }
     }
 
-    /** Tutorial startuje domyślnie przy każdym wejściu, dopóki użytkownik nie odznaczy „Pokazuj przy starcie”. */
-    static autoStart() { try { return localStorage.getItem(SEEN_KEY) !== '1'; } catch (_) { return true; } }
-    static setAutoStart(on) { try { if (on) localStorage.removeItem(SEEN_KEY); else localStorage.setItem(SEEN_KEY, '1'); } catch (_) {} }
+    static setAlwaysShow(on) {
+        try {
+            if (on) {
+                localStorage.setItem(ALWAYS_KEY, '1');
+                localStorage.removeItem(SEEN_KEY);
+            } else {
+                localStorage.removeItem(ALWAYS_KEY);
+                localStorage.setItem(SEEN_KEY, '1');
+            }
+        } catch (_) {}
+    }
+
+    isCompactViewport() {
+        return this.app?.isCompactViewport ? this.app.isCompactViewport() : window.matchMedia('(max-width: 768px)').matches;
+    }
 
     build() {
         this.ring = document.createElement('div');
         this.ring.className = 'tour-ring';
         this.ring.hidden = true;
+
         this.el = document.createElement('aside');
         this.el.className = 'tour';
         this.el.setAttribute('role', 'dialog');
@@ -71,10 +86,18 @@ export class Tour {
         this.el.hidden = true;
         this.el.innerHTML = `
             <span class="tour-arrow" aria-hidden="true"></span>
-            <div class="tour-kicker"></div>
+            <div class="tour-head">
+                <span class="tour-act"></span>
+                <span class="tour-kicker"></span>
+            </div>
+            <div class="tour-progress" aria-hidden="true"><span class="tour-progress-fill"></span></div>
             <h3 class="tour-title"></h3>
             <p class="tour-text"></p>
-            <label class="tour-auto"><input type="checkbox" checked><span class="tour-auto-box" aria-hidden="true"></span><span class="tour-auto-txt"></span></label>
+            <div class="tour-objective" hidden>
+                <span class="tour-check" aria-hidden="true"></span>
+                <span class="tour-obj-text"></span>
+            </div>
+            <label class="tour-auto"><input type="checkbox"><span class="tour-auto-box" aria-hidden="true"></span><span class="tour-auto-txt"></span></label>
             <div class="tour-foot">
                 <div class="tour-dots" aria-hidden="true"></div>
                 <div class="tour-actions">
@@ -83,115 +106,407 @@ export class Tour {
                     <button type="button" class="tour-next"></button>
                 </div>
             </div>`;
+
         document.body.append(this.ring, this.el);
         this.q = (s) => this.el.querySelector(s);
-        this.q('.tour-dots').innerHTML = STEPS.map(() => '<i></i>').join('');
+        this.q('.tour-dots').innerHTML = STEPS.slice(1, -1).map(() => '<i></i>').join('');
         this.auto = this.q('.tour-auto input');
-        this.auto.addEventListener('change', () => Tour.setAutoStart(this.auto.checked));
+        this.auto.addEventListener('change', () => {
+            this.userToggledAlways = true;
+            Tour.setAlwaysShow(this.auto.checked);
+        });
         this.q('.tour-skip').addEventListener('click', () => this.close(true));
         this.q('.tour-back').addEventListener('click', () => this.go(-1));
         this.q('.tour-next').addEventListener('click', () => this.go(1));
     }
 
     start() {
-        this.startTab = this.app.wizard?.current ?? 0;
+        clearTimeout(this.autoAdvanceTimer);
+        this.completedStep = false;
+        this.presetGhostPicked = false;
+        this.userToggledAlways = false;
         this.index = 0;
         this.show();
     }
 
-    go(d) {
-        const n = this.index + d;
-        if (n < 0) return;
-        if (n >= STEPS.length) { this.close(true); return; }
-        this.index = n;
+    go(delta) {
+        clearTimeout(this.autoAdvanceTimer);
+        const nextIdx = this.index + delta;
+        if (nextIdx < 0) return;
+        if (nextIdx >= STEPS.length) {
+            this.close(true);
+            return;
+        }
+        this.index = nextIdx;
+        this.completedStep = false;
+        this.presetGhostPicked = false;
         this.show();
     }
 
-    close(mark) {
+    finish() {
+        this.close(true);
+    }
+
+    close(markSeen = true) {
+        clearTimeout(this.autoAdvanceTimer);
         if (!this.active) return;
         this.index = -1;
+        this.completedStep = false;
+        this.presetGhostPicked = false;
         this.el.hidden = true;
         this.ring.hidden = true;
-        document.querySelectorAll('.wizard-step.tour-lit').forEach(b => b.classList.remove('tour-lit'));
-        const w = this.app.wizard;
-        if (w && w.current !== this.startTab) w.go(this.startTab);
+        if (markSeen) {
+            try {
+                if (localStorage.getItem(ALWAYS_KEY) !== '1') {
+                    localStorage.setItem(SEEN_KEY, '1');
+                }
+            } catch (_) {}
+        }
+    }
+
+    /** Wywoływane z app.js / BarBuilder.js przy akcjach użytkownika na scenie i w UI. */
+    onAction(action, payload = {}) {
+        if (!this.active) return;
+        const step = STEPS[this.index];
+        if (!step) return;
+
+        // Krok 1: dynamiczne przełączenie podpowiedzi po wyborze presetu przed postawieniem
+        if (step.id === 'preset' && action === 'preset_picked') {
+            this.presetGhostPicked = true;
+            this.updateTexts();
+            this.place();
+            return;
+        }
+
+        // Krok 5: postawienie ghosta pojedynczego modułu aktualizuje reflektor
+        if (step.id === 'build_blocks' && action === 'ghost_changed') {
+            this.place();
+            return;
+        }
+
+        if (this.completedStep) return;
+
+        let matched = false;
+        switch (step.id) {
+            case 'preset':
+                matched = (action === 'preset_placed');
+                break;
+            case 'group_tools':
+                matched = (action === 'arrow_move' && payload.mode === 'group') || (action === 'module_rotated');
+                break;
+            case 'subgroup':
+                matched = (action === 'selection_level' && payload.mode === 'subgroup');
+                break;
+            case 'single':
+                matched = (action === 'selection_level' && payload.mode === 'single');
+                break;
+            case 'build_blocks':
+                matched = (action === 'single_module_placed');
+                break;
+            case 'graphics':
+                matched = (action === 'branding_changed');
+                break;
+            case 'led':
+                matched = (action === 'led_changed');
+                break;
+            case 'quote':
+                matched = (action === 'quote_opened');
+                break;
+            default:
+                break;
+        }
+
+        if (matched) {
+            this.completeMissionAndAdvance();
+        } else if (action === 'selection_level' || action === 'preset_placed') {
+            // Zmiana zaznaczenia może ujawnić kontrolki (#prop-level-tabs) dla spotlightu
+            this.place();
+        }
+    }
+
+    completeMissionAndAdvance() {
+        if (!this.active || this.completedStep) return;
+        this.completedStep = true;
+        const objBox = this.q('.tour-objective');
+        objBox?.classList.add('is-done');
+        const check = this.q('.tour-check');
+        if (check) check.textContent = '✓';
+        const objTxt = this.q('.tour-obj-text');
+        if (objTxt) objTxt.textContent = t('tour_objective_done');
+
+        clearTimeout(this.autoAdvanceTimer);
+        const expectedIdx = this.index;
+        this.autoAdvanceTimer = setTimeout(() => {
+            if (!this.active || this.index !== expectedIdx) return;
+            this.go(1);
+        }, 720);
+    }
+
+    refreshSpot() {
+        if (!this.active) return;
+        this.updateTexts();
+        this.place();
+    }
+
+    resolveSpotSelector(step) {
+        const compact = this.isCompactViewport();
+        const dockCollapsed = document.body.classList.contains('dock-collapsed');
+        const touchMode = !!(this.app?.touchPlacementActive || matchMedia('(pointer: coarse)').matches);
+        const bb = this.app?.barBuilder;
+
+        switch (step.id) {
+            case 'preset':
+                if (bb?.ghostModule && bb?.ghostIsPreset) {
+                    return touchMode ? '#touch-place-confirm' : null;
+                }
+                return '#btn-presets-dropdown';
+            case 'group_tools':
+                return null;
+            case 'subgroup':
+            case 'single':
+                return null;
+            case 'build_blocks':
+                if (bb?.ghostModule && !bb?.ghostIsPreset) {
+                    return touchMode ? '#touch-place-confirm' : null;
+                }
+                return '.bottom-controls';
+            case 'graphics': {
+                if (document.getElementById('modal-catalog')?.classList.contains('visible')) return null;
+                if (dockCollapsed) return compact ? '#btn-inspector-expand' : '#btn-inspector-toggle';
+                if (!bb?.selectedModule) return '#panel-properties';
+                const catBtn = document.getElementById('btn-open-catalog');
+                return (catBtn && catBtn.getClientRects().length) ? '#btn-open-catalog' : '#panel-properties';
+            }
+            case 'led':
+                if (dockCollapsed) return compact ? '#btn-inspector-expand' : '#btn-inspector-toggle';
+                if (!bb?.selectedModule) return '#panel-properties';
+                return '#prop-section-led';
+            case 'quote':
+                if (document.getElementById('panel-summary')?.classList.contains('visible')) return null;
+                return '#btn-open-quote';
+            case 'done':
+                return '#btn-open-tutorial';
+            default:
+                return null;
+        }
+    }
+
+    updateTexts() {
+        const s = STEPS[this.index];
+        if (!s) return;
+        const touchMode = !!(this.app?.touchPlacementActive || matchMedia('(pointer: coarse)').matches);
+        const dockCollapsed = document.body.classList.contains('dock-collapsed');
+        const compact = this.isCompactViewport();
+        const isStep = s.stepNum >= 1 && s.id !== 'done';
+
+        this.q('.tour-act').textContent = s.act ? t(s.act) : t('tour_badge_intro');
+        this.q('.tour-kicker').textContent = isStep
+            ? t('tour_step_of', { n: s.stepNum, total: TOTAL_STEPS })
+            : (s.id === 'done' ? `${TOTAL_STEPS}/${TOTAL_STEPS}` : '');
+
+        const pct = s.id === 'done' ? 100 : (s.stepNum > 0 ? Math.round((s.stepNum / TOTAL_STEPS) * 100) : 0);
+        const fill = this.q('.tour-progress-fill');
+        if (fill) fill.style.width = `${pct}%`;
+        this.q('.tour-progress').hidden = (s.id === 'welcome');
+
+        this.q('.tour-title').textContent = t(`tour_${s.id}_title`);
+
+        let bodyHtml = t(`tour_${s.id}_text`);
+        if (s.id === 'preset' && (this.presetGhostPicked || (this.app?.barBuilder?.ghostModule && this.app?.barBuilder?.ghostIsPreset))) {
+            bodyHtml = t(touchMode ? 'tour_preset_place_touch_text' : 'tour_preset_place_text');
+        } else if ((s.id === 'graphics' || s.id === 'led') && compact && dockCollapsed) {
+            bodyHtml += `<br><span class="tour-hint-inline">${t('tour_open_inspector_hint')}</span>`;
+        }
+        this.q('.tour-text').innerHTML = bodyHtml;
+
+        const objBox = this.q('.tour-objective');
+        if (isStep) {
+            objBox.hidden = false;
+            objBox.classList.toggle('is-done', this.completedStep);
+            this.q('.tour-check').textContent = this.completedStep ? '✓' : '';
+            if (!this.completedStep) {
+                let objKey = `tour_${s.id}_obj`;
+                if (s.id === 'preset' && (this.presetGhostPicked || (this.app?.barBuilder?.ghostModule && this.app?.barBuilder?.ghostIsPreset))) {
+                    objKey = touchMode ? 'tour_preset_obj_place_touch' : 'tour_preset_obj_place';
+                }
+                this.q('.tour-obj-text').textContent = t(objKey);
+            } else {
+                this.q('.tour-obj-text').textContent = t('tour_objective_done');
+            }
+        } else {
+            objBox.hidden = true;
+        }
     }
 
     show() {
         const s = STEPS[this.index];
-        const w = this.app.wizard;
-        if (s.tab != null && w && w.current !== s.tab) w.go(s.tab);
-        const key = `tour_${s.id}`;
-        this.q('.tour-kicker').textContent = t('tour_step_of', { n: this.index + 1, total: STEPS.length });
-        this.q('.tour-title').textContent = t(`${key}_title`);
-        const touchPlacement = s.id === 'place' && (this.app.touchPlacementActive || matchMedia('(pointer: coarse)').matches);
-        this.q('.tour-text').innerHTML = t(touchPlacement ? 'tour_place_touch_text' : `${key}_text`);
-        const last = this.index === STEPS.length - 1;
+        if (!s) return;
+        const wasHidden = this.el.hidden;
+        if (wasHidden) this.el.classList.remove('tour-glide');
+
+        // Przy kroku LED upewnij się, że sekcja jest widoczna w inspektorze
+        if (s.id === 'led' && !document.body.classList.contains('dock-collapsed') && this.app?.barBuilder?.selectedModule) {
+            document.getElementById('prop-section-led')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            setTimeout(() => { if (this.active && this.currentStep?.id === 'led') this.place(); }, 260);
+        }
+
+        this.updateTexts();
+
+        const isWelcome = s.id === 'welcome';
+        const isLast = s.id === 'done';
+
+        this.q('.tour-auto').hidden = !(isWelcome || isLast);
         this.q('.tour-auto-txt').textContent = t('tour_auto');
-        this.auto.checked = Tour.autoStart();
-        this.q('.tour-skip').textContent = t('tour_skip');
-        this.q('.tour-skip').hidden = last;
+        try { this.auto.checked = localStorage.getItem(ALWAYS_KEY) === '1'; } catch (_) { this.auto.checked = false; }
+
+        this.q('.tour-skip').textContent = isWelcome ? t('tour_skip') : t('tour_close');
+        this.q('.tour-skip').hidden = isLast;
         this.q('.tour-back').textContent = t('tour_back');
         this.q('.tour-back').hidden = this.index === 0;
-        this.q('.tour-next').textContent = last ? t('tour_finish') : (this.index === 0 ? t('tour_start') : t('tour_next'));
+        this.q('.tour-next').textContent = isLast
+            ? t('tour_finish')
+            : (isWelcome ? t('tour_start') : (s.id === 'build_blocks' ? t('tour_continue') : t('tour_skip_step')));
+
+        // Kropki postępu dla kroków 1..8
+        const stepIdx = s.stepNum - 1;
         this.el.querySelectorAll('.tour-dots i').forEach((d, i) => {
-            d.classList.toggle('on', i === this.index);
-            d.classList.toggle('done', i < this.index);
+            const done = isLast || i < stepIdx || (i === stepIdx && this.completedStep);
+            d.classList.toggle('done', done);
+            d.classList.toggle('on', !isLast && i === stepIdx);
         });
-        document.querySelectorAll('.wizard-step.tour-lit').forEach(b => b.classList.remove('tour-lit'));
-        if (s.tab != null && s.spot && s.spot.startsWith('#panel')) {
-            document.querySelector(`.wizard-step[data-step="${s.tab}"]`)?.classList.add('tour-lit');
-        }
+        this.q('.tour-dots').hidden = isWelcome;
+
         this.el.hidden = false;
-        this.el.dataset.side = s.side;
-        // Panel pojawia się po przełączeniu kroku; ustawiamy dymek po przeliczeniu układu
-        requestAnimationFrame(() => { this.place(); this.q('.tour-next').focus({ preventScroll: true }); });
+        this.el.dataset.step = s.id;
+        this.el.classList.toggle('tour-is-welcome', isWelcome);
+
+        requestAnimationFrame(() => {
+            this.place();
+            if (wasHidden) requestAnimationFrame(() => this.el.classList.add('tour-glide'));
+            if (isWelcome || isLast) {
+                this.q('.tour-next')?.focus({ preventScroll: true });
+            }
+        });
     }
 
     place() {
         const s = STEPS[this.index];
-        if (!s) return;
-        const el = this.el, arrow = this.q('.tour-arrow');
-        const vw = window.innerWidth, vh = window.innerHeight;
-        const mobile = vw <= 768 || (matchMedia('(pointer: coarse)').matches && vh <= 520);
-        const css = getComputedStyle(document.documentElement);
-        const dockW = mobile ? 0 : (parseFloat(css.getPropertyValue('--dock-w')) || 0);
-        const barH = parseFloat(css.getPropertyValue('--bar-h')) || 56;
-        const spotEl = s.spot ? document.querySelector(s.spot) : null;
-        const r = spotEl && spotEl.getClientRects().length ? spotEl.getBoundingClientRect() : null;
-        if (r) {
-            Object.assign(this.ring.style, { left: `${r.left + 3}px`, top: `${r.top + 3}px`, width: `${r.width - 6}px`, height: `${r.height - 6}px` });
-            this.ring.hidden = false;
-        } else this.ring.hidden = true;
+        if (!s || this.el.hidden) return;
 
-        const bw = el.offsetWidth, bh = el.offsetHeight;
-        const m = 14;
-        let x, y, arrowSide = null, ax = 0;
-        if (mobile) {
-            x = 12; el.style.width = `${vw - 24}px`;
-            y = s.side === 'top' ? Math.max(60, (r ? r.top : vh) - el.offsetHeight - 12) : 96;
-            if (s.side === 'center') y = Math.max(60, (vh - bh) / 2 - 40);
+        const el = this.el;
+        const arrow = this.q('.tour-arrow');
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const compact = this.isCompactViewport();
+        const css = getComputedStyle(document.documentElement);
+        const dockCollapsed = document.body.classList.contains('dock-collapsed');
+        const dockW = compact || dockCollapsed ? 0 : (parseFloat(css.getPropertyValue('--dock-w')) || 312);
+        const barH = parseFloat(css.getPropertyValue('--bar-h')) || 52;
+
+        // Reflektor wokół elementu docelowego
+        const spotSel = this.resolveSpotSelector(s);
+        const spotEl = spotSel ? document.querySelector(spotSel) : null;
+        const r = spotEl && spotEl.getClientRects().length ? spotEl.getBoundingClientRect() : null;
+        if (r && r.width > 0 && r.height > 0) {
+            Object.assign(this.ring.style, {
+                left: `${Math.max(2, r.left - 3)}px`,
+                top: `${Math.max(2, r.top - 3)}px`,
+                width: `${r.width + 6}px`,
+                height: `${r.height + 6}px`
+            });
+            this.ring.hidden = false;
         } else {
-            el.style.width = '';
-            if (s.side === 'center') { x = (vw - dockW - bw) / 2; y = (vh - bh) / 2 - 20; }
-            else if (s.side === 'scene') { x = (vw - dockW - bw) / 2; y = vh - barH - bh - 28; }
-            else if (s.side === 'left' && r) {
-                x = r.left - bw - 18; y = Math.min(Math.max(r.top + 70, 64), vh - barH - bh - 12);
-                arrowSide = 'right'; ax = Math.min(Math.max(70 - (y - (r.top + 70)) , 26), bh - 26);
-                ax = Math.min(Math.max((r.top + 24) - y + 0, 26), bh - 26);
-            } else if (s.side === 'top' && r) {
-                x = Math.min(Math.max(r.left + 60, m), vw - bw - m); y = r.top - bh - 18;
-                arrowSide = 'bottom'; ax = 60;
-            } else if (s.side === 'bottom' && r) {
-                x = Math.min(Math.max(r.left + r.width / 2 - bw + 40, m), vw - bw - m); y = r.bottom + 16;
-                arrowSide = 'top'; ax = Math.min(Math.max(r.left + r.width / 2 - x, 24), bw - 24);
-            } else { x = (vw - dockW - bw) / 2; y = (vh - bh) / 2; }
+            this.ring.hidden = true;
         }
-        x = Math.min(Math.max(x, m), Math.max(m, vw - bw - m));
-        y = Math.min(Math.max(y, m), Math.max(m, vh - bh - m));
-        el.style.left = `${x}px`; el.style.top = `${y}px`;
-        el.dataset.arrow = mobile ? '' : (arrowSide || '');
-        if (arrowSide === 'right') { arrow.style.top = `${ax - 9}px`; arrow.style.left = ''; }
-        else if (arrowSide === 'bottom' || arrowSide === 'top') { arrow.style.left = `${ax - 9}px`; arrow.style.top = ''; }
+
+        const margin = compact ? 8 : 16;
+        if (s.id === 'welcome') {
+            el.classList.remove('tour-hud-bottom');
+            el.dataset.arrow = '';
+            el.style.width = compact ? `${vw - 24}px` : '';
+            const bw = el.offsetWidth;
+            const bh = el.offsetHeight;
+            const x = Math.max(margin, (vw - dockW - bw) / 2);
+            const y = Math.max(margin, (vh - bh) / 2 - 14);
+            el.style.left = `${Math.round(x)}px`;
+            el.style.top = `${Math.round(y)}px`;
+            return;
+        }
+
+        if (compact) {
+            el.dataset.arrow = '';
+            el.style.width = `${vw - 16}px`;
+            const bh = el.offsetHeight;
+            const presetsOpen = !document.getElementById('presets-dropdown-menu')?.hidden;
+            const drawerOpen = !dockCollapsed;
+            const placeBottom = presetsOpen || drawerOpen;
+            el.classList.toggle('tour-hud-bottom', placeBottom);
+            const y = placeBottom
+                ? Math.max(52, vh - barH - bh - 10)
+                : 50;
+            el.style.left = '8px';
+            el.style.top = `${Math.round(y)}px`;
+            return;
+        }
+
+        // Desktop: dymek przemieszcza się bezpośrednio obok elementu, o którym mówi krok
+        el.classList.remove('tour-hud-bottom');
+        el.style.width = '';
+        const bw = el.offsetWidth;
+        const bh = el.offsetHeight;
+        let x, y, arrowSide = '', ax = 0;
+        const ddMenu = document.getElementById('presets-dropdown-menu');
+        const ddOpen = s.id === 'preset' && ddMenu && !ddMenu.hidden;
+        const ghostActive = !!this.app?.barBuilder?.ghostModule;
+
+        if (ddOpen) {
+            const ddR = ddMenu.getBoundingClientRect();
+            if (ddR.left - bw - 18 >= margin) {
+                x = ddR.left - bw - 18;
+                arrowSide = 'right';
+            } else {
+                x = Math.min(ddR.right + 16, Math.max(margin, vw - dockW - bw - margin));
+                arrowSide = 'left';
+            }
+            y = Math.min(Math.max(ddR.top + 8, 58), vh - barH - bh - margin);
+            ax = Math.min(Math.max((ddR.top + 28) - y, 28), bh - 28);
+        } else if (s.side === 'bottom' && r && !ghostActive) {
+            y = r.bottom + 14;
+            x = Math.min(Math.max(r.left + r.width / 2 - bw / 2, margin), Math.max(margin, vw - dockW - bw - margin));
+            arrowSide = 'top';
+            ax = Math.min(Math.max((r.left + r.width / 2) - x, 28), bw - 28);
+        } else if (s.side === 'top' && r) {
+            const anchorEl = document.getElementById('btn-add-straight');
+            const ar = (s.id === 'build_blocks' && anchorEl?.getClientRects().length) ? anchorEl.getBoundingClientRect() : r;
+            y = Math.max(60, r.top - bh - 14);
+            x = Math.min(Math.max(ar.left, margin), Math.max(margin, vw - dockW - bw - margin));
+            arrowSide = 'bottom';
+            ax = Math.min(Math.max((ar.left + ar.width / 2) - x, 28), bw - 28);
+        } else if (s.side === 'left' && r) {
+            x = Math.max(margin, r.left - bw - 18);
+            y = Math.min(Math.max(r.top + r.height / 2 - bh / 2, 60), Math.max(60, vh - barH - bh - margin));
+            arrowSide = 'right';
+            ax = Math.min(Math.max((r.top + r.height / 2) - y, 28), bh - 28);
+        } else {
+            // 'scene' (oraz fallback gdy obiekt ghost jest aktywny na podłodze)
+            x = margin;
+            y = Math.max(62, vh - barH - bh - 16);
+        }
+
+        x = Math.min(Math.max(x, margin), Math.max(margin, vw - bw - margin));
+        y = Math.min(Math.max(y, margin), Math.max(margin, vh - barH - bh - 10));
+        el.style.left = `${Math.round(x)}px`;
+        el.style.top = `${Math.round(y)}px`;
+        el.dataset.arrow = arrowSide;
+        if (arrow) {
+            if (arrowSide === 'right' || arrowSide === 'left') {
+                arrow.style.top = `${Math.round(ax - 8)}px`;
+                arrow.style.left = '';
+                arrow.style.bottom = '';
+            } else if (arrowSide === 'top' || arrowSide === 'bottom') {
+                arrow.style.left = `${Math.round(ax - 8)}px`;
+                arrow.style.top = '';
+            }
+        }
     }
 }

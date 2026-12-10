@@ -1,18 +1,18 @@
 import * as THREE from 'three';
 window.THREE = THREE;
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js?v=152';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js?v=157';
 
-import { ModelRegistry } from './ModelRegistry.js?v=152';
-import { BarBuilder } from './BarBuilder.js?v=152';
-import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=152';
-import { LedManager } from './LedManager.js?v=152';
-import { Tour } from './Tour.js?v=152';
-import { CalibrationTool } from './CalibrationTool.js?v=152';
-import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=152';
-import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=152';
-import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=152';
-import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=152';
-import { Wizard } from './Wizard.js?v=152';
+import { ModelRegistry } from './ModelRegistry.js?v=157';
+import { BarBuilder } from './BarBuilder.js?v=157';
+import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=157';
+import { LedManager } from './LedManager.js?v=157';
+import { Tour } from './Tour.js?v=157';
+import { CalibrationTool } from './CalibrationTool.js?v=157';
+import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=157';
+import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=157';
+import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=157';
+import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=157';
+import { Wizard } from './Wizard.js?v=157';
 
 // Natychmiastowa inicjalizacja wielojęzyczności przy ładowaniu modułu
 initI18n();
@@ -73,6 +73,11 @@ class ArtbarApp {
             this.updateModuleGraphicUI();
             this.syncSelectionPulse();
             this.requestRender();
+            this.tour?.onAction('selection_level', {
+                mode: this.barBuilder.selectionMode,
+                subgroup: this.barBuilder.selectionSubgroup,
+                hasSelection: !!this.barBuilder.selectedModule
+            });
         };
 
         // Automatyczne wykrywanie modułów: wygląd i LED są przypisane do numeru układu
@@ -342,9 +347,9 @@ class ArtbarApp {
                 overlay.style.opacity = '0';
                 setTimeout(() => overlay.style.display = 'none', 400);
             }
-            // Start kreatora: krok 1 (Układ) z zaznaczonym układem prostym
+            // Oznacz układ prosty jako domyślną sugestię
             this.wizard?.markPreset('straight');
-            this.wizard?.go(0, { keepHelp: true });
+            this.syncPropertiesUI();
         }
     }
 
@@ -374,6 +379,7 @@ class ArtbarApp {
             this.updateTouchPlacement(isGhostActive);
             this.updateEmptyState();
             this.requestRender();
+            this.tour?.onAction('ghost_changed', { active: isGhostActive });
         };
 
         // Klawisze skrótów
@@ -385,9 +391,13 @@ class ArtbarApp {
                 if (this.barBuilder.ghostModule) {
                     this.barBuilder.rotateGhost();
                 } else if (e.shiftKey) {
-                    this.barBuilder.rotateSelectedGroup();
+                    if (this.barBuilder.rotateSelectedGroup() > 0) {
+                        this.tour?.onAction('module_rotated', { mode: this.barBuilder.selectionMode });
+                    }
                 } else {
-                    this.barBuilder.rotateSelected();
+                    if (this.barBuilder.rotateSelected()) {
+                        this.tour?.onAction('module_rotated', { mode: this.barBuilder.selectionMode });
+                    }
                 }
                 this.requestRender({ shadows: true, lights: true });
             } else if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -403,6 +413,22 @@ class ArtbarApp {
                     this.showToast(t('toast_module_removed'));
                 }
             } else if (e.key === 'Escape') {
+                const catalogModal = document.getElementById('modal-catalog');
+                if (catalogModal && catalogModal.classList.contains('visible')) {
+                    catalogModal.classList.remove('visible');
+                    return;
+                }
+                const summaryModal = document.getElementById('panel-summary');
+                if (summaryModal && summaryModal.classList.contains('visible')) {
+                    summaryModal.classList.remove('visible');
+                    return;
+                }
+                const presetsDropdown = document.getElementById('presets-dropdown-menu');
+                if (presetsDropdown && !presetsDropdown.hidden) {
+                    presetsDropdown.hidden = true;
+                    document.getElementById('btn-presets-dropdown')?.setAttribute('aria-expanded', 'false');
+                    return;
+                }
                 const modalHelp = document.getElementById('modal-help');
                 if (modalHelp && modalHelp.classList.contains('visible')) {
                     if (this.closeHelpModal) this.closeHelpModal();
@@ -464,6 +490,14 @@ class ArtbarApp {
         } else {
             this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
             this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            if (!this.touchDrag && this.barBuilder.moveGizmo?.visible) {
+                const hoverArrow = this.hitTestMoveGizmoArrow(e);
+                if (hoverArrow !== this.barBuilder.activeMoveArrow) {
+                    this.barBuilder.setActiveMoveArrow(hoverArrow);
+                    this.requestRender();
+                }
+                this.canvas.style.cursor = hoverArrow ? 'grab' : '';
+            }
         }
     }
 
@@ -583,9 +617,9 @@ class ArtbarApp {
             this.touchPlacementActive = false;
             this.touchDrag = null;
             this.barBuilder.highlightGhost = false;
-            this.barBuilder.setMoveGizmoVisible(false);
             this.stopTouchNudge();
         }
+        this.barBuilder.setMoveGizmoVisible((!!hasPreview && !!this.touchPlacementActive) || (!hasPreview && !!this.barBuilder.selectedModule));
         document.getElementById('touch-placement').hidden = !this.touchPlacementActive;
         document.body.classList.toggle('touch-placement-active', !!this.touchPlacementActive);
         this.syncTouchPlacementSnapState();
@@ -593,15 +627,28 @@ class ArtbarApp {
     }
 
     startArrowInteraction(e, hitArrow) {
-        if (!this.barBuilder.ghostModule) return;
+        const isGhost = !!this.barBuilder.ghostModule;
+        const isSelected = !isGhost && !!this.barBuilder.selectedModule;
+        if (!isGhost && !isSelected) return;
         const hitFloor = this.getFloorPointFromEvent(e);
         if (!hitFloor) return;
         if (e.pointerType === 'touch') this.touchPointers.add(e.pointerId);
         try { this.canvas.setPointerCapture?.(e.pointerId); } catch (_) {}
+        if (e.pointerType !== 'touch') this.canvas.style.cursor = 'grabbing';
 
-        const startGhostPos = this.barBuilder.ghostModule.position.clone();
+        const startGhostPos = isGhost ? this.barBuilder.ghostModule.position.clone() : null;
+        let startPositions = null;
+        if (isSelected) {
+            startPositions = new Map();
+            this.barBuilder.getSelectedMoveTargets().forEach(m => {
+                if (m?.mesh) startPositions.set(m, m.mesh.position.clone());
+            });
+        }
+
+        const stepSize = e.shiftKey ? 0.0625 : 0.25;
         this.touchDrag = {
             pointerId: e.pointerId,
+            kind: isGhost ? 'ghost' : 'selected',
             mode: 'axis',
             axis: hitArrow.userData.axis.clone(),
             arrow: hitArrow,
@@ -609,23 +656,25 @@ class ArtbarApp {
             startY: e.clientY,
             startFloor: hitFloor.clone(),
             startGhostPos,
+            startPositions,
             moved: false,
             holdStepped: false,
             maxScreenDist: 0,
             startedAt: performance.now()
         };
         this.barBuilder.setActiveMoveArrow(hitArrow);
+        this.requestRender();
         this.stopArrowHold();
         this.arrowHoldDelay = setTimeout(() => {
             if (!this.touchDrag || this.touchDrag.pointerId !== e.pointerId || this.touchDrag.moved) return;
             this.touchDrag.holdStepped = true;
-            this.nudgeGhostByAxis(this.touchDrag.axis, 0.25);
+            this.nudgeActiveByAxis(this.touchDrag.axis, stepSize);
             this.arrowHoldRepeat = setInterval(() => {
                 if (!this.touchDrag || this.touchDrag.pointerId !== e.pointerId || this.touchDrag.moved) {
                     this.stopArrowHold();
                     return;
                 }
-                this.nudgeGhostByAxis(this.touchDrag.axis, 0.25);
+                this.nudgeActiveByAxis(this.touchDrag.axis, stepSize);
             }, 140);
         }, 320);
     }
@@ -636,7 +685,8 @@ class ArtbarApp {
         if (document.getElementById('modal-help')?.classList.contains('visible') ||
             document.getElementById('modal-save-send')?.classList.contains('visible')) return;
         if (e.pointerType === 'touch' && this.barBuilder.ghostModule) this.updateTouchPlacement(true);
-        if (!this.touchPlacementActive || !e.isPrimary || !this.barBuilder.ghostModule) return;
+        if (!e.isPrimary || (!this.barBuilder.selectedModule && !(this.touchPlacementActive && this.barBuilder.ghostModule))) return;
+        if (!this.barBuilder.moveGizmo?.visible) return;
         if (e.button !== 0 && e.pointerType !== 'touch') return;
         if (e.pointerType === 'touch' && this.touchPointers.size > 0) return;
 
@@ -665,11 +715,33 @@ class ArtbarApp {
 
     nudgeGhostByAxis(worldAxis, step = 0.25) {
         const preview = this.barBuilder.ghostModule;
-        if (!this.touchPlacementActive || !preview) return;
+        if (!preview) return;
         const fromPos = preview.position.clone();
         const point = fromPos.clone().addScaledVector(worldAxis, step);
         this.barBuilder.updateGhost(point, false, { nudgeFrom: fromPos });
         this.syncTouchPlacementSnapState();
+        this.requestRender();
+    }
+
+    nudgeActiveByAxis(worldAxis, step = 0.25) {
+        if (this.barBuilder.ghostModule) {
+            this.nudgeGhostByAxis(worldAxis, step);
+            return;
+        }
+        const sel = this.barBuilder.selectedModule;
+        if (!sel || !sel.mesh) return;
+        const startPositions = new Map();
+        this.barBuilder.getSelectedMoveTargets().forEach(m => {
+            if (m?.mesh) startPositions.set(m, m.mesh.position.clone());
+        });
+        const fromPos = sel.mesh.position.clone();
+        const rawDelta = worldAxis.clone().multiplyScalar(step);
+        this.barBuilder.moveSelectedTo(startPositions, rawDelta, {
+            snap: step,
+            allowSocketSnap: this.barBuilder.selectionMode === 'single',
+            nudgeFrom: fromPos
+        });
+        this.requestRender({ shadows: true, lights: true });
     }
 
     commitPlacement() {
@@ -683,11 +755,11 @@ class ArtbarApp {
         else if (e.pointerType === 'mouse' && performance.now() - (this.lastTouchTime || 0) < 600) return;
         // Po wykryciu gestu wielodotykowego pozostały palec też nie steruje podglądem modułu.
         if (e.pointerType === 'touch' && this.pointerDownPos?.id !== e.pointerId && this.touchDrag?.pointerId !== e.pointerId) return;
-        if (this.touchPlacementActive) {
-            if (!this.touchDrag || this.touchDrag.mode !== 'axis' || this.touchDrag.pointerId !== e.pointerId) return;
+        if (this.touchDrag && this.touchDrag.mode === 'axis' && this.touchDrag.pointerId === e.pointerId) {
             const screenDist = Math.hypot(e.clientX - this.touchDrag.startX, e.clientY - this.touchDrag.startY);
             this.touchDrag.maxScreenDist = Math.max(this.touchDrag.maxScreenDist, screenDist);
-            if (!this.touchDrag.moved && screenDist < 14) return;
+            const dragThreshold = e.pointerType === 'touch' ? 14 : 6;
+            if (!this.touchDrag.moved && screenDist < dragThreshold) return;
             this.stopArrowHold();
             this.touchDrag.moved = true;
 
@@ -695,11 +767,24 @@ class ArtbarApp {
             if (!curFloor) return;
             const delta = curFloor.clone().sub(this.touchDrag.startFloor);
             const along = delta.dot(this.touchDrag.axis);
-            const target = this.touchDrag.startGhostPos.clone().addScaledVector(this.touchDrag.axis, along);
-            this.barBuilder.updateGhost(target, false);
-            this.syncTouchPlacementSnapState();
+
+            if (this.touchDrag.kind === 'ghost' && this.barBuilder.ghostModule) {
+                const target = this.touchDrag.startGhostPos.clone().addScaledVector(this.touchDrag.axis, along);
+                this.barBuilder.updateGhost(target, !!e.shiftKey);
+                this.syncTouchPlacementSnapState();
+                this.requestRender();
+            } else if (this.touchDrag.kind === 'selected' && this.barBuilder.selectedModule) {
+                const rawDelta = this.touchDrag.axis.clone().multiplyScalar(along);
+                const snap = e.shiftKey ? 0.0625 : 0.25;
+                this.barBuilder.moveSelectedTo(this.touchDrag.startPositions, rawDelta, {
+                    snap,
+                    allowSocketSnap: this.barBuilder.selectionMode === 'single' && !e.shiftKey
+                });
+                this.requestRender({ shadows: true, lights: true });
+            }
             return;
         }
+        if (this.touchPlacementActive) return;
 
         // Jeśli palec przemieścił się o więcej niż 12px, anuluj długie dotknięcie (użytkownik obraca kamerę)
         if (this.longPressTimer) {
@@ -718,6 +803,7 @@ class ArtbarApp {
             this.stopArrowHold();
             this.touchDrag = null;
             this.barBuilder.setActiveMoveArrow(null);
+            this.canvas.style.cursor = '';
             this.requestRender();
         }
         if (this.pointerDownPos?.id === e.pointerId) {
@@ -740,8 +826,13 @@ class ArtbarApp {
             if (this.touchPointers.size > 1) {
                 this.stopArrowHold();
                 if (this.touchDrag && (!this.touchDrag.moved || (performance.now() - this.touchDrag.startedAt < 180 && this.touchDrag.maxScreenDist < 24))) {
-                    this.barBuilder.updateGhost(this.touchDrag.startGhostPos, false);
-                    this.syncTouchPlacementSnapState();
+                    if (this.touchDrag.kind === 'ghost' && this.touchDrag.startGhostPos) {
+                        this.barBuilder.updateGhost(this.touchDrag.startGhostPos, false);
+                        this.syncTouchPlacementSnapState();
+                    } else if (this.touchDrag.kind === 'selected' && this.touchDrag.startPositions) {
+                        this.barBuilder.moveSelectedTo(this.touchDrag.startPositions, new THREE.Vector3(0, 0, 0), { snap: 0.001, allowSocketSnap: false });
+                        this.requestRender({ shadows: true, lights: true });
+                    }
                 }
                 this.touchDrag = null;
                 this.barBuilder.setActiveMoveArrow(null);
@@ -782,11 +873,23 @@ class ArtbarApp {
         this.onPointerCancel(e);
 
         if (activeDrag && activeDrag.mode === 'axis') {
-            if (!activeDrag.holdStepped && this.barBuilder.ghostModule &&
-                this.barBuilder.ghostModule.position.distanceTo(activeDrag.startGhostPos) < 0.01) {
-                this.nudgeGhostByAxis(activeDrag.axis, 0.25);
-                this.barBuilder.setActiveMoveArrow(activeDrag.arrow);
-                setTimeout(() => { if (!this.touchDrag) this.barBuilder.setActiveMoveArrow(null); }, 120);
+            if (activeDrag.kind === 'ghost') {
+                if (!activeDrag.holdStepped && this.barBuilder.ghostModule &&
+                    this.barBuilder.ghostModule.position.distanceTo(activeDrag.startGhostPos) < 0.01) {
+                    this.nudgeGhostByAxis(activeDrag.axis, e.shiftKey ? 0.0625 : 0.25);
+                    this.barBuilder.setActiveMoveArrow(activeDrag.arrow);
+                    this.requestRender();
+                    setTimeout(() => { if (!this.touchDrag) { this.barBuilder.setActiveMoveArrow(null); this.requestRender(); } }, 120);
+                }
+            } else if (activeDrag.kind === 'selected' && this.barBuilder.selectedModule) {
+                if (!activeDrag.holdStepped && !activeDrag.moved) {
+                    this.nudgeActiveByAxis(activeDrag.axis, e.shiftKey ? 0.0625 : 0.25);
+                    this.barBuilder.setActiveMoveArrow(activeDrag.arrow);
+                    setTimeout(() => { if (!this.touchDrag) { this.barBuilder.setActiveMoveArrow(null); this.requestRender(); } }, 120);
+                }
+                this.barBuilder.finishSelectedMove();
+                this.requestRender({ shadows: true, lights: true });
+                this.tour?.onAction('arrow_move', { mode: this.barBuilder.selectionMode });
             }
             return;
         }
@@ -797,15 +900,19 @@ class ArtbarApp {
         // Tylko LPM (przycisk 0) lub dotyk
         if (e.button !== 0 && e.pointerType !== 'touch') return;
 
-        // Jeśli modal pomocy lub formularza jest otwarty, ignoruj interakcje ze sceną
-        if (document.getElementById('modal-help')?.classList.contains('visible') || 
-            document.getElementById('modal-save-send')?.classList.contains('visible')) return;
+        // Jeśli modal pomocy, katalogu, wyceny lub formularza jest otwarty, ignoruj interakcje ze sceną
+        if (document.getElementById('modal-help')?.classList.contains('visible') ||
+            document.getElementById('modal-save-send')?.classList.contains('visible') ||
+            document.getElementById('modal-catalog')?.classList.contains('visible') ||
+            document.getElementById('panel-summary')?.classList.contains('visible')) return;
 
         // Jeśli kliknięto w elementy UI, ignoruj
-        if (e.target.closest('.top-header') || e.target.closest('.top-actions') || 
-            e.target.closest('.bottom-controls') || e.target.closest('.side-panel') || 
+        if (e.target.closest('.top-header') || e.target.closest('.top-actions') ||
+            e.target.closest('.bottom-controls') || e.target.closest('.side-panel') ||
+            e.target.closest('.prop-inspector') || e.target.closest('.prop-expand-pill') ||
+            e.target.closest('.presets-dropdown-menu') ||
             e.target.closest('#context-menu') || e.target.closest('#radial-action-menu') ||
-            e.target.closest('.modal-overlay')) {
+            e.target.closest('.modal-overlay') || e.target.closest('.tour')) {
             return;
         }
 
@@ -856,7 +963,29 @@ class ArtbarApp {
 
             const foundModule = this.barBuilder.modules.find(m => m.mesh === hit);
             if (foundModule) {
-                this.barBuilder.selectModule(foundModule);
+                const members = this.barBuilder.getGroupMembers(foundModule);
+                const subMembers = this.barBuilder.getSubgroupMembers(foundModule);
+                const currentSel = this.barBuilder.selectedModule;
+                const sameGroup = !!(currentSel && members.includes(currentSel));
+                const sameSubgroup = !!(sameGroup && this.barBuilder.selectionMode === 'subgroup' &&
+                    this.barBuilder.selectionSubgroup === this.barBuilder.getSubgroupTypeFor(foundModule));
+                let nextMode = 'single';
+                if (members.length > 1) {
+                    if (!sameGroup) {
+                        nextMode = 'group'; // 1. kliknięcie: cały moduł
+                    } else if (this.barBuilder.selectionMode === 'group') {
+                        nextMode = (subMembers.length > 1 && subMembers.length < members.length) ? 'subgroup' : 'single'; // 2. kliknięcie: podgrupa (bary / zaplecze)
+                    } else if (this.barBuilder.selectionMode === 'subgroup') {
+                        if (!sameSubgroup && subMembers.length > 1 && subMembers.length < members.length) {
+                            nextMode = 'subgroup'; // Zmiana podgrupy na drugą w tym samym module
+                        } else {
+                            nextMode = 'single'; // 3. kliknięcie: pojedynczy obiekt
+                        }
+                    } else {
+                        nextMode = 'single';
+                    }
+                }
+                this.barBuilder.selectModule(foundModule, nextMode);
                 return;
             }
         }
@@ -1019,7 +1148,9 @@ class ArtbarApp {
         if (!item) return;
 
         if (item.action === 'rotate') {
-            this.barBuilder.rotateSelected();
+            if (this.barBuilder.rotateSelected()) {
+                this.tour?.onAction('module_rotated', { mode: this.barBuilder.selectionMode });
+            }
             return;
         }
         if (item.action === 'delete') {
@@ -1034,6 +1165,7 @@ class ArtbarApp {
             const { parentModule, socketDef } = this.activeSocketClickContext;
             const newMod = this.barBuilder.attachModuleToSocket(parentModule, socketDef, modelKey);
             this.showToast(t('toast_module_snapped'));
+            if (newMod) this.tour?.onAction('single_module_placed', { via: 'socket' });
         } else {
             // Uruchomienie trybu przyklejonego do kursora z automatycznym magnetycznym przyciąganiem do gniazd
             this.barBuilder.startGhost(modelKey);
@@ -1187,32 +1319,18 @@ class ArtbarApp {
 
         document.getElementById('radial-btn-rotate')?.addEventListener('click', (e) => {
             e.stopPropagation();
-            this.barBuilder.rotateSelected();
+            if (this.barBuilder.rotateSelected()) {
+                this.tour?.onAction('module_rotated', { mode: this.barBuilder.selectionMode });
+            }
             this.showToast(t('toast_rotated'));
         });
 
         document.getElementById('radial-btn-rotate-all')?.addEventListener('click', (e) => {
             e.stopPropagation();
             const count = this.barBuilder.rotateSelectedGroup();
-            if (count > 0) this.showToast(t('toast_rotated_all', { count }));
-        });
-
-        document.getElementById('radial-btn-move')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const picked = this.barBuilder.pickupModule();
-            if (picked) {
-                this.hideRadialMenu();
-                if (!this.touchPlacementActive) this.showToast(t('toast_move_single'));
-            }
-        });
-
-        document.getElementById('radial-btn-move-all')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const picked = this.barBuilder.pickupGroup();
-            if (picked) {
-                this.hideRadialMenu();
-                const count = picked.modules ? picked.modules.length : 1;
-                if (!this.touchPlacementActive) this.showToast(t('toast_move_all', { count }));
+            if (count > 0) {
+                this.tour?.onAction('module_rotated', { mode: this.barBuilder.selectionMode });
+                this.showToast(t('toast_rotated_all', { count }));
             }
         });
 
@@ -1356,13 +1474,58 @@ class ArtbarApp {
             reader.readAsText(file);
         });
 
-        // Panele boczne
-        this.setupSidePanel('btn-open-presets', 'panel-presets');
-        this.setupSidePanel('btn-open-branding', 'panel-branding');
-        this.setupSidePanel('btn-open-led', 'panel-led');
-        this.setupSidePanel('btn-open-scene-settings', 'panel-scene-settings');
+        // Górny dropdown "Gotowe układy" + przycisk "Wycena" + panel Admin Kalibracji
         this.setupSidePanel('btn-open-calib', 'panel-calibration');
-        this.setupSidePanel('btn-open-summary', 'panel-summary');
+
+        const presetsBtn = document.getElementById('btn-presets-dropdown');
+        const presetsMenu = document.getElementById('presets-dropdown-menu');
+        const setPresetsOpen = (open) => {
+            if (!presetsMenu || !presetsBtn) return;
+            presetsMenu.hidden = !open;
+            presetsBtn.setAttribute('aria-expanded', String(open));
+            this.tour?.refreshSpot?.();
+        };
+        presetsBtn?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            document.getElementById('more-menu')?.classList.remove('open');
+            setPresetsOpen(presetsMenu.hidden);
+        });
+        document.getElementById('btn-empty-presets')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            setPresetsOpen(true);
+        });
+        document.addEventListener('click', (e) => {
+            if (presetsMenu && !presetsMenu.hidden && !presetsMenu.contains(e.target) && e.target !== presetsBtn && e.target !== document.getElementById('btn-empty-presets')) {
+                setPresetsOpen(false);
+            }
+        });
+
+        const summaryModal = document.getElementById('panel-summary');
+        const openQuoteModal = () => {
+            setPresetsOpen(false);
+            this.renderPrintSpec();
+            summaryModal?.classList.add('visible');
+            this.tour?.onAction('quote_opened');
+        };
+        document.getElementById('btn-open-quote')?.addEventListener('click', openQuoteModal);
+        document.getElementById('btn-close-summary')?.addEventListener('click', () => summaryModal?.classList.remove('visible'));
+        summaryModal?.addEventListener('click', (e) => {
+            if (e.target === summaryModal) summaryModal.classList.remove('visible');
+        });
+        document.getElementById('btn-summary-send')?.addEventListener('click', () => {
+            summaryModal?.classList.remove('visible');
+        });
+
+        // Skrót "Scena i światło" z menu Więcej otwiera i przewija akordeon w inspektorze Właściwości
+        document.getElementById('btn-open-scene-settings')?.addEventListener('click', () => {
+            this.wizard?.toggleDock?.(false);
+            const acc = document.getElementById('prop-section-scene');
+            if (acc) {
+                acc.hidden = false;
+                acc.open = true;
+                setTimeout(() => acc.scrollIntoView({ behavior: 'smooth', block: 'end' }), 80);
+            }
+        });
 
         // Modal pomocy i instrukcji
         this.setupHelpModal();
@@ -1374,155 +1537,119 @@ class ArtbarApp {
         document.querySelectorAll('.preset-card').forEach(card => {
             card.addEventListener('click', () => {
                 const preset = card.dataset.preset;
+                setPresetsOpen(false);
                 if (preset === 'empty') {
                     this.barBuilder.clearScene();
                     this.showToast(t('toast_scene_cleared'));
                 } else if (this.barBuilder.startPresetGhost(preset)) {
-                    // Układ dołącza do kursora: klient stawia go gdzie chce i może dodać kolejny
                     if (!this.touchPlacementActive) this.showToast(t('toast_preset_ghost', { name: card.querySelector('.preset-name').textContent }));
-                    this.tour?.onAction('layouts');
-                    if (this.isCompactViewport()) this.wizard?.hidePanels();
+                    this.tour?.onAction('preset_picked', { preset });
                 }
                 this.wizard?.markPreset(preset);
             });
         });
 
         // ==========================================
-        // TŁO PANORAMICZNE (materiał 'front')
+        // PRAWY INSPEKTOR: GRAFIKA I FRONTY + KATALOG POPUP
         // ==========================================
-        const togglePanorama = document.getElementById('toggle-panorama-enable');
-        togglePanorama?.addEventListener('change', (e) => {
-            this.brandingManager.setBackgroundEnabled(e.target.checked);
-            if (e.target.checked) {
-                this.showToast(t('toast_pano_enabled'));
-            } else {
-                this.showToast(t('toast_pano_disabled'));
+        document.getElementById('btn-prop-scope-reset')?.addEventListener('click', () => {
+            const scope = this.getActivePropertyScope();
+            this.brandingManager.resetScopeLook(scope);
+            this.ledManager.resetScopeLed(scope);
+            this.syncPropertiesUI();
+            this.showToast('Przywrócono domyślne ustawienia zaznaczenia.');
+        });
+
+        const catalogModal = document.getElementById('modal-catalog');
+        document.getElementById('btn-open-catalog')?.addEventListener('click', () => {
+            this.syncPropertiesUI();
+            catalogModal?.classList.add('visible');
+            this.tour?.refreshSpot?.();
+        });
+        document.getElementById('btn-close-catalog')?.addEventListener('click', () => {
+            catalogModal?.classList.remove('visible');
+            this.tour?.refreshSpot?.();
+        });
+        catalogModal?.addEventListener('click', (e) => {
+            if (e.target === catalogModal) {
+                catalogModal.classList.remove('visible');
+                this.tour?.refreshSpot?.();
             }
         });
 
-        // Wybór trybu mapowania (ciągły pas vs powtarzanie modułu)
-        const btnModeChain = document.getElementById('btn-mode-chain');
-        const btnModeRepeat = document.getElementById('btn-mode-repeat');
-        const sliderPanoSpan = document.getElementById('slider-panorama-span');
-        const valPanoSpan = document.getElementById('val-panorama-span');
-        const rowPanoSpan = document.getElementById('row-panorama-span');
-
-        const sliderPanoShelfSpan = document.getElementById('slider-panorama-shelf-span');
-        const valPanoShelfSpan = document.getElementById('val-panorama-shelf-span');
-        const rowPanoShelfSpan = document.getElementById('row-panorama-shelf-span');
-
-        btnModeChain?.addEventListener('click', () => {
-            btnModeChain.classList.add('active');
-            btnModeRepeat?.classList.remove('active');
-            if (rowPanoSpan) rowPanoSpan.style.display = 'flex';
-            if (rowPanoShelfSpan) rowPanoShelfSpan.style.display = 'flex';
-            this.brandingManager.setBackgroundMode('chain');
-            this.showToast(t('toast_pano_chain'));
-        });
-
-        btnModeRepeat?.addEventListener('click', () => {
-            btnModeRepeat.classList.add('active');
-            btnModeChain?.classList.remove('active');
-            if (rowPanoSpan) rowPanoSpan.style.display = 'none';
-            if (rowPanoShelfSpan) rowPanoShelfSpan.style.display = 'none';
-            this.brandingManager.setBackgroundMode('repeat');
-            this.showToast(t('toast_pano_repeat'));
-        });
-
-        sliderPanoSpan?.addEventListener('input', (e) => {
-            const span = parseInt(e.target.value, 10);
-            if (valPanoSpan) valPanoSpan.textContent = formatBarSpan(span);
-            this.brandingManager.setBackgroundSpan(span);
-        });
-
-        sliderPanoShelfSpan?.addEventListener('input', (e) => {
-            const span = parseInt(e.target.value, 10);
-            if (valPanoShelfSpan) valPanoShelfSpan.textContent = formatShelfSpan(span);
-            this.brandingManager.setShelfSpan(span);
-        });
-
-        // Wybór z gotowych wzorów (karty miniatur)
-        const presetCards = document.querySelectorAll('.panorama-card');
+        const presetCards = document.querySelectorAll('#modal-catalog .panorama-card');
         presetCards.forEach(card => {
             card.addEventListener('click', () => {
                 const presetId = card.dataset.preset;
-                presetCards.forEach(c => c.classList.remove('active'));
-                card.classList.add('active');
-
-                if (togglePanorama && !togglePanorama.checked) {
-                    togglePanorama.checked = true;
-                }
-
-                this.brandingManager.setBackgroundPreset(presetId, () => {
+                const scope = this.getActivePropertyScope();
+                this.brandingManager.applyCatalogPresetToScope(presetId, scope, () => {
                     const title = card.querySelector('.panorama-title')?.textContent || presetId;
+                    this.syncPropertiesUI();
                     this.showToast(t('toast_pano_applied', { name: title }));
+                    this.tour?.onAction('branding_changed', { source: 'catalog' });
                 });
+                catalogModal?.classList.remove('visible');
+                this.tour?.refreshSpot?.();
             });
         });
 
-        // Wgranie własnego pliku tła panoramicznego
-        const panoDropzone = document.getElementById('panorama-dropzone');
-        const panoFileInput = document.getElementById('panorama-file-input');
-        panoDropzone?.addEventListener('click', () => panoFileInput?.click());
-
-        panoFileInput?.addEventListener('change', (e) => {
-            if (e.target.files && e.target.files[0]) {
-                this.handlePanoramaFile(e.target.files[0]);
+        const propFileInput = document.getElementById('prop-graphic-file-input');
+        document.getElementById('btn-prop-upload-graphic')?.addEventListener('click', () => {
+            if (propFileInput) {
+                propFileInput.value = '';
+                propFileInput.click();
             }
         });
-
-        panoDropzone?.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            panoDropzone.style.borderColor = '#FACB7D';
-        });
-        panoDropzone?.addEventListener('dragleave', () => {
-            panoDropzone.style.borderColor = '';
-        });
-        panoDropzone?.addEventListener('drop', (e) => {
-            e.preventDefault();
-            panoDropzone.style.borderColor = '';
-            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-                this.handlePanoramaFile(e.dataTransfer.files[0]);
-            }
+        propFileInput?.addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            const scope = this.getActivePropertyScope();
+            this.brandingManager.applyUploadedFileToScope(file, scope, () => {
+                this.syncPropertiesUI();
+                this.showToast(t('toast_pano_custom_loaded'));
+                this.tour?.onAction('branding_changed', { source: 'upload' });
+            });
         });
 
-        // Reset tła panoramicznego do domyślnego materiału
-        document.getElementById('btn-reset-panorama')?.addEventListener('click', () => {
-            this.brandingManager.resetBackgroundGraphic();
-            if (togglePanorama) togglePanorama.checked = false;
-            presetCards.forEach(c => c.classList.remove('active'));
+        document.getElementById('btn-prop-reset-graphic')?.addEventListener('click', () => {
+            const scope = this.getActivePropertyScope();
+            this.brandingManager.resetScopeLook(scope);
+            this.syncPropertiesUI();
             this.showToast(t('toast_pano_reset'));
         });
 
-        // Synchronizacja UI przy zmianie stanu tła
-        this.brandingManager.onBackgroundChanged = (bg) => {
-            if (togglePanorama) togglePanorama.checked = bg.enabled;
-            presetCards.forEach(c => {
-                c.classList.toggle('active', c.dataset.preset === bg.presetId);
+        document.getElementById('btn-prop-mode-chain')?.addEventListener('click', () => {
+            this.brandingManager.setPanoramaModeForScope('chain', this.getActivePropertyScope());
+            this.showToast(t('toast_pano_chain'));
+        });
+        document.getElementById('btn-prop-mode-repeat')?.addEventListener('click', () => {
+            this.brandingManager.setPanoramaModeForScope('repeat', this.getActivePropertyScope());
+            this.showToast(t('toast_pano_repeat'));
+        });
+        document.getElementById('slider-prop-span')?.addEventListener('input', (e) => {
+            this.brandingManager.setPanoramaSpanForScope(parseInt(e.target.value, 10), this.getActivePropertyScope());
+        });
+
+        const propSolidCustom = document.getElementById('prop-solid-custom');
+        document.querySelectorAll('#prop-solid-chips .solid-chip').forEach(chip => {
+            chip.addEventListener('click', () => {
+                this.brandingManager.applySolidColorToScope(chip.dataset.color || null, this.getActivePropertyScope());
+                this.syncPropertiesUI();
+                this.tour?.onAction('branding_changed', { source: 'solid' });
             });
-            if (bg.mode === 'chain') {
-                btnModeChain?.classList.add('active');
-                btnModeRepeat?.classList.remove('active');
-                if (rowPanoSpan) rowPanoSpan.style.display = 'flex';
-                if (rowPanoShelfSpan) rowPanoShelfSpan.style.display = 'flex';
-            } else {
-                btnModeRepeat?.classList.add('active');
-                btnModeChain?.classList.remove('active');
-                if (rowPanoSpan) rowPanoSpan.style.display = 'none';
-                if (rowPanoShelfSpan) rowPanoShelfSpan.style.display = 'none';
-            }
-            if (sliderPanoSpan && bg.spanModules) {
-                sliderPanoSpan.value = bg.spanModules;
-                if (valPanoSpan) valPanoSpan.textContent = formatBarSpan(bg.spanModules);
-            }
-            if (sliderPanoShelfSpan && bg.shelfSpanModules) {
-                sliderPanoShelfSpan.value = bg.shelfSpanModules;
-                if (valPanoShelfSpan) valPanoShelfSpan.textContent = formatShelfSpan(bg.shelfSpanModules);
-            }
-            this.renderPanoramaGraphicSpec();
+        });
+        propSolidCustom?.addEventListener('input', (e) => {
+            this.brandingManager.applySolidColorToScope(e.target.value, this.getActivePropertyScope());
+            this.syncPropertiesUI();
+            this.tour?.onAction('branding_changed', { source: 'solid' });
+        });
+
+        // Synchronizacja UI przy zmianie stanu tła / frontów
+        this.brandingManager.onBackgroundChanged = () => {
+            this.renderPrintSpec();
+            this.syncPropertiesUI();
             this.requestRender();
         };
-
 
         // ==========================================
         // LOGOTYP / BRANDING NAKŁADKOWY
@@ -1531,93 +1658,48 @@ class ArtbarApp {
         brandingToggle?.addEventListener('change', (e) => {
             this.brandingManager.setEnabled(e.target.checked);
             this.requestRender();
-            if (e.target.checked) {
-                this.showToast(t('toast_logo_applied'));
-            } else {
-                this.showToast(t('toast_logo_removed'));
-            }
+            this.showToast(t(e.target.checked ? 'toast_logo_applied' : 'toast_logo_removed'));
         });
 
-        // Branding Upload
-        const dropzone = document.getElementById('branding-dropzone');
-        const fileInput = document.getElementById('branding-file-input');
-        dropzone.addEventListener('click', () => fileInput.click());
-
-        fileInput.addEventListener('change', (e) => {
+        const logoFileInput = document.getElementById('branding-file-input');
+        document.getElementById('btn-prop-logo-upload')?.addEventListener('click', () => {
+            if (logoFileInput) {
+                logoFileInput.value = '';
+                logoFileInput.click();
+            }
+        });
+        logoFileInput?.addEventListener('change', (e) => {
             if (e.target.files && e.target.files[0]) {
                 this.handleBrandingFile(e.target.files[0]);
             }
         });
 
-        dropzone.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            dropzone.style.borderColor = '#FACB7D';
-        });
-
-        dropzone.addEventListener('dragleave', () => {
-            dropzone.style.borderColor = '';
-        });
-
-        dropzone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            dropzone.style.borderColor = '';
-            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-                this.handleBrandingFile(e.dataTransfer.files[0]);
-            }
-        });
-
-        document.getElementById('btn-apply-branding').addEventListener('click', () => {
-            const toggle = document.getElementById('branding-enable-toggle');
-            if (toggle && !toggle.checked) {
-                toggle.checked = true;
-                this.brandingManager.setEnabled(true);
-            }
-            this.brandingManager.applyToAllFronts();
-            this.requestRender();
-            this.showToast(t('toast_logo_applied'));
-        });
-
-        document.getElementById('btn-reset-branding').addEventListener('click', () => {
+        document.getElementById('btn-reset-branding')?.addEventListener('click', () => {
             this.brandingManager.resetBranding();
-            document.getElementById('branding-preview-box').style.display = 'none';
+            const previewBox = document.getElementById('branding-preview-box');
+            if (previewBox) previewBox.style.display = 'none';
             const adjustControls = document.getElementById('branding-adjust-controls');
             if (adjustControls) adjustControls.style.display = 'none';
+            const btnResetLogo = document.getElementById('btn-reset-branding');
+            if (btnResetLogo) btnResetLogo.hidden = true;
             this.requestRender();
             this.showToast(t('toast_logo_removed'));
         });
 
-        // Kontrolki dopasowania i skali brandingu
         const sliderScale = document.getElementById('slider-branding-scale');
         const valScale = document.getElementById('val-branding-scale');
-        const sliderWidth = document.getElementById('slider-branding-width');
-        const valWidth = document.getElementById('val-branding-width');
-        const sliderHeight = document.getElementById('slider-branding-height');
-        const valHeight = document.getElementById('val-branding-height');
         const sliderPosY = document.getElementById('slider-branding-posy');
         const valPosY = document.getElementById('val-branding-posy');
-        const toggleLockAspect = document.getElementById('toggle-branding-lock-aspect');
         const btnAutoAspect = document.getElementById('btn-auto-aspect');
 
-        // Callback synchronizacji suwaków z modelem danych
         this.brandingManager.onDimensionsChanged = (dims) => {
             if (sliderScale && valScale) {
                 sliderScale.value = dims.scale;
                 valScale.textContent = `${dims.scale}%`;
             }
-            if (sliderWidth && valWidth) {
-                sliderWidth.value = dims.width.toFixed(2);
-                valWidth.textContent = `${dims.width.toFixed(2)} m`;
-            }
-            if (sliderHeight && valHeight) {
-                sliderHeight.value = dims.height.toFixed(2);
-                valHeight.textContent = `${dims.height.toFixed(2)} m`;
-            }
             if (sliderPosY && valPosY) {
                 sliderPosY.value = dims.offsetY.toFixed(2);
                 valPosY.textContent = `${dims.offsetY.toFixed(2)} m`;
-            }
-            if (toggleLockAspect) {
-                toggleLockAspect.checked = dims.lockAspect;
             }
             this.requestRender();
         };
@@ -1625,109 +1707,66 @@ class ArtbarApp {
         sliderScale?.addEventListener('input', (e) => {
             this.brandingManager.setScale(parseFloat(e.target.value));
         });
-
-        sliderWidth?.addEventListener('input', (e) => {
-            this.brandingManager.setWidth(parseFloat(e.target.value));
-        });
-
-        sliderHeight?.addEventListener('input', (e) => {
-            this.brandingManager.setHeight(parseFloat(e.target.value));
-        });
-
         sliderPosY?.addEventListener('input', (e) => {
             this.brandingManager.setOffsetY(parseFloat(e.target.value));
         });
-
-        toggleLockAspect?.addEventListener('change', (e) => {
-            this.brandingManager.setLockAspect(e.target.checked);
-        });
-
         btnAutoAspect?.addEventListener('click', () => {
             this.brandingManager.resetAspect();
             this.showToast('Dopasowano rozmiar do oryginalnych proporcji pliku graficznego.');
         });
 
         // ==========================================
-        // USTAWIENIA LED
+        // USTAWIENIA LED (WG AKTYWNEGO ZAZNACZENIA)
         // ==========================================
         const ledToggle = document.getElementById('led-enable-toggle');
         ledToggle?.addEventListener('change', (e) => {
-            this.ledManager.setEnabled(e.target.checked);
+            this.ledManager.updateScopeLed({ isEnabled: e.target.checked }, this.getActivePropertyScope());
             this.showToast(e.target.checked ? 'Włączono podświetlenie LED.' : 'Wyłączono podświetlenie LED.');
+            this.tour?.onAction('led_changed');
         });
 
-        const ledChips = document.querySelectorAll('#panel-led .led-chip');
+        const ledChips = document.querySelectorAll('#prop-led-chips .led-chip');
         const ledCustomInput = document.getElementById('led-color-custom');
         ledChips.forEach(chip => {
             chip.addEventListener('click', () => {
-                ledChips.forEach(c => c.classList.remove('active'));
-                chip.classList.add('active');
                 const col = chip.dataset.color;
                 if (ledCustomInput) ledCustomInput.value = col;
-                this.ledManager.setColor(col);
+                this.ledManager.updateScopeLed({ color: col }, this.getActivePropertyScope());
+                this.tour?.onAction('led_changed');
             });
         });
-
         ledCustomInput?.addEventListener('input', (e) => {
-            ledChips.forEach(c => c.classList.remove('active'));
-            this.ledManager.setColor(e.target.value);
+            this.ledManager.updateScopeLed({ color: e.target.value }, this.getActivePropertyScope());
+            this.tour?.onAction('led_changed');
         });
 
         const ledSlider = document.getElementById('slider-led-intensity');
-        const valLedIntensity = document.getElementById('val-led-intensity');
         ledSlider?.addEventListener('input', (e) => {
             const val = parseFloat(e.target.value);
-            if (valLedIntensity) valLedIntensity.textContent = val.toFixed(1);
-            this.ledManager.setIntensity(val);
+            this.ledManager.updateScopeLed({ intensity: val }, this.getActivePropertyScope());
+            this.tour?.onAction('led_changed');
         });
 
-        // Wygląd elementów LED po wyłączeniu (niewidoczne vs czarny profil)
-        const btnLedOffInvisible = document.getElementById('btn-led-off-invisible');
-        const btnLedOffBlack = document.getElementById('btn-led-off-black');
-
-        btnLedOffInvisible?.addEventListener('click', () => {
-            btnLedOffInvisible.classList.add('active');
-            btnLedOffBlack?.classList.remove('active');
-            this.ledManager.setOffAppearance('invisible');
+        document.getElementById('btn-led-off-invisible')?.addEventListener('click', () => {
+            this.ledManager.updateScopeLed({ offAppearance: 'invisible' }, this.getActivePropertyScope());
             this.showToast('Gdy LED wyłączony: elementy są niewidoczne.');
         });
-
-        btnLedOffBlack?.addEventListener('click', () => {
-            btnLedOffBlack.classList.add('active');
-            btnLedOffInvisible?.classList.remove('active');
-            this.ledManager.setOffAppearance('black');
+        document.getElementById('btn-led-off-black')?.addEventListener('click', () => {
+            this.ledManager.updateScopeLed({ offAppearance: 'black' }, this.getActivePropertyScope());
             this.showToast('Gdy LED wyłączony: czarny profil matowy.');
         });
+        document.getElementById('btn-led-scope-reset')?.addEventListener('click', () => {
+            this.ledManager.resetScopeLed(this.getActivePropertyScope());
+            this.syncPropertiesUI();
+        });
 
-        // Synchronizacja UI przy zmianie ustawień LED (np. po wczytaniu projektu)
-        this.ledManager.onLedChanged = (settings) => {
-            if (ledToggle) ledToggle.checked = !!settings.enabled;
-            if (valLedIntensity) valLedIntensity.textContent = Number(settings.intensity).toFixed(1);
-            if (ledSlider) ledSlider.value = settings.intensity;
-            if (ledCustomInput) ledCustomInput.value = settings.color;
-            const shelvesChk = document.getElementById('led-shelves-toggle');
-            if (shelvesChk && settings.shelfLedEnabled !== undefined) shelvesChk.checked = !!settings.shelfLedEnabled;
-
-            if (settings.offAppearance === 'black') {
-                btnLedOffBlack?.classList.add('active');
-                btnLedOffInvisible?.classList.remove('active');
-            } else {
-                btnLedOffInvisible?.classList.add('active');
-                btnLedOffBlack?.classList.remove('active');
-            }
-
-            ledChips.forEach(chip => {
-                if ((chip.dataset.color || '').toLowerCase() === (settings.color || '').toLowerCase()) {
-                    chip.classList.add('active');
-                } else {
-                    chip.classList.remove('active');
-                }
-            });
+        this.ledManager.onLedChanged = () => {
+            this.syncPropertiesUI();
             this.requestRender({ lights: true });
         };
 
-        // Ustawienia Sceny (Tło, Światło, Kierunek)
-        const sceneColorChips = document.querySelectorAll('#panel-scene-settings .color-chip');
+        // Ustawienia Sceny (w akordeonie na dole inspektora)
+        const sceneColorChips = document.querySelectorAll('#prop-scene-chips .color-chip');
         const bgCustomInput = document.getElementById('scene-bg-custom');
 
         sceneColorChips.forEach(chip => {
@@ -1816,63 +1855,6 @@ class ArtbarApp {
             this.requestRender();
         });
 
-        // Drukuj zestawienie
-        document.getElementById('btn-print-spec')?.addEventListener('click', () => openProjectCard(this));
-
-        // Jednolity kolor frontów i regałów
-        document.querySelectorAll('.solid-chips').forEach(row => {
-            const target = row.dataset.target;
-            const apply = (hex) => {
-                if (target === 'shelf') this.brandingManager.setShelfSolidColor(hex);
-                else this.brandingManager.setFrontSolidColor(hex);
-            };
-            row.querySelectorAll('.solid-chip').forEach(chip => {
-                chip.addEventListener('click', () => {
-                    row.querySelectorAll('.solid-chip').forEach(c => c.classList.remove('active'));
-                    chip.classList.add('active');
-                    apply(chip.dataset.color || null);
-                });
-            });
-            const custom = row.querySelector('.solid-color-custom');
-            custom?.addEventListener('input', () => {
-                row.querySelectorAll('.solid-chip').forEach(c => c.classList.remove('active'));
-                apply(custom.value);
-            });
-        });
-
-        // Grafika na pojedynczy moduł
-        document.getElementById('btn-module-graphic-upload')?.addEventListener('click', () => this.openModuleGraphicPicker());
-        document.getElementById('radial-btn-graphic')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            this.openModuleGraphicPicker();
-        });
-        document.getElementById('module-graphic-file-input')?.addEventListener('change', (e) => {
-            const file = e.target.files && e.target.files[0];
-            const mod = this.moduleGraphicTarget || this.barBuilder.selectedModule;
-            if (!file || !mod) return;
-            this.brandingManager.setModuleGraphicFromFile(mod, file, () => {
-                this.updateModuleGraphicUI();
-                this.showToast(t('toast_module_graphic_loaded'));
-            });
-        });
-        const clearSelectedModuleLook = () => {
-            const mod = this.barBuilder.selectedModule;
-            if (!mod) return;
-            this.brandingManager.clearModuleGraphic(mod);
-            this.updateModuleGraphicUI();
-            this.showToast(t('toast_module_graphic_removed'));
-        };
-        document.getElementById('btn-module-graphic-clear')?.addEventListener('click', clearSelectedModuleLook);
-        document.getElementById('btn-module-graphic-reset-top')?.addEventListener('click', clearSelectedModuleLook);
-        document.getElementById('btn-module-scope-reset-top')?.addEventListener('click', clearSelectedModuleLook);
-        document.getElementById('btn-module-graphic-change-top')?.addEventListener('click', () => this.openModuleGraphicPicker());
-        document.getElementById('btn-module-graphic-clear-all')?.addEventListener('click', () => {
-            this.brandingManager.clearAllModuleGraphics();
-            this.updateModuleGraphicUI();
-            this.showToast(t('toast_module_graphic_removed'));
-        });
-        this.initModuleLookPanel();
-
         // Rysunek techniczny
         document.getElementById('btn-tech-drawing')?.addEventListener('click', () => this.openTechDrawing());
         document.getElementById('btn-close-tech-drawing')?.addEventListener('click', () => {
@@ -1887,18 +1869,20 @@ class ArtbarApp {
 
         // Podświetlenie półek regałów
         document.getElementById('led-shelves-toggle')?.addEventListener('change', (e) => {
-            this.ledManager.setShelfLedEnabled(e.target.checked);
+            this.ledManager.updateScopeLed({ shelfLedEnabled: e.target.checked }, this.getActivePropertyScope());
+            this.tour?.onAction('led_changed');
         });
 
         document.getElementById('btn-summary-tech-drawing')?.addEventListener('click', () => this.openTechDrawing());
 
-        // Kreator krok po kroku
+        // Pomocnik UI (prawy inspektor, dropdown, licznik Wyceny)
         this.wizard = new Wizard(this);
         this.tour = new Tour(this);
-        this.barBuilder.onPresetPlaced = () => this.tour?.onAction('place');
+        this.barBuilder.onPresetPlaced = () => this.tour?.onAction('preset_placed');
+        this.barBuilder.onSingleModulePlaced = (mod) => this.tour?.onAction('single_module_placed', { modelKey: mod?.modelKey });
         if (Tour.autoStart()) setTimeout(() => {
             if (Tour.autoStart() && !this.tour.active && !this.barBuilder.ghostModule) this.tour.start();
-        }, 1800);
+        }, 1200);
 
         this.renderPrintSpec();
         this.updateModuleGraphicUI();
@@ -1906,10 +1890,14 @@ class ArtbarApp {
 
     handleBrandingFile(file) {
         this.brandingManager.loadGraphicFromFile(file, (dataUrl) => {
-            document.getElementById('branding-preview-img').src = dataUrl;
-            document.getElementById('branding-preview-box').style.display = 'flex';
+            const img = document.getElementById('branding-preview-img');
+            if (img) img.src = dataUrl;
+            const box = document.getElementById('branding-preview-box');
+            if (box) box.style.display = 'flex';
             const adjustControls = document.getElementById('branding-adjust-controls');
             if (adjustControls) adjustControls.style.display = 'block';
+            const btnResetLogo = document.getElementById('btn-reset-branding');
+            if (btnResetLogo) btnResetLogo.hidden = false;
             const toggle = document.getElementById('branding-enable-toggle');
             if (toggle && !toggle.checked) {
                 toggle.checked = true;
@@ -2534,286 +2522,196 @@ class ArtbarApp {
         this.wizard?.refreshCoach?.();
     }
 
-    // ── Grafika na pojedynczy moduł ──────────────────────────────────
+    getActivePropertyScope() {
+        const sel = this.barBuilder?.selectedModule;
+        if (!sel) {
+            return { mode: 'all', groupId: null, subgroup: null, moduleData: null, targets: this.barBuilder?.modules || [] };
+        }
+        const mode = this.barBuilder.selectionMode || 'single';
+        const groupId = this.barBuilder.ensureGroupId(sel);
+        const subgroup = mode === 'subgroup' ? this.barBuilder.getSubgroupTypeFor(sel) : null;
+        const targets = this.barBuilder.getSelectedMoveTargets();
+        return { mode, groupId, subgroup, moduleData: sel, targets };
+    }
+
     updateModuleGraphicUI() {
-        this.wizard?.refreshCoach?.();
-        this.syncLedScope();
-        const target = document.getElementById('module-graphic-target');
-        const spec = document.getElementById('module-graphic-spec');
-        const btnUpload = document.getElementById('btn-module-graphic-upload');
-        const btnClear = document.getElementById('btn-module-graphic-clear');
-        const radialBtn = document.getElementById('radial-btn-graphic');
-        const mod = this.barBuilder ? this.barBuilder.selectedModule : null;
-        const bm = this.brandingManager;
-        // Zasięg ustawień frontów: wspólna grafika (domyślnie) albo osobna dla zaznaczonego układu
-        if (bm && this.barBuilder) {
-            if (this.commonLook === undefined) this.commonLook = bm.layoutLooks.size === 0;
-            const common = this.commonLook;
-            if (mod && !common) {
-                if (this.lookScopeModId !== mod.id) { this.lookScope = 'layout'; this.lookScopeModId = mod.id; }
-                bm.enterLayoutScope(this.barBuilder.ensureGroupId(mod));
-            } else {
-                this.lookScope = 'layout';
-                this.lookScopeModId = null;
-                bm.exitLayoutScope();
-            }
-            this.syncSolidChips();
-            const chk = document.getElementById('chk-common-look');
-            if (chk) chk.checked = common;
-            const needsLayout = !common && !mod;
-            document.getElementById('common-look-note')?.style.setProperty('display', needsLayout ? '' : 'none');
-            // W układzie bar i regały dostają ten sam wygląd, więc osobne ustawienia regałów chowamy
-            const scopeRoot = document.getElementById('branding-bar-scope');
-            if (scopeRoot) {
-                scopeRoot.classList.toggle('layout-mode', !!mod && !common);
-                scopeRoot.classList.toggle('needs-layout', needsLayout);
-                scopeRoot.querySelector('.solid-chips[data-target="shelf"]')?.closest('.solid-color-row')?.classList.add('hide-in-layout');
-                document.getElementById('row-panorama-shelf-span')?.classList.add('hide-in-layout');
-            }
-        }
-        const eligible = !!(mod && bm && bm.canHoldModuleGraphic(mod));
-        if (radialBtn) radialBtn.style.display = eligible ? '' : 'none';
-        const entry = eligible ? bm.moduleGraphics.get(mod.id) : null;
-        const modColor = (eligible && bm.moduleColors.get(mod.id)) || '';
-        const hasLook = !!(eligible && (entry || modColor));
-
-        if (target) {
-            if (!mod) {
-                target.textContent = t('branding_module_none');
-            } else if (!eligible) {
-                target.textContent = t('branding_module_not_supported');
-            } else if (hasLook) {
-                target.textContent = entry?.name ? `${t('module_has_look')} (${entry.name})` : t('module_has_look');
-            } else {
-                target.textContent = '';
-            }
-        }
-        if (spec) spec.textContent = eligible ? moduleGraphicSpecText(mod.modelKey, this.currentLang) : '';
-        if (btnUpload) btnUpload.disabled = !eligible;
-        if (btnClear) btnClear.disabled = !hasLook;
-        const scopeResetTop = document.getElementById('btn-module-scope-reset-top');
-        if (scopeResetTop) scopeResetTop.hidden = !hasLook;
-
-        // Panel „Wygląd frontów”: bez zaznaczenia ustawienia całego baru, po zaznaczeniu wygląd tego modułu
-        const barScope = document.getElementById('branding-bar-scope');
-        const modScope = document.getElementById('branding-module-scope');
-        const layoutHead = document.getElementById('layout-scope-head');
-        const inModule = !!mod && !this.commonLook && this.lookScope === 'module';
-        const banner = document.getElementById('selected-module-graphic-banner');
-        if (banner) {
-            const showBanner = eligible && hasLook && !inModule;
-            banner.hidden = !showBanner;
-            if (showBanner) {
-                const titleEl = document.getElementById('selected-module-graphic-title');
-                const modEl = document.getElementById('selected-module-graphic-mod');
-                const fileEl = document.getElementById('selected-module-graphic-file');
-                const thumbEl = document.getElementById('selected-module-graphic-thumb');
-                const swatchEl = document.getElementById('selected-module-graphic-swatch');
-                if (titleEl) titleEl.textContent = entry ? t('module_own_graphic_title') : t('module_own_color_title');
-                if (modEl) modEl.textContent = this.getModuleLabel(mod.modelKey);
-                if (fileEl) fileEl.textContent = entry ? (entry.name || t('module_own_graphic_custom')) : modColor.toUpperCase();
-                if (thumbEl) {
-                    if (entry?.dataUrl) {
-                        thumbEl.src = entry.dataUrl;
-                        thumbEl.hidden = false;
-                    } else {
-                        thumbEl.hidden = true;
-                        thumbEl.removeAttribute('src');
-                    }
-                }
-                if (swatchEl) {
-                    if (!entry && modColor) {
-                        swatchEl.style.background = modColor;
-                        swatchEl.hidden = false;
-                    } else {
-                        swatchEl.hidden = true;
-                    }
-                }
-            }
-        }
-        if (!inModule) this.renderPanoramaGraphicSpec();
-        document.getElementById('common-look-toggle')?.style.setProperty('display', inModule ? 'none' : '');
-        if (barScope && modScope) {
-            barScope.style.display = inModule ? 'none' : '';
-            modScope.style.display = inModule ? '' : 'none';
-        }
-        if (layoutHead) {
-            layoutHead.style.display = (mod && !this.commonLook && !inModule) ? '' : 'none';
-            if (mod && !this.commonLook && !inModule) {
-                const n = this.barBuilder.getGroupMembers(mod).length;
-                const ttl = document.getElementById('layout-scope-title');
-                if (ttl) ttl.textContent = t('layout_scope_title', { n });
-                const own = bm.hasLayoutLook(mod.groupId);
-                const rst = document.getElementById('btn-layout-scope-reset');
-                if (rst) rst.disabled = !own;
-                const only = document.getElementById('btn-layout-scope-module');
-                if (only) only.style.display = eligible ? '' : 'none';
-            }
-        }
-        document.getElementById('module-look-controls')?.classList.toggle('is-disabled', !eligible);
-        if (mod) {
-            const title = document.getElementById('module-scope-title');
-            if (title) title.textContent = this.getModuleLabel(mod.modelKey);
-            if (!eligible && target) target.textContent = t('module_no_front');
-            const entry = eligible ? bm.moduleGraphics.get(mod.id) : null;
-            document.querySelectorAll('#module-catalog-grid .module-catalog-card').forEach(card => {
-                const preset = PANORAMA_PRESETS.find(p => p.id === card.dataset.preset);
-                card.classList.toggle('active', !!(entry && preset && entry.name === preset.name));
-            });
-            // Aktywny kolor: wybrany dla modułu, a bez koloru i bez grafiki domyślny czarny front
-            const color = (eligible && bm.moduleColors.get(mod.id)) || '';
-            const noOwnLook = !color && !entry;
-            document.querySelectorAll('#module-color-chips .solid-chip').forEach(chip => {
-                const c = (chip.dataset.color || '').toLowerCase();
-                chip.classList.toggle('active', color ? c === color.toLowerCase() : (noOwnLook && c === ''));
-            });
-        }
+        this.syncPropertiesUI();
     }
 
-    /** Zasięg ustawień LED: wspólne (domyślnie) albo własne dla zaznaczonego układu. */
-    syncLedScope() {
+    syncPropertiesUI() {
+        const bb = this.barBuilder;
+        const bm = this.brandingManager;
         const lm = this.ledManager;
-        if (!lm || !this.barBuilder) return;
-        if (this.commonLed === undefined) this.commonLed = lm.layoutLeds.size === 0;
-        const common = this.commonLed;
-        const mod = this.barBuilder.selectedModule;
-        if (mod && !common) lm.enterLayoutScope(this.barBuilder.ensureGroupId(mod));
-        else lm.exitLayoutScope();
-        const chk = document.getElementById('chk-common-led');
-        if (chk) chk.checked = common;
-        const needs = !common && !mod;
-        document.getElementById('led-common-note')?.style.setProperty('display', needs ? '' : 'none');
-        document.getElementById('panel-led')?.classList.toggle('needs-layout', needs);
-        const head = document.getElementById('led-scope-head');
-        if (head) {
-            const on = !!mod && !common;
-            head.style.display = on ? '' : 'none';
-            if (on) {
-                const n = this.barBuilder.getGroupMembers(mod).length;
-                const ttl = document.getElementById('led-scope-title');
-                if (ttl) ttl.textContent = t('layout_scope_title', { n });
-                const rst = document.getElementById('btn-led-scope-reset');
-                if (rst) rst.disabled = !lm.hasLayoutLed(mod.groupId);
-            }
-        }
-    }
+        if (!bb || !bm || !lm) return;
 
-    /** Zaznacza w panelu kolory jednolite aktualnie obowiązujące (cały bar albo edytowany układ). */
-    syncSolidChips() {
-        const bm = this.brandingManager;
-        document.querySelectorAll('.solid-chips').forEach(row => {
-            const color = ((row.dataset.target === 'shelf' ? bm.shelfSolidColor : bm.frontSolidColor) || '').toLowerCase();
-            row.querySelectorAll('.solid-chip').forEach(chip => {
-                chip.classList.toggle('active', (chip.dataset.color || '').toLowerCase() === color);
-            });
-        });
-    }
+        const scope = this.getActivePropertyScope();
+        const mod = scope.moduleData;
 
-    /** Panel „Wygląd modułu” (krok 3): katalog wzorów, kolor i powrót do ustawień całego baru. */
-    initModuleLookPanel() {
-        const grid = document.getElementById('module-catalog-grid');
-        if (grid && !grid.children.length) {
-            document.querySelectorAll('#panorama-presets-container .panorama-card').forEach(src => {
-                const card = document.createElement('div');
-                card.className = 'module-catalog-card';
-                card.dataset.preset = src.dataset.preset;
-                card.setAttribute('role', 'button');
-                card.tabIndex = 0;
-                card.innerHTML = src.innerHTML;
-                grid.appendChild(card);
-            });
-            const pick = (card) => {
-                const mod = this.barBuilder.selectedModule;
-                if (!card || !mod || !this.brandingManager.canHoldModuleGraphic(mod)) return;
-                this.brandingManager.setModuleGraphicFromPreset(mod, card.dataset.preset, () => {
-                    this.updateModuleGraphicUI();
-                    this.showToast(t('toast_module_graphic_loaded'));
-                });
-            };
-            grid.addEventListener('click', (e) => pick(e.target.closest('.module-catalog-card')));
-            grid.addEventListener('keydown', (e) => {
-                if (e.key !== 'Enter' && e.key !== ' ') return;
-                const card = e.target.closest('.module-catalog-card');
-                if (card) { e.preventDefault(); pick(card); }
-            });
-        }
+        // 1. Nagłówek i zakres zaznaczenia (pusty/nieaktywny gdy nic nie wybrano)
+        const panelEl = document.getElementById('panel-properties');
+        const emptyStateEl = document.getElementById('prop-empty-state');
+        const scopeBoxEl = document.getElementById('prop-scope-box');
+        const gfxSection = document.getElementById('prop-section-graphics');
+        const logoSection = document.getElementById('prop-section-logo');
+        const ledSection = document.getElementById('prop-section-led');
+        const sceneSection = document.getElementById('prop-section-scene');
+        const subEl = document.getElementById('prop-selection-sub');
+        const titleEl = document.getElementById('prop-scope-title');
+        const levelHint = document.getElementById('prop-level-hint');
+        const scopeResetBtn = document.getElementById('btn-prop-scope-reset');
 
-        const applyColor = (hex) => {
-            const mod = this.barBuilder.selectedModule;
-            if (!mod || !this.brandingManager.canHoldModuleGraphic(mod)) return;
-            this.brandingManager.setModuleColor(mod, hex);
-            this.updateModuleGraphicUI();
-        };
-        const row = document.getElementById('module-color-chips');
-        row?.querySelectorAll('.solid-chip').forEach(chip => {
-            chip.addEventListener('click', () => applyColor(chip.dataset.color || null));
-        });
-        document.getElementById('module-color-custom')?.addEventListener('input', (e) => applyColor(e.target.value));
-        document.getElementById('btn-module-scope-back')?.addEventListener('click', () => {
-            this.lookScope = 'layout';
-            this.updateModuleGraphicUI();
-        });
-        document.getElementById('chk-common-led')?.addEventListener('change', (e) => {
-            const lm = this.ledManager;
-            if (e.target.checked) {
-                const mod = this.barBuilder.selectedModule;
-                const hasOwn = lm.layoutLeds.size > 0 || (mod && lm.hasLayoutLed(mod.groupId));
-                if (hasOwn) {
-                    if (!window.confirm(t('led_common_confirm'))) { e.target.checked = false; return; }
-                    lm.clearAllLayoutLeds();
-                    this.showToast(t('toast_led_common'));
-                }
-                this.commonLed = true;
-            } else {
-                this.commonLed = false;
-            }
-            this.updateModuleGraphicUI();
-        });
-        document.getElementById('btn-led-scope-reset')?.addEventListener('click', () => {
-            const mod = this.barBuilder.selectedModule;
-            if (!mod) return;
-            this.ledManager.resetLayoutLed(mod.groupId);
-            this.updateModuleGraphicUI();
-        });
-        document.getElementById('chk-common-look')?.addEventListener('change', (e) => {
-            const bm = this.brandingManager;
-            if (e.target.checked) {
-                const mod = this.barBuilder.selectedModule;
-                const hasOwn = bm.layoutLooks.size > 0 || (mod && bm.hasLayoutLook(mod.groupId));
-                if (hasOwn) {
-                    if (!window.confirm(t('common_look_confirm'))) { e.target.checked = false; return; }
-                    bm.clearAllLayoutLooks();
-                    this.showToast(t('toast_common_look'));
-                }
-                this.commonLook = true;
-            } else {
-                this.commonLook = false;
-            }
-            this.updateModuleGraphicUI();
-        });
-        document.getElementById('btn-layout-scope-module')?.addEventListener('click', () => {
-            this.lookScope = 'module';
-            this.updateModuleGraphicUI();
-        });
-        document.getElementById('btn-layout-scope-reset')?.addEventListener('click', () => {
-            const mod = this.barBuilder.selectedModule;
-            if (!mod) return;
-            this.brandingManager.resetLayoutLook(mod.groupId);
-            this.updateModuleGraphicUI();
-        });
-    }
+        const isEmpty = !mod;
+        panelEl?.classList.toggle('is-empty', isEmpty);
+        if (emptyStateEl) emptyStateEl.hidden = !isEmpty;
+        if (scopeBoxEl) scopeBoxEl.hidden = isEmpty;
 
-    openModuleGraphicPicker() {
-        const mod = this.barBuilder.selectedModule;
-        if (!mod || !this.brandingManager.canHoldModuleGraphic(mod)) {
-            this.showToast(t('toast_module_graphic_select'));
+        if (isEmpty) {
+            if (subEl) subEl.textContent = t('prop_empty_title') || 'Brak zaznaczenia';
+            if (levelHint) levelHint.hidden = true;
+            if (gfxSection) gfxSection.hidden = true;
+            if (logoSection) logoSection.hidden = true;
+            if (ledSection) ledSection.hidden = true;
+            if (sceneSection) sceneSection.hidden = !sceneSection.open;
             return;
         }
-        this.moduleGraphicTarget = mod;
-        const input = document.getElementById('module-graphic-file-input');
-        if (input) {
-            input.value = '';
-            input.click();
+
+        if (ledSection) ledSection.hidden = false;
+        if (sceneSection) sceneSection.hidden = false;
+
+        const members = bb.getGroupMembers(mod);
+        const subType = bb.getSubgroupTypeFor(mod);
+        const subMembers = bb.getSubgroupMembers(mod);
+        const hasDistinctSubgroup = members.length > 1 && subMembers.length > 1 && subMembers.length < members.length;
+
+        let scopeText = '';
+        let subText = '';
+        let hintText = '';
+
+        if (scope.mode === 'group') {
+            scopeText = `Cały moduł (${members.length} elem.)`;
+            subText = hasDistinctSubgroup ? '2. kliknięcie zaznaczy podgrupę' : 'Zaznaczony układ';
+            hintText = hasDistinctSubgroup
+                ? `Kolejne kliknięcie zaznaczy tylko ${subType === 'bars' ? 'bary' : 'zaplecze'}.`
+                : 'Kolejne kliknięcie zaznaczy pojedynczy element.';
+        } else if (scope.mode === 'subgroup') {
+            scopeText = subType === 'bars'
+                ? `Tylko bary (${scope.targets.length} elem.)`
+                : `Tylko zaplecze (${scope.targets.length} elem.)`;
+            subText = '3. kliknięcie przejdzie do 1 obiektu';
+            hintText = 'Zmiany grafiki i LED dotyczą teraz tylko wybranej podgrupy.';
+        } else {
+            scopeText = `${this.getModuleLabel(mod.modelKey)} (1 elem.)`;
+            subText = members.length > 1 ? 'Pojedynczy element z modułu' : 'Pojedynczy element';
+            hintText = 'Zmiany dotyczą wyłącznie tego jednego elementu.';
+        }
+
+        if (subEl) subEl.textContent = subText;
+        if (titleEl) titleEl.textContent = scopeText;
+        if (levelHint) {
+            levelHint.textContent = hintText;
+            levelHint.hidden = !hintText;
+        }
+
+        // 2. Grafika i fronty
+        const gState = bm.getScopeState(scope);
+        const noFrontSingle = scope.mode === 'single' && mod && !bm.canHoldModuleGraphic(mod);
+        if (gfxSection) gfxSection.hidden = !!noFrontSingle;
+
+        const thumbEl = document.getElementById('prop-catalog-thumb');
+        const swatchEl = document.getElementById('prop-catalog-swatch');
+        const labelEl = document.getElementById('prop-catalog-label');
+        const presetObj = gState.presetId ? PANORAMA_PRESETS.find(p => p.id === gState.presetId) : null;
+
+        if (gState.isBackgroundEnabled && (gState.url || presetObj)) {
+            const thumbSrc = presetObj ? `grafiki/thumbs/${presetObj.id}.webp` : gState.url;
+            if (thumbEl) { thumbEl.src = thumbSrc; thumbEl.hidden = false; }
+            if (swatchEl) swatchEl.hidden = true;
+            if (labelEl) labelEl.textContent = presetObj ? presetObj.name : (gState.name || 'Własna grafika');
+        } else {
+            if (thumbEl) { thumbEl.hidden = true; thumbEl.removeAttribute('src'); }
+            if (swatchEl) {
+                swatchEl.style.background = gState.solidColor || '#141414';
+                swatchEl.hidden = false;
+            }
+            if (labelEl) labelEl.textContent = gState.solidColor ? `Kolor: ${gState.solidColor.toUpperCase()}` : 'Czarny front basic (domyślny)';
+        }
+
+        // Katalog modal: podświetl aktywny wzór i pokaż cel edycji
+        const catalogSub = document.getElementById('catalog-modal-sub');
+        if (catalogSub) catalogSub.textContent = `Zastosuj do: ${titleEl?.textContent || 'Wszystkie moduły'}`;
+        document.querySelectorAll('#modal-catalog .panorama-card').forEach(c => {
+            c.classList.toggle('active', !!(gState.presetId && c.dataset.preset === gState.presetId));
+        });
+
+        // Kolory jednolite
+        const activeColor = (!gState.isBackgroundEnabled ? (gState.solidColor || '') : '').toLowerCase();
+        document.querySelectorAll('#prop-solid-chips .solid-chip').forEach(chip => {
+            chip.classList.toggle('active', !gState.isBackgroundEnabled && (chip.dataset.color || '').toLowerCase() === activeColor);
+        });
+        const solidPicker = document.getElementById('prop-solid-custom');
+        if (solidPicker && gState.solidColor) solidPicker.value = gState.solidColor;
+
+        // Kontrola trybu panoramy (tylko poza pojedynczym elementem, gdy włączona grafika)
+        const panoControls = document.getElementById('prop-pano-controls');
+        const showPanoCtrl = scope.mode !== 'single' && !!gState.isBackgroundEnabled;
+        if (panoControls) {
+            panoControls.hidden = !showPanoCtrl;
+            if (showPanoCtrl) {
+                const isChain = (gState.backgroundMode || 'chain') === 'chain';
+                document.getElementById('btn-prop-mode-chain')?.classList.toggle('active', isChain);
+                document.getElementById('btn-prop-mode-repeat')?.classList.toggle('active', !isChain);
+                const spanRow = document.getElementById('prop-span-row');
+                if (spanRow) spanRow.hidden = !isChain;
+                const spanSlider = document.getElementById('slider-prop-span');
+                const spanVal = document.getElementById('val-prop-span');
+                if (spanSlider) spanSlider.value = gState.spanModules || 5;
+                if (spanVal) spanVal.textContent = formatBarSpan(gState.spanModules || 5);
+            }
+        }
+        this.renderPanoramaGraphicSpec();
+
+        // 3. Logotyp na barze (widoczny dla całości, grupy lub podgrupy barów / pojedynczego BAR_STRAIGHT)
+        if (logoSection) {
+            const hasBarsInScope = !mod || scope.mode === 'group' ||
+                (scope.mode === 'subgroup' && scope.subgroup === 'bars') ||
+                (scope.mode === 'single' && mod.modelKey === 'BAR_STRAIGHT');
+            logoSection.hidden = !hasBarsInScope;
+        }
+        const btnResetLogo = document.getElementById('btn-reset-branding');
+        if (btnResetLogo) btnResetLogo.hidden = !bm.currentDataUrl;
+
+        // 4. Podświetlenie LED wg aktywnego zakresu
+        const ledCfg = lm.getEffectiveCfgForScope(scope) || { isEnabled: true, color: '#FACB7D', intensity: 2.5, shelfLedEnabled: true };
+        const ledHasOverride = lm.hasScopeOverride(scope);
+        const ledToggle = document.getElementById('led-enable-toggle');
+        if (ledToggle) ledToggle.checked = !!ledCfg.isEnabled;
+
+        const ledSlider = document.getElementById('slider-led-intensity');
+        const valLed = document.getElementById('val-led-intensity');
+        if (ledSlider) ledSlider.value = ledCfg.intensity;
+        if (valLed) valLed.textContent = Number(ledCfg.intensity).toFixed(1);
+
+        const ledPicker = document.getElementById('led-color-custom');
+        if (ledPicker && ledCfg.color) ledPicker.value = ledCfg.color;
+        document.querySelectorAll('#prop-led-chips .led-chip').forEach(chip => {
+            chip.classList.toggle('active', (chip.dataset.color || '').toLowerCase() === (ledCfg.color || '').toLowerCase());
+        });
+
+        const shelvesRow = document.getElementById('prop-led-shelves-row');
+        const hasBackInScope = !mod || scope.mode === 'group' ||
+            (scope.mode === 'subgroup' && scope.subgroup === 'back') ||
+            (scope.mode === 'single' && mod.modelKey === 'BACK_SHELF');
+        if (shelvesRow) shelvesRow.hidden = !hasBackInScope;
+        const shelvesChk = document.getElementById('led-shelves-toggle');
+        if (shelvesChk) shelvesChk.checked = ledCfg.shelfLedEnabled !== false;
+
+        document.getElementById('btn-led-off-invisible')?.classList.toggle('active', lm.offAppearance !== 'black');
+        document.getElementById('btn-led-off-black')?.classList.toggle('active', lm.offAppearance === 'black');
+        const ledResetBtn = document.getElementById('btn-led-scope-reset');
+        if (ledResetBtn) ledResetBtn.hidden = !ledHasOverride;
+
+        if (scopeResetBtn) {
+            scopeResetBtn.hidden = !(gState.hasOverride || ledHasOverride);
         }
     }
 
@@ -2889,8 +2787,8 @@ class ArtbarApp {
 
         // Marginesy ekranowe dostosowane do rozmiaru wyświetlacza (smartfon vs desktop)
         const isMobile = window.innerWidth <= 768;
-        const marginX = isMobile ? 105 : 135;
-        const marginTop = isMobile ? 115 : 140;
+        const marginX = isMobile ? 128 : 155;
+        const marginTop = isMobile ? 125 : 150;
         const marginBottom = isMobile ? 75 : 85;
 
         const screenX = Math.max(marginX, Math.min(window.innerWidth - marginX, rawX));
@@ -2954,7 +2852,7 @@ class ArtbarApp {
             this.renderer.shadowMap.needsUpdate = true;
         }
         this.updateRadialMenuPosition();
-        if (this.touchPlacementActive) this.barBuilder.updateMoveGizmo(this.camera);
+        if (this.barBuilder?.moveGizmo?.visible) this.barBuilder.updateMoveGizmo(this.camera);
         this.renderer.render(this.scene, this.camera);
 
         if (controlsMoved) {

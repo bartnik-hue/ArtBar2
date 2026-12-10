@@ -10,6 +10,8 @@ export class BarBuilder {
 
         this.modules = [];
         this.selectedModule = null;
+        this.selectionMode = 'single'; // 'group' (cały moduł) | 'subgroup' (bary lub zaplecze) | 'single' (1 obiekt)
+        this.selectionSubgroup = null; // 'bars' | 'back' | null
         this.socketHandles = []; // Kropki połączeniowe 3D
 
         this.raycaster = new THREE.Raycaster();
@@ -24,6 +26,7 @@ export class BarBuilder {
         this.highlightGhost = false;
         this.isShiftDown = false;
         this.onGhostChanged = null; // callback (isGhostActive, isShiftDown)
+        this.onSingleModulePlaced = null; // callback (moduleData) po postawieniu pojedynczego elementu
 
         // Materiał kropki połączeniowej (złota świecąca kropka w stylu Artbar)
         this.socketGeom = new THREE.SphereGeometry(0.14, 16, 16);
@@ -87,7 +90,32 @@ export class BarBuilder {
         return this.getConnectedModules(mod);
     }
 
-    /** Złoty obrys wokół całego układu zaznaczonego modułu (tylko gdy układ ma więcej niż 1 element). */
+    isBarModuleKey(modelKey) {
+        return modelKey === 'BAR_STRAIGHT' || modelKey === 'BAR_CORNER_RIGHT' || modelKey === 'BAR_CORNER_LEFT' || modelKey === 'BAR_CORNER';
+    }
+
+    isBackModuleKey(modelKey) {
+        return modelKey === 'BACK_SHELF' || modelKey === 'BACK_FRIDGE' || modelKey === 'BACK_FRIDGE_SLIM';
+    }
+
+    getSubgroupTypeFor(mod) {
+        if (!mod) return null;
+        if (this.isBarModuleKey(mod.modelKey)) return 'bars';
+        if (this.isBackModuleKey(mod.modelKey)) return 'back';
+        return null;
+    }
+
+    /** Podgrupa typu w ramach układu: same bary ALBO samo zaplecze (regały + lodówki). */
+    getSubgroupMembers(mod) {
+        if (!mod) return [];
+        const group = this.getGroupMembers(mod);
+        const type = this.getSubgroupTypeFor(mod);
+        if (type === 'bars') return group.filter(m => this.isBarModuleKey(m.modelKey));
+        if (type === 'back') return group.filter(m => this.isBackModuleKey(m.modelKey));
+        return [mod];
+    }
+
+    /** Złoty obrys wokół całego układu lub aktywnej podgrupy (bary / zaplecze). */
     updateGroupOutline() {
         if (this.groupOutline) {
             this.scene.remove(this.groupOutline);
@@ -96,8 +124,8 @@ export class BarBuilder {
             this.groupOutline = null;
         }
         const sel = this.selectedModule;
-        if (!sel) return;
-        const members = this.getGroupMembers(sel);
+        if (!sel || (this.selectionMode !== 'group' && this.selectionMode !== 'subgroup')) return;
+        const members = this.getSelectedMoveTargets();
         if (members.length < 2) return;
 
         // Siatka zajętości: suma prostokątów modułów (z lekkim zapasem), potem krawędź tej sumy
@@ -399,7 +427,7 @@ export class BarBuilder {
     rotateSelectedGroup(deltaAngle = Math.PI / 2) {
         const anchor = this.selectedModule;
         if (!anchor) return 0;
-        const members = this.getGroupMembers(anchor);
+        const members = this.selectionMode === 'subgroup' ? this.getSelectedMoveTargets() : this.getGroupMembers(anchor);
         const pivot = anchor.mesh.position.clone();
         const up = new THREE.Vector3(0, 1, 0);
         members.forEach(m => {
@@ -408,7 +436,11 @@ export class BarBuilder {
             m.rotationY += deltaAngle;
             m.mesh.rotation.y = m.rotationY;
         });
-        this.generateSocketHandles(anchor);
+        if (this.selectionMode === 'single') {
+            this.generateSocketHandles(anchor);
+        }
+        this.updateGroupOutline();
+        this.updateMoveGizmo(this.camera);
         this.notifyChange();
         this.syncGroups({ focus: anchor });
         return members.length;
@@ -418,17 +450,155 @@ export class BarBuilder {
         if (!this.selectedModule) return;
         this.selectedModule.rotationY += deltaAngle;
         this.selectedModule.mesh.rotation.y = this.selectedModule.rotationY;
-        this.generateSocketHandles(this.selectedModule);
+        if (this.selectionMode === 'single') {
+            this.generateSocketHandles(this.selectedModule);
+        }
+        this.updateMoveGizmo(this.camera);
         this.notifyChange();
         // Po obrocie element może zacząć (lub przestać) pasować do baru
         this.syncGroups({ focus: this.selectedModule });
     }
 
+    _expandBoxWithoutLedRig(box, obj, skipObj = null) {
+        if (!obj || obj === skipObj) return;
+        if (obj.isMesh && obj.geometry) {
+            if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+            if (obj.geometry.boundingBox) {
+                box.union(obj.geometry.boundingBox.clone().applyMatrix4(obj.matrixWorld));
+            }
+        }
+        if (obj.children) {
+            for (let i = 0; i < obj.children.length; i++) {
+                this._expandBoxWithoutLedRig(box, obj.children[i], skipObj);
+            }
+        }
+    }
+
+    getSelectionBounds() {
+        const targets = this.getSelectedMoveTargets();
+        if (!targets.length) return null;
+        const box = new THREE.Box3();
+        targets.forEach(m => {
+            if (!m?.mesh) return;
+            m.mesh.updateMatrixWorld(true);
+            this._expandBoxWithoutLedRig(box, m.mesh, m.ledRig);
+        });
+        return box.isEmpty() ? null : box;
+    }
+
+    getSelectedMoveTargets() {
+        if (!this.selectedModule) return [];
+        if (this.selectionMode === 'group') {
+            const members = this.getGroupMembers(this.selectedModule);
+            return members.length ? members : [this.selectedModule];
+        }
+        if (this.selectionMode === 'subgroup') {
+            const sub = this.getSubgroupMembers(this.selectedModule);
+            return sub.length ? sub : [this.selectedModule];
+        }
+        return [this.selectedModule];
+    }
+
+    setSelectionLevel(mode) {
+        if (!this.selectedModule) return;
+        this.selectModule(this.selectedModule, mode);
+    }
+
     /**
-     * Zwraca punkt kotwiczenia menu (środek górnej krawędzi modułu) w przestrzeni świata 3D
+     * Przesuwa aktualnie zaznaczony obiekt lub cały moduł względem pozycji początkowych.
+     */
+    moveSelectedTo(startPositions, rawDelta, { snap = 0.25, allowSocketSnap = false, nudgeFrom = null } = {}) {
+        const targets = this.getSelectedMoveTargets();
+        if (!targets.length || !startPositions || !rawDelta) return false;
+
+        if (targets.length === 1 && allowSocketSnap) {
+            const mod = targets[0];
+            const startPos = startPositions.get(mod) || mod.mesh.position;
+            const rawTarget = startPos.clone().add(rawDelta);
+            let snapCandidate = this.findBestSocketSnap(rawTarget, mod.modelKey, mod.rotationY, mod);
+            if (snapCandidate && nudgeFrom) {
+                const distNew = snapCandidate.targetPos.distanceTo(rawTarget);
+                const distOld = snapCandidate.targetPos.distanceTo(nudgeFrom);
+                if (!(distNew <= 0.45 && (distNew < distOld - 0.01 || distNew < 0.05))) {
+                    snapCandidate = null;
+                }
+            }
+            if (snapCandidate) {
+                mod.mesh.position.copy(snapCandidate.targetPos);
+                mod.rotationY = snapCandidate.targetRot;
+                mod.mesh.rotation.y = snapCandidate.targetRot;
+                mod.attachedTo = {
+                    parentModuleId: snapCandidate.parentModule.id,
+                    parentModelKey: snapCandidate.parentModule.modelKey,
+                    socketId: snapCandidate.socketDef.id
+                };
+            } else {
+                const snappedX = Math.round(rawTarget.x / snap) * snap;
+                const snappedZ = Math.round(rawTarget.z / snap) * snap;
+                mod.mesh.position.set(snappedX, startPos.y, snappedZ);
+                mod.attachedTo = null;
+            }
+        } else {
+            const anchor = this.selectedModule;
+            const anchorStart = startPositions.get(anchor) || anchor.mesh.position;
+            const targetAnchorX = Math.round((anchorStart.x + rawDelta.x) / snap) * snap;
+            const targetAnchorZ = Math.round((anchorStart.z + rawDelta.z) / snap) * snap;
+            const dx = targetAnchorX - anchorStart.x;
+            const dz = targetAnchorZ - anchorStart.z;
+
+            targets.forEach(m => {
+                const sp = startPositions.get(m);
+                if (!sp || !m.mesh) return;
+                m.mesh.position.set(sp.x + dx, sp.y, sp.z + dz);
+            });
+        }
+
+        if (this.selectionRing.visible && this.selectedModule?.mesh) {
+            this.selectionRing.position.set(this.selectedModule.mesh.position.x, 0.02, this.selectedModule.mesh.position.z);
+        }
+        if (this.selectionMode === 'group' || this.selectionMode === 'subgroup') {
+            this.updateGroupOutline();
+        } else if (this.selectedModule) {
+            this.generateSocketHandles(this.selectedModule);
+        }
+        this.updateMoveGizmo(this.camera);
+        return true;
+    }
+
+    finishSelectedMove() {
+        if (!this.selectedModule) return;
+        const sel = this.selectedModule;
+        const prevMode = this.selectionMode;
+        this.syncGroups({ focus: sel });
+        const members = this.getGroupMembers(sel);
+        const subMembers = this.getSubgroupMembers(sel);
+        if ((prevMode === 'group' && members.length < 2) || (prevMode === 'subgroup' && subMembers.length < 2)) {
+            this.selectionMode = 'single';
+            this.selectionSubgroup = null;
+            this.selectionRing.position.set(sel.mesh.position.x, 0.02, sel.mesh.position.z);
+            this.selectionRing.visible = true;
+            this.generateSocketHandles(sel);
+        }
+        this.updateGroupOutline();
+        this.updateMoveGizmo(this.camera);
+        this.notifyChange();
+    }
+
+    /**
+     * Zwraca punkt kotwiczenia menu (środek górnej krawędzi modułu, podgrupy lub całej grupy) w przestrzeni świata 3D
      */
     getSelectedModuleAnchor() {
         if (!this.selectedModule || !this.selectedModule.mesh) return null;
+        if (this.selectionMode === 'group' || this.selectionMode === 'subgroup') {
+            const box = this.getSelectionBounds();
+            if (box) {
+                return new THREE.Vector3(
+                    (box.min.x + box.max.x) / 2,
+                    Math.max(1.15, Math.min(2.05, box.max.y)),
+                    (box.min.z + box.max.z) / 2
+                );
+            }
+        }
         const pos = this.selectedModule.mesh.position;
         let height = 1.15;
         if (this.selectedModule.modelKey === 'BACK_SHELF') {
@@ -803,26 +973,49 @@ export class BarBuilder {
         return this.pickedUpGroupOriginal;
     }
 
-    selectModule(moduleData) {
+    selectModule(moduleData, mode = null) {
         this.deselectModule();
+        if (!moduleData) return;
         this.selectedModule = moduleData;
 
-        // Pokaż wskaźnik zaznaczenia
-        this.selectionRing.position.set(moduleData.mesh.position.x, 0.02, moduleData.mesh.position.z);
-        this.selectionRing.visible = true;
+        const members = this.getGroupMembers(moduleData);
+        const subMembers = this.getSubgroupMembers(moduleData);
+        let effectiveMode = 'single';
+        if (mode === 'subgroup' && subMembers.length > 1) {
+            effectiveMode = 'subgroup';
+        } else if (mode === 'single') {
+            effectiveMode = 'single';
+        } else if (members.length > 1) {
+            effectiveMode = 'group';
+        }
+        this.selectionMode = effectiveMode;
+        this.selectionSubgroup = effectiveMode === 'subgroup' ? this.getSubgroupTypeFor(moduleData) : null;
 
-        // Wygeneruj kropki połączeń (Socket Handles)
-        this.generateSocketHandles(moduleData);
+        if (effectiveMode === 'group' || effectiveMode === 'subgroup') {
+            this.selectionRing.visible = false;
+            this.clearSocketHandles();
+        } else {
+            // Pokaż wskaźnik zaznaczenia i kropki połączeń dla pojedynczego obiektu
+            this.selectionRing.position.set(moduleData.mesh.position.x, 0.02, moduleData.mesh.position.z);
+            this.selectionRing.visible = true;
+            this.generateSocketHandles(moduleData);
+        }
+
         this.updateGroupOutline();
+        this.setMoveGizmoVisible(true);
+        this.updateMoveGizmo(this.camera);
         if (this.onSelectionChanged) this.onSelectionChanged(moduleData);
     }
 
     deselectModule() {
         const hadSelection = !!this.selectedModule;
         this.selectedModule = null;
+        this.selectionMode = 'single';
+        this.selectionSubgroup = null;
         this.selectionRing.visible = false;
         this.clearSocketHandles();
         this.updateGroupOutline();
+        this.setMoveGizmoVisible(!!this.ghostModule);
         if (hadSelection && this.onSelectionChanged) this.onSelectionChanged(null);
     }
 
@@ -1067,7 +1260,7 @@ export class BarBuilder {
                 socketId: socketDef.id
             };
             newModule.groupId = this.ensureGroupId(parentModule);
-            this.selectModule(newModule);
+            this.selectModule(newModule, 'single');
             this.syncGroups({ focus: newModule });
         }
         return newModule;
@@ -1107,7 +1300,7 @@ export class BarBuilder {
     /**
      * Wyszukuje najbliższe kompatybilne i wolne gniazdo do przyciągnięcia (Magnetic Snap)
      */
-    findBestSocketSnap(cursorPoint, modelKey, currentRotation = this.ghostRotation) {
+    findBestSocketSnap(cursorPoint, modelKey, currentRotation = this.ghostRotation, ignoreModule = null) {
         if (!cursorPoint || !modelKey) return null;
 
         let bestSnap = null;
@@ -1117,6 +1310,7 @@ export class BarBuilder {
         const isShelf = (k) => k === 'BACK_SHELF';
 
         for (const m of this.modules) {
+            if (m === ignoreModule) continue;
             // Wymóg: lodówki przyciągają się do regałów (oraz między sobą) tylko wtedy, gdy są tak samo obrócone
             if (
                 (isFridge(modelKey) && isShelf(m.modelKey)) ||
@@ -1378,7 +1572,7 @@ export class BarBuilder {
             side: THREE.DoubleSide
         });
 
-        const hitGeom = new THREE.BoxGeometry(1.25, 0.65, 0.95);
+        const hitGeom = new THREE.BoxGeometry(1.05, 0.30, 0.68);
         const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 
         defs.forEach(def => {
@@ -1399,7 +1593,7 @@ export class BarBuilder {
             arrowMesh.renderOrder = 21;
 
             const hitMesh = new THREE.Mesh(hitGeom, hitMat);
-            hitMesh.position.set(0.48, 0.12, 0);
+            hitMesh.position.set(0.54, 0.04, 0);
 
             const meta = {
                 isMoveGizmoArrow: true,
@@ -1426,7 +1620,7 @@ export class BarBuilder {
     setMoveGizmoVisible(visible) {
         if (visible) this.ensureMoveGizmo();
         if (!this.moveGizmo) return;
-        this.moveGizmo.visible = !!visible && !!this.ghostModule;
+        this.moveGizmo.visible = !!visible && (!!this.ghostModule || !!this.selectedModule);
         if (!this.moveGizmo.visible) {
             this.setActiveMoveArrow(null);
         }
@@ -1444,13 +1638,18 @@ export class BarBuilder {
     }
 
     updateMoveGizmo(camera) {
-        if (!this.moveGizmo || !this.moveGizmo.visible || !this.ghostModule) {
+        if (!this.moveGizmo || !this.moveGizmo.visible || (!this.ghostModule && !this.selectedModule)) {
             if (this.moveGizmo) this.moveGizmo.visible = false;
             return;
         }
-        this.ghostModule.updateMatrixWorld(true);
-        const box = new THREE.Box3().setFromObject(this.ghostModule);
-        if (box.isEmpty()) return;
+        let box = null;
+        if (this.ghostModule) {
+            this.ghostModule.updateMatrixWorld(true);
+            box = new THREE.Box3().setFromObject(this.ghostModule);
+        } else if (this.selectedModule) {
+            box = this.getSelectionBounds();
+        }
+        if (!box || box.isEmpty()) return;
 
         const cx = (box.min.x + box.max.x) / 2;
         const cz = (box.min.z + box.max.z) / 2;
@@ -1678,6 +1877,7 @@ export class BarBuilder {
         this.cancelGhost();
         // Dostawiony / postawiony element łączy się z układem, do którego pasuje (np. bar z regałem za nim)
         if (mod) this.syncGroups({ focus: mod });
+        if (mod && this.onSingleModulePlaced) this.onSingleModulePlaced(mod);
         return mod;
     }
 

@@ -84,8 +84,10 @@ export class BrandingManager {
         this.moduleGraphics = new Map(); // id modułu -> { dataUrl, name, texture }
         this.moduleColors = new Map(); // id modułu -> kolor frontu (#rrggbb) tylko dla tego modułu
 
-        // Własny wygląd frontów każdego układu (groupId -> look). Układy bez wpisu używają ustawień całego baru.
+        // Własny wygląd frontów każdego układu (groupId -> look) oraz podgrupy (groupId:bars / groupId:back).
         this.layoutLooks = new Map();
+        this.subgroupLooks = new Map();
+        this._textureCache = new Map();
         this.activeLayoutId = null;   // układ, który jest teraz edytowany (jego wygląd jest w polach „na żywo”)
         this.globalLookSaved = null;  // ustawienia całego baru odłożone na czas edycji układu
         this.scopeDirty = false;
@@ -120,6 +122,15 @@ export class BrandingManager {
             return (groupId != null && this.layoutLooks.get(groupId)) || this.globalLookSaved;
         }
         return (groupId != null && this.layoutLooks.get(groupId)) || this.captureLook();
+    }
+
+    /** Wygląd dla podgrupy w układzie ('bars' albo 'back'), z opadaniem do wyglądu układu/globalnego. */
+    getLookForSubgroup(groupId, subgroupType) {
+        if (groupId != null && subgroupType) {
+            const sub = this.subgroupLooks.get(`${groupId}:${subgroupType}`);
+            if (sub) return sub;
+        }
+        return this.getLookFor(groupId);
     }
 
     /** Ustawienia całego baru, także w trakcie edycji układu. */
@@ -164,6 +175,7 @@ export class BrandingManager {
     clearAllLayoutLooks() {
         this.exitLayoutScope(false);
         this.layoutLooks.clear();
+        this.subgroupLooks.clear();
         this.updateFrontPanoramas();
         this.notifyBackgroundChanged();
         this.scopeDirty = false;
@@ -171,14 +183,22 @@ export class BrandingManager {
 
     /** Część odcięta od układu dostaje kopię jego własnego wyglądu (bez skoku wizualnego). */
     cloneLayoutLook(fromId, toId) {
-        if (fromId == null || toId == null || !this.hasLayoutLook(fromId)) return;
-        const look = this.activeLayoutId === fromId ? this.captureLook() : this.layoutLooks.get(fromId);
-        if (look) this.layoutLooks.set(toId, { ...look });
+        if (fromId == null || toId == null) return;
+        if (this.hasLayoutLook(fromId)) {
+            const look = this.activeLayoutId === fromId ? this.captureLook() : this.layoutLooks.get(fromId);
+            if (look) this.layoutLooks.set(toId, { ...look });
+        }
+        ['bars', 'back'].forEach(sub => {
+            const l = this.subgroupLooks.get(`${fromId}:${sub}`);
+            if (l) this.subgroupLooks.set(`${toId}:${sub}`, { ...l });
+        });
     }
 
     /** Układ wraca do ustawień całego baru. */
     resetLayoutLook(groupId) {
         this.layoutLooks.delete(groupId);
+        this.subgroupLooks.delete(`${groupId}:bars`);
+        this.subgroupLooks.delete(`${groupId}:back`);
         if (this.activeLayoutId === groupId) {
             this.applyLook(this.globalLookSaved);
             this.scopeDirty = false;
@@ -186,6 +206,252 @@ export class BrandingManager {
         this.updateFrontPanoramas();
         this.notifyBackgroundChanged();
         this.scopeDirty = false;
+    }
+
+    _clearOverridesForTargets(targets) {
+        if (!Array.isArray(targets)) return;
+        targets.forEach(m => {
+            const entry = this.moduleGraphics.get(m.id);
+            if (entry && entry.texture) entry.texture.dispose();
+            this.moduleGraphics.delete(m.id);
+            this.moduleColors.delete(m.id);
+        });
+    }
+
+    _getOrCreateScopeLook(scope) {
+        const mode = scope?.mode || 'all';
+        const gid = scope?.groupId;
+        if (mode === 'subgroup' && gid != null && scope?.subgroup) {
+            const key = `${gid}:${scope.subgroup}`;
+            if (!this.subgroupLooks.has(key)) {
+                this.subgroupLooks.set(key, { ...this.getLookFor(gid) });
+            }
+            return this.subgroupLooks.get(key);
+        }
+        if (mode === 'group' && gid != null) {
+            this.subgroupLooks.delete(`${gid}:bars`);
+            this.subgroupLooks.delete(`${gid}:back`);
+            if (this.activeLayoutId === gid) {
+                this.scopeDirty = true;
+                return this;
+            }
+            if (!this.layoutLooks.has(gid)) {
+                this.layoutLooks.set(gid, { ...this.getGlobalLook() });
+            }
+            return this.layoutLooks.get(gid);
+        }
+        return null;
+    }
+
+    getScopeState(scope = {}) {
+        const mode = scope?.mode || 'all';
+        const gid = scope?.groupId;
+        const subgroup = scope?.subgroup;
+        const mod = scope?.moduleData;
+
+        if (mode === 'single' && mod) {
+            const g = this.moduleGraphics.get(mod.id) || null;
+            const c = this.moduleColors.get(mod.id) || null;
+            const inherited = this.getLookForSubgroup(mod.groupId, this.barBuilder.getSubgroupTypeFor(mod));
+            return {
+                mode: 'single',
+                hasOverride: !!(g || c),
+                moduleGraphic: g,
+                moduleColor: c,
+                presetId: g ? null : (inherited.isBackgroundEnabled ? inherited.activePresetId : null),
+                solidColor: c || (!g && !inherited.isBackgroundEnabled ? inherited.frontSolidColor : null),
+                isBackgroundEnabled: !!g || (!c && !!inherited.isBackgroundEnabled),
+                backgroundMode: inherited.backgroundMode || 'chain',
+                spanModules: inherited.backgroundSpanModules || 5,
+                url: g ? g.dataUrl : (inherited.isBackgroundEnabled ? inherited.currentBackgroundUrl : null),
+                name: g ? g.name : null
+            };
+        }
+
+        let look = this.getGlobalLook();
+        let hasOverride = !!(this.isBackgroundEnabled || this.frontSolidColor || this.shelfSolidColor);
+        if (mode === 'subgroup' && gid != null && subgroup) {
+            look = this.getLookForSubgroup(gid, subgroup);
+            hasOverride = this.subgroupLooks.has(`${gid}:${subgroup}`);
+        } else if (mode === 'group' && gid != null) {
+            look = this.getLookFor(gid);
+            hasOverride = this.hasLayoutLook(gid) || this.subgroupLooks.has(`${gid}:bars`) || this.subgroupLooks.has(`${gid}:back`);
+        }
+
+        return {
+            mode,
+            hasOverride,
+            presetId: look.isBackgroundEnabled ? look.activePresetId : null,
+            solidColor: look.frontSolidColor || null,
+            isBackgroundEnabled: !!look.isBackgroundEnabled,
+            backgroundMode: look.backgroundMode || 'chain',
+            spanModules: look.backgroundSpanModules || 5,
+            url: look.isBackgroundEnabled ? look.currentBackgroundUrl : null
+        };
+    }
+
+    hasScopeSubgroupDiff(groupId) {
+        if (groupId == null) return false;
+        return this.subgroupLooks.has(`${groupId}:bars`) || this.subgroupLooks.has(`${groupId}:back`);
+    }
+
+    applyCatalogPresetToScope(presetId, scope = {}, onLoaded = null) {
+        const preset = PANORAMA_PRESETS.find(p => p.id === presetId);
+        if (!preset) return;
+        const mode = scope?.mode || 'all';
+        if (mode === 'single' && scope.moduleData) {
+            this.setModuleGraphicFromPreset(scope.moduleData, presetId, onLoaded);
+            return;
+        }
+        const targets = scope?.targets || [];
+        if (mode === 'subgroup' || mode === 'group') {
+            this._clearOverridesForTargets(targets);
+        } else if (mode === 'all') {
+            this.layoutLooks.clear();
+            this.subgroupLooks.clear();
+            this.clearAllModuleGraphics();
+        }
+
+        this.loadBackgroundTexture(preset.file, (texture) => {
+            if (mode === 'all' || scope?.groupId == null) {
+                this.activePresetId = presetId;
+                this.currentBackgroundUrl = preset.file;
+                this.currentBackgroundTexture = texture;
+                this.isBackgroundEnabled = true;
+            } else {
+                const targetLook = this._getOrCreateScopeLook(scope);
+                if (targetLook) {
+                    targetLook.activePresetId = presetId;
+                    targetLook.currentBackgroundUrl = preset.file;
+                    targetLook.currentBackgroundTexture = texture;
+                    targetLook.isBackgroundEnabled = true;
+                }
+            }
+            this.updateFrontPanoramas();
+            this.notifyBackgroundChanged();
+            if (onLoaded) onLoaded(preset.file);
+        });
+    }
+
+    applyUploadedFileToScope(file, scope = {}, onLoaded = null) {
+        if (!file || !file.type.startsWith('image/')) return;
+        const mode = scope?.mode || 'all';
+        if (mode === 'single' && scope.moduleData) {
+            this.setModuleGraphicFromFile(scope.moduleData, file, onLoaded);
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const dataUrl = e.target.result;
+            const targets = scope?.targets || [];
+            if (mode === 'subgroup' || mode === 'group') {
+                this._clearOverridesForTargets(targets);
+            } else if (mode === 'all') {
+                this.layoutLooks.clear();
+                this.subgroupLooks.clear();
+            }
+            this.loadBackgroundTexture(dataUrl, (texture) => {
+                if (mode === 'all' || scope?.groupId == null) {
+                    this.activePresetId = null;
+                    this.currentBackgroundUrl = dataUrl;
+                    this.currentBackgroundTexture = texture;
+                    this.isBackgroundEnabled = true;
+                } else {
+                    const targetLook = this._getOrCreateScopeLook(scope);
+                    if (targetLook) {
+                        targetLook.activePresetId = null;
+                        targetLook.currentBackgroundUrl = dataUrl;
+                        targetLook.currentBackgroundTexture = texture;
+                        targetLook.isBackgroundEnabled = true;
+                    }
+                }
+                this.updateFrontPanoramas();
+                this.notifyBackgroundChanged();
+                if (onLoaded) onLoaded(dataUrl);
+            });
+        };
+        reader.readAsDataURL(file);
+    }
+
+    applySolidColorToScope(hex, scope = {}) {
+        const mode = scope?.mode || 'all';
+        const color = hex || null;
+        if (mode === 'single' && scope.moduleData) {
+            this.setModuleColor(scope.moduleData, color);
+            return;
+        }
+        if (mode === 'subgroup' || mode === 'group') {
+            this._clearOverridesForTargets(scope.targets || []);
+            const targetLook = this._getOrCreateScopeLook(scope);
+            if (targetLook) {
+                targetLook.isBackgroundEnabled = false;
+                targetLook.frontSolidColor = color;
+                targetLook.shelfSolidColor = color;
+            }
+            this.updateFrontPanoramas();
+            this.notifyBackgroundChanged();
+            return;
+        }
+        this.layoutLooks.clear();
+        this.subgroupLooks.clear();
+        this.isBackgroundEnabled = false;
+        this.setFrontSolidColor(color);
+    }
+
+    setPanoramaModeForScope(bgMode, scope = {}) {
+        const modeVal = (bgMode === 'repeat') ? 'repeat' : 'chain';
+        const mode = scope?.mode || 'all';
+        if (mode === 'subgroup' || mode === 'group') {
+            const targetLook = this._getOrCreateScopeLook(scope);
+            if (targetLook) targetLook.backgroundMode = modeVal;
+            this.updateFrontPanoramas();
+            this.notifyBackgroundChanged();
+            return;
+        }
+        this.setBackgroundMode(modeVal);
+    }
+
+    setPanoramaSpanForScope(spanCount, scope = {}) {
+        const span = Math.max(1, Math.min(20, parseInt(spanCount, 10) || 5));
+        const mode = scope?.mode || 'all';
+        if (mode === 'subgroup' || mode === 'group') {
+            const targetLook = this._getOrCreateScopeLook(scope);
+            if (targetLook) {
+                targetLook.backgroundSpanModules = span;
+                targetLook.shelfSpanModules = span;
+            }
+            this.updateFrontPanoramas();
+            this.notifyBackgroundChanged();
+            return;
+        }
+        this.setBackgroundSpan(span);
+    }
+
+    resetScopeLook(scope = {}) {
+        const mode = scope?.mode || 'all';
+        const gid = scope?.groupId;
+        if (mode === 'single' && scope.moduleData) {
+            this.clearModuleGraphic(scope.moduleData);
+            return;
+        }
+        if (mode === 'subgroup' && gid != null && scope.subgroup) {
+            this._clearOverridesForTargets(scope.targets || []);
+            this.subgroupLooks.delete(`${gid}:${scope.subgroup}`);
+            this.updateFrontPanoramas();
+            this.notifyBackgroundChanged();
+            return;
+        }
+        if (mode === 'group' && gid != null) {
+            this._clearOverridesForTargets(scope.targets || []);
+            this.resetLayoutLook(gid);
+            return;
+        }
+        this.layoutLooks.clear();
+        this.subgroupLooks.clear();
+        this.clearAllModuleGraphics();
+        this.frontSolidColor = null;
+        this.shelfSolidColor = null;
+        this.resetBackgroundGraphic();
     }
 
     /** Wykonuje funkcję z chwilowo podstawionym wyglądem (pola „na żywo” wracają po wykonaniu). */
@@ -217,7 +483,7 @@ export class BrandingManager {
 
     /** Czy na scenie jest cokolwiek, co wymaga przeliczenia frontów po zmianie układu. */
     hasFrontOverrides() {
-        return !!(this.isBackgroundEnabled || this.frontSolidColor || this.shelfSolidColor || this.moduleGraphics.size || this.moduleColors.size || this.layoutLooks.size || this.activeLayoutId != null);
+        return !!(this.isBackgroundEnabled || this.frontSolidColor || this.shelfSolidColor || this.moduleGraphics.size || this.moduleColors.size || this.layoutLooks.size || this.subgroupLooks.size || this.activeLayoutId != null);
     }
 
     canHoldModuleGraphic(moduleData) {
@@ -335,6 +601,10 @@ export class BrandingManager {
         [...this.moduleColors.keys()].forEach(id => { if (!ids.has(id)) this.moduleColors.delete(id); });
         const groups = new Set(this.barBuilder.modules.map(m => m.groupId).filter(Boolean));
         [...this.layoutLooks.keys()].forEach(g => { if (!groups.has(g)) this.layoutLooks.delete(g); });
+        [...this.subgroupLooks.keys()].forEach(key => {
+            const gid = Number(key.split(':')[0]);
+            if (!groups.has(gid)) this.subgroupLooks.delete(key);
+        });
     }
 
     // ==========================================
@@ -384,12 +654,21 @@ export class BrandingManager {
 
 
     loadBackgroundTexture(url, onReady = null) {
+        const cached = this._textureCache.get(url);
+        if (cached) {
+            this.currentBackgroundTexture = cached;
+            if (onReady) onReady(cached);
+            return;
+        }
         this.textureLoader.load(url, (texture) => {
             texture.colorSpace = THREE.SRGBColorSpace;
             texture.wrapS = THREE.RepeatWrapping;
             texture.wrapT = THREE.ClampToEdgeWrapping;
             texture.flipY = true;
             texture.anisotropy = this._getAnisotropy();
+            if (url && !url.startsWith('data:')) {
+                this._textureCache.set(url, texture);
+            }
             this.currentBackgroundTexture = texture;
             if (onReady) onReady(texture);
         });
@@ -760,10 +1039,10 @@ export class BrandingManager {
         const barChains = this.detectBarChains();
         const shelfChains = this.detectShelfChains();
         const processedModuleIds = new Set();
-        // Każdy ciąg dostaje wygląd swojego układu (własny albo ustawienia całego baru)
-        // Regały mają mieć ten sam rozmiar grafiki co bar, więc długość pasa bierzemy z baru
-        const lookOfChain = chain => {
-            const l = this.getLookFor(chain[0] && chain[0].module ? chain[0].module.groupId : null);
+        // Każdy ciąg dostaje wygląd swojej podgrupy (bary / zaplecze), układu albo całego baru
+        const lookOfChain = (chain, subgroupType) => {
+            const gid = chain[0] && chain[0].module ? chain[0].module.groupId : null;
+            const l = this.getLookForSubgroup(gid, subgroupType);
             return { ...l, shelfSpanModules: l.backgroundSpanModules };
         };
         const TWO_PI = Math.PI * 2;
@@ -772,7 +1051,7 @@ export class BrandingManager {
 
         // 1. Zastosuj panoramę na fronty barów i narożników
         barChains.forEach(chain => {
-            this.withLook(lookOfChain(chain), () => {
+            this.withLook(lookOfChain(chain, 'bars'), () => {
                 let accumMeters = 0;
                 chain.forEach(item => {
                     processedModuleIds.add(item.module.id);
@@ -818,7 +1097,7 @@ export class BrandingManager {
 
         // 2. Zastosuj panoramę na fronty (plecy za półkami) regałów zaplecza
         shelfChains.forEach(chain => {
-            this.withLook(lookOfChain(chain), () => {
+            this.withLook(lookOfChain(chain, 'back'), () => {
                 let accumMeters = 0;
                 chain.forEach(item => {
                     processedModuleIds.add(item.module.id);
@@ -1362,6 +1641,7 @@ export class BrandingManager {
             textureTuning: this.textureTuning,
             solidColors: g.solidColors,
             layoutLooks: [...layouts.entries()].map(([groupId, look]) => ({ groupId, ...this.lookToSettings(look) })),
+            subgroupLooks: [...this.subgroupLooks.entries()].map(([key, look]) => ({ key, ...this.lookToSettings(look) })),
             // Grafiki pojedynczych modułów zapisane według kolejności modułów w projekcie
             moduleGraphics: this.barBuilder.modules
                 .map((m, index) => {
@@ -1391,6 +1671,7 @@ export class BrandingManager {
         if (!settings) return;
         this.exitLayoutScope(false);
         this.layoutLooks.clear();
+        this.subgroupLooks.clear();
 
         // Dostrojenie tekstur frontu (offsety/skale narożników)
         if (settings.textureTuning) {
@@ -1465,6 +1746,31 @@ export class BrandingManager {
                         texture.wrapT = THREE.ClampToEdgeWrapping;
                         texture.flipY = true;
                         texture.anisotropy = this._getAnisotropy();
+                        look.currentBackgroundTexture = texture;
+                        this.updateFrontPanoramas();
+                        this.notifyBackgroundChanged();
+                    });
+                }
+            });
+        }
+        if (Array.isArray(settings.subgroupLooks)) {
+            settings.subgroupLooks.forEach(l => {
+                if (!l.key) return;
+                const bg = l.background || {};
+                const look = {
+                    isBackgroundEnabled: !!bg.enabled,
+                    currentBackgroundUrl: bg.url || null,
+                    currentBackgroundTexture: null,
+                    activePresetId: bg.presetId || null,
+                    backgroundMode: bg.mode || 'chain',
+                    backgroundSpanModules: bg.spanModules !== undefined ? bg.spanModules : 5,
+                    shelfSpanModules: bg.shelfSpanModules !== undefined ? bg.shelfSpanModules : 3,
+                    frontSolidColor: (l.solidColors && l.solidColors.front) || null,
+                    shelfSolidColor: (l.solidColors && l.solidColors.shelf) || null,
+                };
+                this.subgroupLooks.set(l.key, look);
+                if (bg.url) {
+                    this.loadBackgroundTexture(bg.url, (texture) => {
                         look.currentBackgroundTexture = texture;
                         this.updateFrontPanoramas();
                         this.notifyBackgroundChanged();

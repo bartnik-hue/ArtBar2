@@ -9,9 +9,9 @@ import * as THREE from 'three';
  */
 function getLightPoolSize() {
     if (typeof window !== 'undefined' && (window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)')?.matches)) {
-        return 8;
+        return 18;
     }
-    return 12;
+    return 32;
 }
 
 export class LedManager {
@@ -25,8 +25,10 @@ export class LedManager {
         this.offAppearance = 'invisible'; // 'invisible' (przezroczysty/niewidoczny) lub 'black' (czarny profil)
 
         this.shelfLedEnabled = true;
-        // Własne ustawienia LED poszczególnych układów (groupId -> look); domyślnie wszystkie układy mają wspólne
+        // Własne ustawienia LED układów (groupId), podgrup (groupId:bars/back) oraz pojedynczych obiektów (id)
         this.layoutLeds = new Map();
+        this.subgroupLeds = new Map();
+        this.moduleLeds = new Map();
         this.activeLayoutId = null;
         this.globalSaved = null;
         this.scopeDirty = false;
@@ -96,14 +98,126 @@ export class LedManager {
 
     markDirty() { if (this.activeLayoutId != null) this.scopeDirty = true; }
 
-    /** Ustawienia obowiązujące moduł: własne ustawienia jego układu albo wspólne. */
+    _subgroupFor(m) {
+        if (!m) return 'bars';
+        return (m.modelKey === 'BACK_SHELF' || m.modelKey === 'BACK_FRIDGE' || m.modelKey === 'BACK_FRIDGE_SLIM') ? 'back' : 'bars';
+    }
+
+    /** Ustawienia obowiązujące moduł: pojedynczy obiekt -> podgrupa -> układ -> globalne. */
     cfgFor(m) {
+        if (m && this.moduleLeds.has(m.id)) {
+            return this.moduleLeds.get(m.id);
+        }
         const gid = m ? m.groupId : null;
+        if (gid != null) {
+            const sub = this.subgroupLeds.get(`${gid}:${this._subgroupFor(m)}`);
+            if (sub) return sub;
+        }
         if (this.activeLayoutId != null) {
             if (gid === this.activeLayoutId) return this.captureLook();
             return (gid != null && this.layoutLeds.get(gid)) || this.globalSaved;
         }
         return (gid != null && this.layoutLeds.get(gid)) || this.captureLook();
+    }
+
+    getEffectiveCfgForScope(scope = {}) {
+        const mode = scope?.mode || 'all';
+        const gid = scope?.groupId;
+        if (mode === 'single' && scope.moduleData) {
+            return this.cfgFor(scope.moduleData);
+        }
+        if (mode === 'subgroup' && gid != null && scope.subgroup) {
+            const sub = this.subgroupLeds.get(`${gid}:${scope.subgroup}`);
+            if (sub) return sub;
+        }
+        if ((mode === 'group' || mode === 'subgroup') && gid != null) {
+            if (this.activeLayoutId === gid) return this.captureLook();
+            const lay = this.layoutLeds.get(gid);
+            if (lay) return lay;
+        }
+        return this.activeLayoutId != null ? this.globalSaved : this.captureLook();
+    }
+
+    hasScopeOverride(scope = {}) {
+        const mode = scope?.mode || 'all';
+        const gid = scope?.groupId;
+        if (mode === 'single' && scope.moduleData) return this.moduleLeds.has(scope.moduleData.id);
+        if (mode === 'subgroup' && gid != null && scope.subgroup) return this.subgroupLeds.has(`${gid}:${scope.subgroup}`);
+        if (mode === 'group' && gid != null) {
+            return this.hasLayoutLed(gid) || this.subgroupLeds.has(`${gid}:bars`) || this.subgroupLeds.has(`${gid}:back`);
+        }
+        return false;
+    }
+
+    updateScopeLed(patch, scope = {}) {
+        if (!patch) return;
+        const mode = scope?.mode || 'all';
+        const gid = scope?.groupId;
+
+        if (mode === 'single' && scope.moduleData) {
+            const base = { ...this.cfgFor(scope.moduleData), ...patch };
+            this.moduleLeds.set(scope.moduleData.id, base);
+            this.applyToAll();
+            this.notifyChanged();
+            return;
+        }
+        if (mode === 'subgroup' && gid != null && scope.subgroup) {
+            (scope.targets || []).forEach(m => this.moduleLeds.delete(m.id));
+            const key = `${gid}:${scope.subgroup}`;
+            const cur = this.subgroupLeds.get(key) || { ...(this.layoutLeds.get(gid) || (this.activeLayoutId != null ? this.globalSaved : this.captureLook())) };
+            this.subgroupLeds.set(key, { ...cur, ...patch });
+            this.applyToAll();
+            this.notifyChanged();
+            return;
+        }
+        if (mode === 'group' && gid != null) {
+            (scope.targets || []).forEach(m => this.moduleLeds.delete(m.id));
+            this.subgroupLeds.delete(`${gid}:bars`);
+            this.subgroupLeds.delete(`${gid}:back`);
+            const cur = this.layoutLeds.get(gid) || { ...(this.activeLayoutId != null ? this.globalSaved : this.captureLook()) };
+            this.layoutLeds.set(gid, { ...cur, ...patch });
+            this.applyToAll();
+            this.notifyChanged();
+            return;
+        }
+        this.layoutLeds.clear();
+        this.subgroupLeds.clear();
+        this.moduleLeds.clear();
+        if (patch.offAppearance !== undefined) {
+            this.offAppearance = (patch.offAppearance === 'black') ? 'black' : 'invisible';
+        }
+        const cleanPatch = { ...patch };
+        delete cleanPatch.offAppearance;
+        Object.assign(this, cleanPatch);
+        this.applyToAll();
+        this.notifyChanged();
+    }
+
+    resetScopeLed(scope = {}) {
+        const mode = scope?.mode || 'all';
+        const gid = scope?.groupId;
+        if (mode === 'single' && scope.moduleData) {
+            this.moduleLeds.delete(scope.moduleData.id);
+        } else if (mode === 'subgroup' && gid != null && scope.subgroup) {
+            (scope.targets || []).forEach(m => this.moduleLeds.delete(m.id));
+            this.subgroupLeds.delete(`${gid}:${scope.subgroup}`);
+        } else if (mode === 'group' && gid != null) {
+            (scope.targets || []).forEach(m => this.moduleLeds.delete(m.id));
+            this.subgroupLeds.delete(`${gid}:bars`);
+            this.subgroupLeds.delete(`${gid}:back`);
+            this.layoutLeds.delete(gid);
+        } else {
+            this.layoutLeds.clear();
+            this.subgroupLeds.clear();
+            this.moduleLeds.clear();
+            this.isEnabled = true;
+            this.color = '#FACB7D';
+            this.intensity = 2.5;
+            this.offAppearance = 'invisible';
+            this.shelfLedEnabled = true;
+        }
+        this.applyToAll();
+        this.notifyChanged();
     }
 
     hasLayoutLed(groupId) {
@@ -138,13 +252,21 @@ export class LedManager {
 
     /** Część odcięta od układu dostaje kopię jego własnego oświetlenia. */
     cloneLayoutLed(fromId, toId) {
-        if (fromId == null || toId == null || !this.hasLayoutLed(fromId)) return;
-        const look = this.activeLayoutId === fromId ? this.captureLook() : this.layoutLeds.get(fromId);
-        if (look) this.layoutLeds.set(toId, { ...look });
+        if (fromId == null || toId == null) return;
+        if (this.hasLayoutLed(fromId)) {
+            const look = this.activeLayoutId === fromId ? this.captureLook() : this.layoutLeds.get(fromId);
+            if (look) this.layoutLeds.set(toId, { ...look });
+        }
+        ['bars', 'back'].forEach(sub => {
+            const l = this.subgroupLeds.get(`${fromId}:${sub}`);
+            if (l) this.subgroupLeds.set(`${toId}:${sub}`, { ...l });
+        });
     }
 
     resetLayoutLed(groupId) {
         this.layoutLeds.delete(groupId);
+        this.subgroupLeds.delete(`${groupId}:bars`);
+        this.subgroupLeds.delete(`${groupId}:back`);
         if (this.activeLayoutId === groupId) this.applyLook(this.globalSaved);
         this.scopeDirty = false;
         this.applyToAll();
@@ -155,6 +277,8 @@ export class LedManager {
     clearAllLayoutLeds() {
         this.exitLayoutScope(false);
         this.layoutLeds.clear();
+        this.subgroupLeds.clear();
+        this.moduleLeds.clear();
         this.applyToAll();
         this.notifyChanged();
         this.scopeDirty = false;
@@ -375,6 +499,40 @@ export class LedManager {
             finalCount = mergedCount;
         }
 
+        // Gdy na scenie jest ponad 30 modułów (np. 3 duże układy wyspa/podkowa), łączymy sąsiednie pary,
+        // aby żaden układ nie został pozbawiony światła przez sztywny limit puli.
+        if (finalCount > this.lightPool.length) {
+            const stride = Math.ceil(finalCount / this.lightPool.length);
+            const bucketed = [];
+            for (let i = 0; i < finalCount; i += stride) {
+                const head = finalSources[i];
+                const end = Math.min(finalCount, i + stride);
+                const count = end - i;
+                if (count === 1) {
+                    bucketed.push(head);
+                } else {
+                    const avgPos = new THREE.Vector3();
+                    let sumInt = 0;
+                    let maxDist = 0;
+                    for (let j = i; j < end; j++) {
+                        avgPos.add(finalSources[j].pos);
+                        sumInt += finalSources[j].intensity;
+                        if (finalSources[j].distance > maxDist) maxDist = finalSources[j].distance;
+                    }
+                    avgPos.multiplyScalar(1 / count);
+                    bucketed.push({
+                        pos: avgPos,
+                        intensity: Math.min(sumInt * 0.72, head.intensity * 1.45),
+                        distance: maxDist * 1.35,
+                        decay: head.decay,
+                        color: head.color
+                    });
+                }
+            }
+            finalSources = bucketed;
+            finalCount = bucketed.length;
+        }
+
         for (let i = 0; i < this.lightPool.length; i++) {
             const light = this.lightPool[i];
             if (i < finalCount) {
@@ -582,7 +740,12 @@ export class LedManager {
             intensity: g.intensity,
             offAppearance: this.offAppearance,
             shelfLedEnabled: g.shelfLedEnabled !== false,
-            layoutLeds: [...own.entries()].map(([groupId, l]) => ({ groupId, enabled: l.isEnabled, color: l.color, intensity: l.intensity, shelfLedEnabled: l.shelfLedEnabled !== false }))
+            layoutLeds: [...own.entries()].map(([groupId, l]) => ({ groupId, enabled: l.isEnabled, color: l.color, intensity: l.intensity, shelfLedEnabled: l.shelfLedEnabled !== false })),
+            subgroupLeds: [...this.subgroupLeds.entries()].filter(([k]) => alive.has(Number(k.split(':')[0]))).map(([key, l]) => ({ key, enabled: l.isEnabled, color: l.color, intensity: l.intensity, shelfLedEnabled: l.shelfLedEnabled !== false })),
+            moduleLeds: this.barBuilder.modules.map((m, moduleIndex) => {
+                const l = this.moduleLeds.get(m.id);
+                return l ? { moduleIndex, enabled: l.isEnabled, color: l.color, intensity: l.intensity, shelfLedEnabled: l.shelfLedEnabled !== false } : null;
+            }).filter(Boolean)
         };
     }
 
@@ -590,8 +753,21 @@ export class LedManager {
         if (!settings) return;
         this.exitLayoutScope(false);
         this.layoutLeds.clear();
+        this.subgroupLeds.clear();
+        this.moduleLeds.clear();
         if (Array.isArray(settings.layoutLeds)) {
             settings.layoutLeds.forEach(l => this.layoutLeds.set(l.groupId, { isEnabled: !!l.enabled, color: l.color, intensity: l.intensity, shelfLedEnabled: l.shelfLedEnabled !== false }));
+        }
+        if (Array.isArray(settings.subgroupLeds)) {
+            settings.subgroupLeds.forEach(l => {
+                if (l.key) this.subgroupLeds.set(l.key, { isEnabled: !!l.enabled, color: l.color, intensity: l.intensity, shelfLedEnabled: l.shelfLedEnabled !== false });
+            });
+        }
+        if (Array.isArray(settings.moduleLeds)) {
+            settings.moduleLeds.forEach(l => {
+                const mod = this.barBuilder.modules[l.moduleIndex];
+                if (mod) this.moduleLeds.set(mod.id, { isEnabled: !!l.enabled, color: l.color, intensity: l.intensity, shelfLedEnabled: l.shelfLedEnabled !== false });
+            });
         }
         if (settings && settings.shelfLedEnabled !== undefined) this.shelfLedEnabled = !!settings.shelfLedEnabled;
         if (settings.enabled !== undefined) this.isEnabled = !!settings.enabled;
