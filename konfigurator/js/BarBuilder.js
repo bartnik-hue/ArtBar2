@@ -43,6 +43,12 @@ export class BarBuilder {
         // Zapamiętanie stanu podniesionego obiektu do przeniesienia (move/pickup)
         this.pickedUpOriginal = null;
         this.ghostGroupItems = null;
+
+        // Trójwymiarowe strzałki przesuwania podglądu (dla ekranów dotykowych)
+        this.moveGizmo = null;
+        this.moveGizmoArrows = [];
+        this.moveGizmoFrame = null;
+        this.activeMoveArrow = null;
         this.pickedUpGroupOriginal = null;
 
         // Reguła „regał/lodówka za barem": ten sam obrót, zaplecze leży za barem w strefie obsługi.
@@ -1301,7 +1307,173 @@ export class BarBuilder {
         }
     }
 
-    updateGhost(intersectPoint, isShiftDown = this.isShiftDown) {
+    ensureMoveGizmo() {
+        if (this.moveGizmo) return;
+        const group = new THREE.Group();
+        group.visible = false;
+
+        // Złota obwiednia rzutu na podłodze wokół przesuwanego elementu/układu
+        const frameGeom = new THREE.BufferGeometry();
+        frameGeom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
+        const frameMat = new THREE.LineBasicMaterial({
+            color: 0xFACB7D,
+            transparent: true,
+            opacity: 0.65,
+            depthTest: false
+        });
+        const frame = new THREE.LineLoop(frameGeom, frameMat);
+        frame.renderOrder = 19;
+        group.add(frame);
+        this.moveGizmoFrame = frame;
+
+        const defs = [
+            { dir: '+x', axis: new THREE.Vector3(1, 0, 0), rotY: 0 },
+            { dir: '-x', axis: new THREE.Vector3(-1, 0, 0), rotY: Math.PI },
+            { dir: '+z', axis: new THREE.Vector3(0, 0, 1), rotY: -Math.PI / 2 },
+            { dir: '-z', axis: new THREE.Vector3(0, 0, -1), rotY: Math.PI / 2 }
+        ];
+
+        const arrowShape = new THREE.Shape();
+        arrowShape.moveTo(0.0, -0.075);
+        arrowShape.lineTo(0.42, -0.075);
+        arrowShape.lineTo(0.42, -0.22);
+        arrowShape.lineTo(0.82, 0.0);
+        arrowShape.lineTo(0.42, 0.22);
+        arrowShape.lineTo(0.42, 0.075);
+        arrowShape.lineTo(0.0, 0.075);
+        arrowShape.closePath();
+        const arrowGeom = new THREE.ExtrudeGeometry(arrowShape, { depth: 0.04, bevelEnabled: false });
+        arrowGeom.rotateX(-Math.PI / 2);
+        arrowGeom.translate(0, -0.02, 0);
+
+        const hitGeom = new THREE.BoxGeometry(1.15, 0.60, 0.85);
+        const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+
+        defs.forEach(def => {
+            const arrowGroup = new THREE.Group();
+            const mat = new THREE.MeshBasicMaterial({
+                color: 0xFACB7D,
+                transparent: true,
+                opacity: 0.94,
+                depthTest: false
+            });
+
+            const arrowMesh = new THREE.Mesh(arrowGeom, mat);
+            arrowMesh.renderOrder = 20;
+
+            const hitMesh = new THREE.Mesh(hitGeom, hitMat);
+            hitMesh.position.set(0.45, 0.12, 0);
+
+            const meta = {
+                isMoveGizmoArrow: true,
+                axis: def.axis,
+                dirName: def.dir,
+                mat,
+                arrowGroup
+            };
+            arrowGroup.userData = meta;
+            arrowMesh.userData = meta;
+            hitMesh.userData = meta;
+
+            arrowGroup.add(arrowMesh, hitMesh);
+            arrowGroup.rotation.y = def.rotY;
+            group.add(arrowGroup);
+            this.moveGizmoArrows.push(arrowGroup);
+        });
+
+        this.moveGizmo = group;
+        this.scene.add(this.moveGizmo);
+    }
+
+    setMoveGizmoVisible(visible) {
+        if (visible) this.ensureMoveGizmo();
+        if (!this.moveGizmo) return;
+        this.moveGizmo.visible = !!visible && !!this.ghostModule;
+        if (!this.moveGizmo.visible) {
+            this.setActiveMoveArrow(null);
+        }
+    }
+
+    setActiveMoveArrow(arrowGroup) {
+        this.activeMoveArrow = arrowGroup || null;
+        this.moveGizmoArrows.forEach(ag => {
+            const mat = ag.userData?.mat;
+            if (!mat) return;
+            const isActive = ag === this.activeMoveArrow;
+            mat.color.setHex(isActive ? 0xFFF3D1 : 0xFACB7D);
+            mat.opacity = isActive ? 1.0 : 0.92;
+        });
+    }
+
+    updateMoveGizmo(camera) {
+        if (!this.moveGizmo || !this.moveGizmo.visible || !this.ghostModule) {
+            if (this.moveGizmo) this.moveGizmo.visible = false;
+            return;
+        }
+        const box = new THREE.Box3().setFromObject(this.ghostModule);
+        if (box.isEmpty()) return;
+
+        const cx = (box.min.x + box.max.x) / 2;
+        const cz = (box.min.z + box.max.z) / 2;
+        const centerVec = new THREE.Vector3(cx, 0.1, cz);
+
+        let s = 1.0;
+        if (camera?.isOrthographicCamera) {
+            const span = (camera.top - camera.bottom) / Math.max(camera.zoom, 0.1);
+            s = THREE.MathUtils.clamp(span * 0.10, 0.85, 2.2);
+        } else if (camera) {
+            s = THREE.MathUtils.clamp(camera.position.distanceTo(centerVec) * 0.082, 0.85, 2.2);
+        }
+
+        if (this.moveGizmoFrame) {
+            const posAttr = this.moveGizmoFrame.geometry.getAttribute('position');
+            const minX = box.min.x - 0.06;
+            const maxX = box.max.x + 0.06;
+            const minZ = box.min.z - 0.06;
+            const maxZ = box.max.z + 0.06;
+            posAttr.setXYZ(0, minX, 0.03, minZ);
+            posAttr.setXYZ(1, maxX, 0.03, minZ);
+            posAttr.setXYZ(2, maxX, 0.03, maxZ);
+            posAttr.setXYZ(3, minX, 0.03, maxZ);
+            posAttr.needsUpdate = true;
+            this.moveGizmoFrame.material.color.setHex(this.ghostSnapContext ? 0xFFF0C2 : 0xFACB7D);
+            this.moveGizmoFrame.material.opacity = this.ghostSnapContext ? 0.95 : 0.6;
+        }
+
+        const pad = 0.20 * s;
+        const clampToViewport = (targetPos) => {
+            if (!camera) return targetPos;
+            const cProj = centerVec.clone().project(camera);
+            if (cProj.z > 1 || Math.abs(cProj.x) > 0.96 || Math.abs(cProj.y) > 0.92) return targetPos;
+            const inSafe = (p) => {
+                const ndc = p.clone().project(camera);
+                return ndc.z <= 1 && Math.abs(ndc.x) <= 0.74 && ndc.y >= -0.58 && ndc.y <= 0.68;
+            };
+            if (inSafe(targetPos)) return targetPos;
+            let lo = 0, hi = 1;
+            const probe = new THREE.Vector3();
+            for (let i = 0; i < 8; i++) {
+                const mid = (lo + hi) * 0.5;
+                probe.lerpVectors(centerVec, targetPos, mid);
+                if (inSafe(probe)) lo = mid;
+                else hi = mid;
+            }
+            return new THREE.Vector3().lerpVectors(centerVec, targetPos, lo);
+        };
+        this.moveGizmoArrows.forEach(ag => {
+            const dir = ag.userData?.dirName;
+            let rawPos = centerVec;
+            if (dir === '+x') rawPos = new THREE.Vector3(box.max.x + pad, 0.09, cz);
+            else if (dir === '-x') rawPos = new THREE.Vector3(box.min.x - pad, 0.09, cz);
+            else if (dir === '+z') rawPos = new THREE.Vector3(cx, 0.09, box.max.z + pad);
+            else if (dir === '-z') rawPos = new THREE.Vector3(cx, 0.09, box.min.z - pad);
+            ag.position.copy(clampToViewport(rawPos));
+            const arrowScale = ag === this.activeMoveArrow ? s * 1.12 : s;
+            ag.scale.set(arrowScale, arrowScale, arrowScale);
+        });
+    }
+
+    updateGhost(intersectPoint, isShiftDown = this.isShiftDown, options = null) {
         if (!this.ghostModule || !intersectPoint) return;
         this.lastGhostIntersect = intersectPoint.clone();
 
@@ -1318,9 +1490,16 @@ export class BarBuilder {
         }
 
         // Z wciśniętym Shiftem: brak przyciągania magnetycznego do innych modułów
-        const snapCandidate = !isShiftDown
+        let snapCandidate = !isShiftDown
             ? this.findBestSocketSnap(intersectPoint, this.ghostModelKey, this.ghostRotation)
             : null;
+        if (snapCandidate && options?.nudgeFrom) {
+            const distNew = snapCandidate.targetPos.distanceTo(intersectPoint);
+            const distOld = snapCandidate.targetPos.distanceTo(options.nudgeFrom);
+            if (!(distNew <= 0.45 && (distNew < distOld - 0.01 || distNew < 0.05))) {
+                snapCandidate = null;
+            }
+        }
 
         if (snapCandidate) {
             this.ghostSnapContext = snapCandidate;
@@ -1470,6 +1649,7 @@ export class BarBuilder {
     cancelGhost() {
         const hadGhost = !!this.ghostModule;
         this.ghostIsPreset = false;
+        this.setMoveGizmoVisible(false);
         if (this.ghostModule) {
             this.scene.remove(this.ghostModule);
             this.ghostModule = null;

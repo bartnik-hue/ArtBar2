@@ -10,7 +10,7 @@
  * Kreator nie zmienia logiki konfiguratora: otwiera istniejące panele boczne
  * i dokłada do nich wspólną stopkę z przyciskami Wstecz / Dalej.
  */
-import { t } from './i18n.js?v=147';
+import { t } from './i18n.js?v=148';
 
 const STEPS = [
     { panel: 'panel-presets',  hint: 'wiz_hint_layout' },
@@ -73,14 +73,15 @@ export class Wizard {
     refreshCoach() {
         const el = this.coachEl;
         if (!el) return;
-        const show = this.coachActive && this.current === 0 && !document.body.classList.contains('dock-collapsed');
+        const show = this.coachActive && this.current === 0 && !document.body.classList.contains('dock-collapsed') && !this.app.touchPlacementActive;
         el.hidden = !show;
         const bar = document.querySelector('.bottom-controls');
         if (!show) { bar?.classList.remove('wizard-highlight'); return; }
         const n = this.coachStep();
         el.dataset.stage = String(n);
         document.getElementById('coach-title').textContent = t(`coach_${n}_title`);
-        document.getElementById('coach-text').textContent = t(`coach_${n}_text`);
+        const touchCoach = n === 1 && (this.app.touchPlacementActive || window.matchMedia('(pointer: coarse)').matches);
+        document.getElementById('coach-text').textContent = t(touchCoach ? 'coach_1_touch_text' : `coach_${n}_text`);
         el.querySelectorAll('#coach-dots i').forEach((d, i) => {
             d.classList.toggle('on', i === n);
             d.classList.toggle('done', i < n);
@@ -105,17 +106,27 @@ export class Wizard {
 
     bindEvents() {
         this.stepButtons.forEach(btn => {
-            btn.addEventListener('click', () => this.go(Number(btn.dataset.step)));
+            btn.addEventListener('click', () => {
+                if (this.app.barBuilder?.ghostModule) this.app.barBuilder.cancelGhost();
+                this.go(Number(btn.dataset.step));
+            });
         });
-        document.getElementById('btn-wizard-prev')?.addEventListener('click', () => this.go(this.current - 1));
-        document.getElementById('btn-wizard-next')?.addEventListener('click', () => this.next());
+        document.getElementById('btn-wizard-prev')?.addEventListener('click', () => {
+            if (this.app.barBuilder?.ghostModule) this.app.barBuilder.cancelGhost();
+            this.go(this.current - 1);
+        });
+        document.getElementById('btn-wizard-next')?.addEventListener('click', () => {
+            if (this.app.barBuilder?.ghostModule) this.app.barBuilder.cancelGhost();
+            this.next();
+        });
 
         // Przyciski "+ moduł" w kroku 2 uruchamiają te same akcje co dolny pasek
         document.querySelectorAll('.wizard-add-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 document.getElementById(btn.dataset.add)?.click();
                 // Na telefonie panel zasłania scenę: chowamy go, żeby można było postawić moduł
-                if (window.matchMedia('(max-width: 768px)').matches) this.hidePanels();
+                const compact = this.app.isCompactViewport ? this.app.isCompactViewport() : window.matchMedia('(max-width: 768px)').matches;
+                if (compact) this.hidePanels();
             });
         });
 

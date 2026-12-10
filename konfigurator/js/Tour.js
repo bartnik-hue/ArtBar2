@@ -2,7 +2,7 @@
  * Tour: złoty dymek-przewodnik. Krok po kroku opowiada, co zrobić w danym dziale konfiguratora.
  * Uruchamia go przycisk „Tutorial” obok „Pomoc”; przy pierwszej wizycie startuje sam.
  */
-import { t } from './i18n.js?v=147';
+import { t } from './i18n.js?v=148';
 
 const SEEN_KEY = 'artbar_tour_off';
 
@@ -153,7 +153,7 @@ export class Tour {
         if (!s) return;
         const el = this.el, arrow = this.q('.tour-arrow');
         const vw = window.innerWidth, vh = window.innerHeight;
-        const mobile = vw <= 768;
+        const mobile = vw <= 768 || (matchMedia('(pointer: coarse)').matches && vh <= 520);
         const css = getComputedStyle(document.documentElement);
         const dockW = mobile ? 0 : (parseFloat(css.getPropertyValue('--dock-w')) || 0);
         const barH = parseFloat(css.getPropertyValue('--bar-h')) || 56;

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Artbar Solutions - Konfigurator Barów Eventowych 3D</title>
-    <link rel="stylesheet" href="css/style.css?v=147">
+    <link rel="stylesheet" href="css/style.css?v=148">
     <!-- Google Fonts: Montserrat & Cinzel dla luksusowego wyglądu -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -190,11 +190,15 @@
     </div>
 
     <div id="touch-placement" class="touch-placement" role="group" aria-labelledby="touch-placement-title" hidden>
-        <p id="touch-placement-title" data-i18n="touch_placement_title">Ustaw położenie</p>
+        <div class="touch-placement-head">
+            <p id="touch-placement-title" data-i18n="touch_placement_title">Ustaw położenie</p>
+            <span id="touch-placement-snap" class="touch-placement-snap" data-i18n="touch_snapped" hidden>Dopasowano</span>
+        </div>
         <div class="touch-placement-controls">
             <div class="touch-move-pad">
                 <button type="button" class="touch-move-up" data-move="up" title="Przesuń w górę" data-i18n-title="touch_move_up">↑</button>
                 <button type="button" class="touch-move-left" data-move="left" title="Przesuń w lewo" data-i18n-title="touch_move_left">←</button>
+                <span class="touch-move-center" aria-hidden="true">✥</span>
                 <button type="button" class="touch-move-right" data-move="right" title="Przesuń w prawo" data-i18n-title="touch_move_right">→</button>
                 <button type="button" class="touch-move-down" data-move="down" title="Przesuń w dół" data-i18n-title="touch_move_down">↓</button>
             </div>
@@ -1166,6 +1170,6 @@
     <div id="toast-container"></div>
 
     <!-- GŁÓWNY SKRYPT APLIKACJI -->
-    <script type="module" src="js/app.js?v=147"></script>
+    <script type="module" src="js/app.js?v=148"></script>
 </body>
 </html>

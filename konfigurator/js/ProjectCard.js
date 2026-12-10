@@ -23,7 +23,7 @@ export function captureCleanViews(app, width = 1500, height = 940) {
         if (c.isLight || c === app.floorMesh || bb.modules.some(m => m.mesh === c)) return;
         hide(c);
     });
-    [bb.selectionRing, bb.groupOutline, bb.ghostModule, ...(bb.socketHandles || [])].forEach(hide);
+    [bb.selectionRing, bb.groupOutline, bb.ghostModule, bb.moveGizmo, ...(bb.socketHandles || [])].forEach(hide);
 
     const r = app.renderer;
     const prevPR = r.getPixelRatio();
