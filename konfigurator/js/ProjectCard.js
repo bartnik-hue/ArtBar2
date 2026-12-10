@@ -11,7 +11,7 @@ const VIEW_DIRS = [
     { dir: [0.8, 0.62, 1], pl: 'Widok 3D z prawej strony', en: '3D view from the right' }
 ];
 
-/** Zrzuty 3D wszystkich modułów z ustalonych kamer; edytorowe pomoce (siatka, uchwyty, ghost, obrys) są ukryte. */
+/** Zrzuty 3D wszystkich modułów z ustalonych kamer, bez zaznaczenia i uchwytów edytora. */
 export function captureCleanViews(app, width = 1500, height = 940) {
     const bb = app.barBuilder;
     if (!bb || !bb.modules.length) return [];
@@ -23,13 +23,14 @@ export function captureCleanViews(app, width = 1500, height = 940) {
         if (c.isLight || c === app.floorMesh || bb.modules.some(m => m.mesh === c)) return;
         hide(c);
     });
-    [bb.selectionRing, bb.groupOutline, bb.ghostModule, bb.moveGizmo, ...(bb.socketHandles || [])].forEach(hide);
+    [bb.ghostModule, bb.moveGizmo, ...(bb.socketHandles || [])].forEach(hide);
 
     const r = app.renderer;
     const prevPR = r.getPixelRatio();
     const prevSize = r.getSize(new THREE.Vector2());
     const out = [];
     try {
+        bb.setSelectionGlowVisible(false);
         const box = new THREE.Box3();
         // Obwiednia samej bryły modułów (bez świateł i poświat LED, które rozciągałyby kadr)
         const grow = (o, skip) => {
@@ -68,9 +69,11 @@ export function captureCleanViews(app, width = 1500, height = 940) {
     } catch (err) {
         console.warn('Nie udało się wygenerować czystych widoków 3D:', err);
     } finally {
+        bb.setSelectionGlowVisible(true);
         r.setPixelRatio(prevPR);
         r.setSize(prevSize.x, prevSize.y);
         hidden.forEach(o => { o.visible = true; });
+        app.requestRender({ shadows: true, lights: true });
     }
     return out;
 }
@@ -145,7 +148,26 @@ ${CARD_CSS}
 .page { width: 297mm; padding: 8mm 12mm 5mm; break-after: page; }
 svg { width: 297mm; height: 210mm; display: block; break-after: page; }
 svg:last-child { break-after: auto; }
-</style></head><body>
+.print-actions { padding: 12px 16px; }
+.print-actions button { padding: 8px 14px; cursor: pointer; }
+@media screen {
+  .page { width: min(100%, 297mm); }
+  svg { width: min(100%, 297mm); height: auto; }
+}
+@media screen and (max-width: 560px) {
+  .page { padding: 8px 16px 16px; }
+  .cols { grid-template-columns: 1fr; gap: 0; }
+}
+@media print {
+  .print-actions { display: none; }
+  .page { padding-block: 5mm 3mm; line-height: 1.3; }
+  .views img { max-height: 42mm; }
+  .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+}
+</style>
+<script>window.onload = function () { setTimeout(function () { window.print(); }, 350); };<\/script>
+</head><body>
+<div class="print-actions"><button type="button" onclick="window.print()">${en ? 'Print / save PDF' : 'Drukuj / zapisz PDF'}</button></div>
 <section class="page">
   <div class="head"><div class="brand">ART<span>BAR</span> SOLUTIONS</div>
     <div class="meta"><h1>${en ? 'Project card' : 'Karta projektu'}</h1>${date}</div></div>
@@ -157,17 +179,23 @@ svg:last-child { break-after: auto; }
   <div class="foot">ArtBar Solutions · https://artbar.com.pl · eventy@artbar.com.pl · ${en ? 'Technical drawing on the following pages.' : 'Rysunek techniczny na kolejnych stronach.'}</div>
 </section>
 ${sheets}
-<script>window.onload = function () { setTimeout(function () { window.print(); }, 350); };<\/script>
 </body></html>`;
 }
 
 /** Otwiera kartę projektu w nowym oknie i wywołuje drukowanie (zapis do PDF z okna druku). */
 export function openProjectCard(app) {
     if (!app.barBuilder.modules.length) { app.showToast?.(app.currentLang === 'en' ? 'Add some modules first.' : 'Najpierw dodaj moduły do sceny.'); return false; }
-    const views = captureCleanViews(app);
     const win = window.open('', '_blank');
     if (!win) { app.showToast?.(app.currentLang === 'en' ? 'Allow pop-ups to print the project card.' : 'Zezwól na wyskakujące okna, aby wydrukować kartę projektu.'); return false; }
-    win.document.write(buildProjectCardHtml(app, views));
-    win.document.close();
-    return true;
+    try {
+        const views = captureCleanViews(app);
+        win.document.write(buildProjectCardHtml(app, views));
+        win.document.close();
+        return true;
+    } catch (err) {
+        win.close();
+        console.error('Nie udało się otworzyć karty projektu:', err);
+        app.showToast?.(app.currentLang === 'en' ? 'Could not open the project card.' : 'Nie udało się otworzyć karty projektu.');
+        return false;
+    }
 }

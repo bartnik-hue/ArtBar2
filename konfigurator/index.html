@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Artbar Solutions - Konfigurator Barów Eventowych 3D</title>
-    <link rel="stylesheet" href="css/style.css?v=157">
+    <link rel="stylesheet" href="css/style.css?v=159">
     <!-- Google Fonts: Montserrat & Cinzel dla luksusowego wyglądu -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -681,16 +681,16 @@
                     <div id="print-spec-content" class="print-spec-content"></div>
                 </div>
 
-                <div style="display: grid; gap: 8px; margin-top: 12px;">
-                    <button class="btn-tool" id="btn-summary-tech-drawing" style="width: 100%; justify-content: center;" data-i18n="hud_tech_drawing_title">Rysunek techniczny z wymiarami do wydruku</button>
-                    <button class="btn-tool active" id="btn-print-spec" style="width: 100%; justify-content: center;" data-i18n="summary_btn_print">
-                        Karta projektu: drukuj / zapisz PDF
-                    </button>
-                    <button class="btn-tool btn-save-send-cta" id="btn-summary-send" style="width: 100%; justify-content: center;">
-                        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="margin-right: 6px;"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
-                        <span data-i18n="summary_btn_send">Zapisz i wyślij zapytanie</span>
-                    </button>
-                </div>
+                <button class="btn-tool" id="btn-summary-tech-drawing" type="button" style="width: 100%; justify-content: center;" data-i18n="hud_tech_drawing_title">Rysunek techniczny z wymiarami do wydruku</button>
+            </div>
+            <div class="modal-footer summary-modal-actions">
+                <button class="btn-tool active" id="btn-print-spec" type="button" data-i18n="summary_btn_print">
+                    Karta projektu: drukuj / zapisz PDF
+                </button>
+                <button class="btn-tool btn-save-send-cta" id="btn-summary-send" type="button">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="margin-right: 6px;"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+                    <span data-i18n="summary_btn_send">Zapisz i wyślij zapytanie</span>
+                </button>
             </div>
         </div>
     </div>
@@ -947,6 +947,6 @@
     <div id="toast-container"></div>
 
     <!-- GŁÓWNY SKRYPT APLIKACJI -->
-    <script type="module" src="js/app.js?v=157"></script>
+    <script type="module" src="js/app.js?v=160"></script>
 </body>
 </html>

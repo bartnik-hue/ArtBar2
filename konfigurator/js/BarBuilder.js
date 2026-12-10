@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+const SELECTION_GLOW_STRENGTH = { group: 0.9, subgroup: 1.05, single: 1.2 };
+
 export class BarBuilder {
     constructor(scene, camera, renderer, registry, onSceneChanged) {
         this.scene = scene;
@@ -36,11 +38,7 @@ export class BarBuilder {
             opacity: 0.95
         });
 
-        // Wskaźnik selekcji (złota ramka pod modułem)
-        this.selectionRing = this.createSelectionRing();
-        this.scene.add(this.selectionRing);
-        this.selectionRing.visible = false;
-        this.groupOutline = null;   // złoty obrys całego układu zaznaczonego modułu
+        this.highlightedModules = new Set();
         this.nextGroupId = 1;
 
         // Zapamiętanie stanu podniesionego obiektu do przeniesienia (move/pickup)
@@ -115,71 +113,65 @@ export class BarBuilder {
         return [mod];
     }
 
-    /** Złoty obrys wokół całego układu lub aktywnej podgrupy (bary / zaplecze). */
-    updateGroupOutline() {
-        if (this.groupOutline) {
-            this.scene.remove(this.groupOutline);
-            this.groupOutline.geometry.dispose();
-            this.groupOutline.material.dispose();
-            this.groupOutline = null;
-        }
-        const sel = this.selectedModule;
-        if (!sel || (this.selectionMode !== 'group' && this.selectionMode !== 'subgroup')) return;
-        const members = this.getSelectedMoveTargets();
-        if (members.length < 2) return;
+    /** Dodaje poświatę w przebiegu, który już renderuje materiały modułu. */
+    prepareSelectionGlow(moduleData) {
+        const strength = { value: 0 };
+        const materials = new Map();
+        const prepareMaterial = (source) => {
+            if (!source?.isMeshStandardMaterial) return source;
+            if (materials.has(source)) return materials.get(source);
 
-        // Siatka zajętości: suma prostokątów modułów (z lekkim zapasem), potem krawędź tej sumy
-        const cell = 0.1, pad = 0.12, off = 0.05;
-        const boxes = members.map(m => new THREE.Box3().setFromObject(m.mesh));
-        let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
-        boxes.forEach(b => {
-            minX = Math.min(minX, b.min.x); maxX = Math.max(maxX, b.max.x);
-            minZ = Math.min(minZ, b.min.z); maxZ = Math.max(maxZ, b.max.z);
-        });
-        minX -= pad + 2 * cell; minZ -= pad + 2 * cell; maxX += pad + 2 * cell; maxZ += pad + 2 * cell;
-        const nx = Math.ceil((maxX - minX) / cell), nz = Math.ceil((maxZ - minZ) / cell);
-        const grid = new Uint8Array(nx * nz);
-        boxes.forEach(b => {
-            const x0 = Math.floor((b.min.x - pad - minX) / cell), x1 = Math.ceil((b.max.x + pad - minX) / cell);
-            const z0 = Math.floor((b.min.z - pad - minZ) / cell), z1 = Math.ceil((b.max.z + pad - minZ) / cell);
-            for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) grid[z * nx + x] = 1;
-        });
-        const at = (x, z) => (x < 0 || z < 0 || x >= nx || z >= nz) ? 0 : grid[z * nx + x];
-
-        const pos = [];
-        const quad = (ax, az, bx, bz, dx, dz) => {
-            // odcinek a-b przesunięty na zewnątrz o (dx,dz)*off
-            const p = [[ax, az], [bx, bz], [bx + dx * off, bz + dz * off], [ax + dx * off, az + dz * off]];
-            [0, 1, 2, 0, 2, 3].forEach(i => pos.push(p[i][0], 0.012, p[i][1]));
+            // Fronty i inne edytowalne materiały mają już osobną instancję.
+            const material = source.userData.isInstanceMaterial ? source : source.clone();
+            material.userData.isInstanceMaterial = true;
+            const compile = source.onBeforeCompile;
+            const cacheKey = source.customProgramCacheKey();
+            material.onBeforeCompile = function (shader, renderer) {
+                compile.call(this, shader, renderer);
+                shader.uniforms.selectionGlowStrength = strength;
+                shader.fragmentShader = shader.fragmentShader
+                    .replace('#include <common>', '#include <common>\nuniform float selectionGlowStrength;')
+                    .replace('#include <opaque_fragment>', `
+                        if (selectionGlowStrength > 0.0) {
+                            vec3 viewDir = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+                            float rim = 1.0 - clamp(abs(dot(nonPerturbedNormal, viewDir)), 0.0, 1.0);
+                            outgoingLight += vec3(1.0, 0.52, 0.13) * selectionGlowStrength * (0.25 + 0.85 * rim * rim);
+                        }
+                        #include <opaque_fragment>
+                    `);
+            };
+            material.customProgramCacheKey = () => cacheKey + '|selection-glow';
+            material.needsUpdate = true;
+            materials.set(source, material);
+            return material;
         };
-        for (let z = 0; z < nz; z++) {
-            for (let x = 0; x < nx; x++) {
-                if (!at(x, z)) continue;
-                const wx = minX + x * cell, wz = minZ + z * cell;
-                if (!at(x - 1, z)) quad(wx, wz, wx, wz + cell, -1, 0);
-                if (!at(x + 1, z)) quad(wx + cell, wz, wx + cell, wz + cell, 1, 0);
-                if (!at(x, z - 1)) quad(wx, wz, wx + cell, wz, 0, -1);
-                if (!at(x, z + 1)) quad(wx, wz + cell, wx + cell, wz + cell, 0, 1);
-            }
-        }
-        const geom = new THREE.BufferGeometry();
-        geom.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        const mat = new THREE.MeshBasicMaterial({ color: 0xFACB7D, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthWrite: false });
-        this.groupOutline = new THREE.Mesh(geom, mat);
-        this.groupOutline.renderOrder = 2;
-        this.scene.add(this.groupOutline);
+
+        moduleData.mesh.getObjectByName('PivotCalibrationNode')?.traverse(object => {
+            if (!object.isMesh || object.userData.isLedMesh) return;
+            object.material = Array.isArray(object.material)
+                ? object.material.map(prepareMaterial)
+                : prepareMaterial(object.material);
+        });
+        return strength;
     }
 
-    createSelectionRing() {
-        const ringGeom = new THREE.RingGeometry(0.85, 0.92, 32);
-        ringGeom.rotateX(-Math.PI / 2);
-        const ringMat = new THREE.MeshBasicMaterial({
-            color: 0xFACB7D,
-            side: THREE.DoubleSide
+    updateSelectionGlow() {
+        const targets = new Set(this.getSelectedMoveTargets());
+        this.highlightedModules.forEach(moduleData => {
+            if (!targets.has(moduleData)) moduleData.selectionGlow.value = 0;
         });
-        const ring = new THREE.Mesh(ringGeom, ringMat);
-        ring.position.y = 0.02;
-        return ring;
+        targets.forEach(moduleData => {
+            moduleData.selectionGlow ??= this.prepareSelectionGlow(moduleData);
+        });
+        this.highlightedModules = targets;
+        this.setSelectionGlowVisible(true);
+    }
+
+    setSelectionGlowVisible(visible) {
+        const strength = visible ? SELECTION_GLOW_STRENGTH[this.selectionMode] : 0;
+        this.highlightedModules.forEach(moduleData => {
+            moduleData.selectionGlow.value = strength;
+        });
     }
 
     /**
@@ -222,7 +214,7 @@ export class BarBuilder {
     }
 
     notifyChange() {
-        if (this.selectedModule) this.updateGroupOutline();
+        if (this.selectedModule) this.updateSelectionGlow();
         if (this.onSceneChanged) {
             this.onSceneChanged(this.getStats());
         }
@@ -230,6 +222,7 @@ export class BarBuilder {
 
     disposeObjectResources(root) {
         if (!root) return;
+        const materials = new Set();
         root.traverse(child => {
             if (!child.isMesh) return;
             if (child.geometry?.userData?.isInstanceGeometry) {
@@ -237,17 +230,18 @@ export class BarBuilder {
             }
             if (!child.material) return;
             const mats = Array.isArray(child.material) ? child.material : [child.material];
-            for (const mat of mats) {
-                if (!mat) continue;
-                if (mat.map?.userData?.isFrontClone) {
-                    mat.map.dispose();
-                    mat.map = null;
-                }
-                if (mat.userData?.isInstanceMaterial) {
-                    mat.dispose();
-                }
-            }
+            mats.forEach(mat => materials.add(mat));
         });
+        for (const mat of materials) {
+            if (!mat) continue;
+            if (mat.map?.userData?.isFrontClone) {
+                mat.map.dispose();
+                mat.map = null;
+            }
+            if (mat.userData?.isInstanceMaterial) {
+                mat.dispose();
+            }
+        }
     }
 
     _applyGhostMaterialStyle(root) {
@@ -439,7 +433,6 @@ export class BarBuilder {
         if (this.selectionMode === 'single') {
             this.generateSocketHandles(anchor);
         }
-        this.updateGroupOutline();
         this.updateMoveGizmo(this.camera);
         this.notifyChange();
         this.syncGroups({ focus: anchor });
@@ -553,12 +546,7 @@ export class BarBuilder {
             });
         }
 
-        if (this.selectionRing.visible && this.selectedModule?.mesh) {
-            this.selectionRing.position.set(this.selectedModule.mesh.position.x, 0.02, this.selectedModule.mesh.position.z);
-        }
-        if (this.selectionMode === 'group' || this.selectionMode === 'subgroup') {
-            this.updateGroupOutline();
-        } else if (this.selectedModule) {
+        if (this.selectionMode === 'single') {
             this.generateSocketHandles(this.selectedModule);
         }
         this.updateMoveGizmo(this.camera);
@@ -575,11 +563,8 @@ export class BarBuilder {
         if ((prevMode === 'group' && members.length < 2) || (prevMode === 'subgroup' && subMembers.length < 2)) {
             this.selectionMode = 'single';
             this.selectionSubgroup = null;
-            this.selectionRing.position.set(sel.mesh.position.x, 0.02, sel.mesh.position.z);
-            this.selectionRing.visible = true;
             this.generateSocketHandles(sel);
         }
-        this.updateGroupOutline();
         this.updateMoveGizmo(this.camera);
         this.notifyChange();
     }
@@ -991,17 +976,11 @@ export class BarBuilder {
         this.selectionMode = effectiveMode;
         this.selectionSubgroup = effectiveMode === 'subgroup' ? this.getSubgroupTypeFor(moduleData) : null;
 
-        if (effectiveMode === 'group' || effectiveMode === 'subgroup') {
-            this.selectionRing.visible = false;
-            this.clearSocketHandles();
-        } else {
-            // Pokaż wskaźnik zaznaczenia i kropki połączeń dla pojedynczego obiektu
-            this.selectionRing.position.set(moduleData.mesh.position.x, 0.02, moduleData.mesh.position.z);
-            this.selectionRing.visible = true;
+        if (effectiveMode === 'single') {
             this.generateSocketHandles(moduleData);
         }
 
-        this.updateGroupOutline();
+        this.updateSelectionGlow();
         this.setMoveGizmoVisible(true);
         this.updateMoveGizmo(this.camera);
         if (this.onSelectionChanged) this.onSelectionChanged(moduleData);
@@ -1012,9 +991,8 @@ export class BarBuilder {
         this.selectedModule = null;
         this.selectionMode = 'single';
         this.selectionSubgroup = null;
-        this.selectionRing.visible = false;
         this.clearSocketHandles();
-        this.updateGroupOutline();
+        this.updateSelectionGlow();
         this.setMoveGizmoVisible(!!this.ghostModule);
         if (hadSelection && this.onSelectionChanged) this.onSelectionChanged(null);
     }
@@ -1517,7 +1495,7 @@ export class BarBuilder {
         const group = new THREE.Group();
         group.visible = false;
 
-        // Złota obwiednia rzutu na podłodze wokół przesuwanego elementu/układu
+        // Obwiednia podglądu podczas stawiania elementu lub układu
         const frameGeom = new THREE.BufferGeometry();
         frameGeom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
         const frameMat = new THREE.LineBasicMaterial({
@@ -1528,6 +1506,7 @@ export class BarBuilder {
         });
         const frame = new THREE.LineLoop(frameGeom, frameMat);
         frame.renderOrder = 19;
+        frame.visible = false;
         group.add(frame);
         this.moveGizmoFrame = frame;
 
@@ -1663,8 +1642,10 @@ export class BarBuilder {
             s = THREE.MathUtils.clamp(camera.position.distanceTo(centerVec) * 0.082, 0.85, 2.2);
         }
 
-        if (this.moveGizmoFrame) {
-            const posAttr = this.moveGizmoFrame.geometry.getAttribute('position');
+        const frame = this.moveGizmoFrame;
+        frame.visible = !!this.ghostModule;
+        if (frame.visible) {
+            const posAttr = frame.geometry.getAttribute('position');
             const minX = box.min.x - 0.06;
             const maxX = box.max.x + 0.06;
             const minZ = box.min.z - 0.06;
@@ -1674,8 +1655,8 @@ export class BarBuilder {
             posAttr.setXYZ(2, maxX, 0.03, maxZ);
             posAttr.setXYZ(3, minX, 0.03, maxZ);
             posAttr.needsUpdate = true;
-            this.moveGizmoFrame.material.color.setHex(this.ghostSnapContext ? 0xFFF0C2 : 0xFACB7D);
-            this.moveGizmoFrame.material.opacity = this.ghostSnapContext ? 0.95 : 0.6;
+            frame.material.color.setHex(this.ghostSnapContext ? 0xFFF0C2 : 0xFACB7D);
+            frame.material.opacity = this.ghostSnapContext ? 0.95 : 0.6;
         }
 
         const pad = 0.20 * s;
@@ -1936,24 +1917,6 @@ export class BarBuilder {
                 restored.groupId = orig.groupId || null;
                 this.selectModule(restored);
             }
-        }
-    }
-
-    /**
-     * Animacja pulsowania kropek połączeń
-     */
-    update(delta) {
-        const time = performance.now() * 0.003;
-        const scale = 1.0 + Math.sin(time) * 0.12;
-
-        this.socketHandles.forEach(h => {
-            const sphere = h.children[0];
-            if (sphere) sphere.scale.set(scale, scale, scale);
-        });
-
-        if (this.selectionRing.visible) {
-            const ringScale = 1.0 + Math.sin(time * 1.5) * 0.03;
-            this.selectionRing.scale.set(ringScale, ringScale, ringScale);
         }
     }
 

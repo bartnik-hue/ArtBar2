@@ -3,16 +3,16 @@ window.THREE = THREE;
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js?v=157';
 
 import { ModelRegistry } from './ModelRegistry.js?v=157';
-import { BarBuilder } from './BarBuilder.js?v=157';
+import { BarBuilder } from './BarBuilder.js?v=160';
 import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=157';
 import { LedManager } from './LedManager.js?v=157';
-import { Tour } from './Tour.js?v=157';
+import { Tour } from './Tour.js?v=160';
 import { CalibrationTool } from './CalibrationTool.js?v=157';
-import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=157';
+import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=160';
 import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=157';
 import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=157';
-import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=157';
-import { Wizard } from './Wizard.js?v=157';
+import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=160';
+import { Wizard } from './Wizard.js?v=160';
 
 // Natychmiastowa inicjalizacja wielojęzyczności przy ładowaniu modułu
 initI18n();
@@ -45,7 +45,6 @@ class ArtbarApp {
         this._rafId = null;
         this._dirtyShadows = true;
         this._dirtyLights = true;
-        this._pulseTimer = null;
         this._inRenderFrame = false;
 
         this.initThree();
@@ -71,7 +70,6 @@ class ArtbarApp {
         };
         this.barBuilder.onSelectionChanged = () => {
             this.updateModuleGraphicUI();
-            this.syncSelectionPulse();
             this.requestRender();
             this.tour?.onAction('selection_level', {
                 mode: this.barBuilder.selectionMode,
@@ -169,7 +167,6 @@ class ArtbarApp {
         });
         this.controls.addEventListener('end', () => this.requestRender());
         document.addEventListener('visibilitychange', () => {
-            this.syncSelectionPulse();
             if (!document.hidden) this.requestRender();
         });
 
@@ -1512,6 +1509,7 @@ class ArtbarApp {
         summaryModal?.addEventListener('click', (e) => {
             if (e.target === summaryModal) summaryModal.classList.remove('visible');
         });
+        document.getElementById('btn-print-spec')?.addEventListener('click', () => openProjectCard(this));
         document.getElementById('btn-summary-send')?.addEventListener('click', () => {
             summaryModal?.classList.remove('visible');
         });
@@ -2815,22 +2813,6 @@ class ArtbarApp {
         this._rafId = requestAnimationFrame(() => this.renderFrame());
     }
 
-    syncSelectionPulse() {
-        const needsPulse = !!this.barBuilder?.selectedModule && !document.hidden;
-        if (needsPulse && !this._pulseTimer) {
-            this._pulseTimer = setInterval(() => {
-                if (!this.barBuilder?.selectedModule || document.hidden) {
-                    this.syncSelectionPulse();
-                    return;
-                }
-                this.requestRender();
-            }, 50);
-        } else if (!needsPulse && this._pulseTimer) {
-            clearInterval(this._pulseTimer);
-            this._pulseTimer = null;
-        }
-    }
-
     renderFrame() {
         this._renderQueued = false;
         this._rafId = null;
@@ -2840,9 +2822,6 @@ class ArtbarApp {
         const controlsMoved = this.controls ? this.controls.update() : false;
         this._inRenderFrame = false;
 
-        if (this.barBuilder?.selectedModule || this.barBuilder?.socketHandles?.length || this.barBuilder?.selectionRing?.visible) {
-            this.barBuilder.update(0.016);
-        }
         if (this._dirtyLights && this.ledManager) {
             this._dirtyLights = false;
             this.ledManager.updateLightPool();

@@ -3637,6 +3637,8 @@ body.dock-collapsed .prop-expand-pill { display: inline-flex; }
 .catalog-modal-grid { grid-template-columns: repeat(3, 1fr) !important; gap: 10px !important; }
 .summary-modal-window { width: min(560px, 94vw); max-height: 86vh; display: flex; flex-direction: column; }
 .summary-modal-body { overflow-y: auto; padding: 16px 20px 20px; }
+.summary-modal-actions { flex-shrink: 0; gap: 8px; }
+.summary-modal-actions .btn-tool { flex-grow: 1; justify-content: center; }
 
 @media (max-width: 768px), (pointer: coarse) and (max-height: 520px) {
     :root { --dock-w: 0px; --tab-h: 0px; --bar-h: 52px; }
