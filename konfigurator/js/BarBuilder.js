@@ -1334,35 +1334,61 @@ export class BarBuilder {
         ];
 
         const arrowShape = new THREE.Shape();
-        arrowShape.moveTo(0.0, -0.075);
-        arrowShape.lineTo(0.42, -0.075);
-        arrowShape.lineTo(0.42, -0.22);
-        arrowShape.lineTo(0.82, 0.0);
-        arrowShape.lineTo(0.42, 0.22);
-        arrowShape.lineTo(0.42, 0.075);
-        arrowShape.lineTo(0.0, 0.075);
+        arrowShape.moveTo(0.0, -0.08);
+        arrowShape.lineTo(0.44, -0.08);
+        arrowShape.lineTo(0.44, -0.25);
+        arrowShape.lineTo(0.90, 0.0);
+        arrowShape.lineTo(0.44, 0.25);
+        arrowShape.lineTo(0.44, 0.08);
+        arrowShape.lineTo(0.0, 0.08);
         arrowShape.closePath();
         const arrowGeom = new THREE.ExtrudeGeometry(arrowShape, { depth: 0.04, bevelEnabled: false });
         arrowGeom.rotateX(-Math.PI / 2);
-        arrowGeom.translate(0, -0.02, 0);
+        arrowGeom.translate(0, -0.015, 0);
 
-        const hitGeom = new THREE.BoxGeometry(1.15, 0.60, 0.85);
+        const borderShape = new THREE.Shape();
+        borderShape.moveTo(-0.045, -0.125);
+        borderShape.lineTo(0.395, -0.125);
+        borderShape.lineTo(0.395, -0.315);
+        borderShape.lineTo(0.99, 0.0);
+        borderShape.lineTo(0.395, 0.315);
+        borderShape.lineTo(0.395, 0.125);
+        borderShape.lineTo(-0.045, 0.125);
+        borderShape.closePath();
+        const borderGeom = new THREE.ExtrudeGeometry(borderShape, { depth: 0.025, bevelEnabled: false });
+        borderGeom.rotateX(-Math.PI / 2);
+        borderGeom.translate(0, -0.02, 0);
+        const borderMat = new THREE.MeshBasicMaterial({
+            color: 0x0e0b07,
+            transparent: true,
+            opacity: 0.92,
+            depthTest: false,
+            depthWrite: false,
+            side: THREE.DoubleSide
+        });
+
+        const hitGeom = new THREE.BoxGeometry(1.25, 0.65, 0.95);
         const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 
         defs.forEach(def => {
             const arrowGroup = new THREE.Group();
             const mat = new THREE.MeshBasicMaterial({
-                color: 0xFACB7D,
+                color: 0xFFD37A,
                 transparent: true,
-                opacity: 0.94,
-                depthTest: false
+                opacity: 0.98,
+                depthTest: false,
+                depthWrite: false,
+                side: THREE.DoubleSide
             });
 
+            const borderMesh = new THREE.Mesh(borderGeom, borderMat);
+            borderMesh.renderOrder = 20;
+
             const arrowMesh = new THREE.Mesh(arrowGeom, mat);
-            arrowMesh.renderOrder = 20;
+            arrowMesh.renderOrder = 21;
 
             const hitMesh = new THREE.Mesh(hitGeom, hitMat);
-            hitMesh.position.set(0.45, 0.12, 0);
+            hitMesh.position.set(0.48, 0.12, 0);
 
             const meta = {
                 isMoveGizmoArrow: true,
@@ -1372,10 +1398,11 @@ export class BarBuilder {
                 arrowGroup
             };
             arrowGroup.userData = meta;
+            borderMesh.userData = meta;
             arrowMesh.userData = meta;
             hitMesh.userData = meta;
 
-            arrowGroup.add(arrowMesh, hitMesh);
+            arrowGroup.add(borderMesh, arrowMesh, hitMesh);
             arrowGroup.rotation.y = def.rotY;
             group.add(arrowGroup);
             this.moveGizmoArrows.push(arrowGroup);
@@ -1400,8 +1427,8 @@ export class BarBuilder {
             const mat = ag.userData?.mat;
             if (!mat) return;
             const isActive = ag === this.activeMoveArrow;
-            mat.color.setHex(isActive ? 0xFFF3D1 : 0xFACB7D);
-            mat.opacity = isActive ? 1.0 : 0.92;
+            mat.color.setHex(isActive ? 0xFFF5D6 : 0xFFD37A);
+            mat.opacity = isActive ? 1.0 : 0.98;
         });
     }
 
@@ -1410,6 +1437,7 @@ export class BarBuilder {
             if (this.moveGizmo) this.moveGizmo.visible = false;
             return;
         }
+        this.ghostModule.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(this.ghostModule);
         if (box.isEmpty()) return;
 
@@ -1447,7 +1475,7 @@ export class BarBuilder {
             if (cProj.z > 1 || Math.abs(cProj.x) > 0.96 || Math.abs(cProj.y) > 0.92) return targetPos;
             const inSafe = (p) => {
                 const ndc = p.clone().project(camera);
-                return ndc.z <= 1 && Math.abs(ndc.x) <= 0.74 && ndc.y >= -0.58 && ndc.y <= 0.68;
+                return ndc.z <= 1 && Math.abs(ndc.x) <= 0.74 && ndc.y >= -0.52 && ndc.y <= 0.68;
             };
             if (inSafe(targetPos)) return targetPos;
             let lo = 0, hi = 1;
