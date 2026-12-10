@@ -1,5 +1,15 @@
 import * as THREE from 'three';
 
+// Ta sama geometria daje ten sam przebieg panoramy i planu cięcia po wczytaniu projektu.
+function compareModulePosition(a, b) {
+    const ma = a.module.mesh, mb = b.module.mesh;
+    const mm = value => Math.round(value * 1000);
+    return mm(ma.position.x) - mm(mb.position.x) || mm(ma.position.z) - mm(mb.position.z)
+        || ma.position.x - mb.position.x || ma.position.z - mb.position.z
+        || ma.position.y - mb.position.y || ma.rotation.y - mb.rotation.y
+        || a.modelKey.localeCompare(b.modelKey);
+}
+
 /**
  * Dostępne gotowe wzory grafik panoramicznych z folderu grafiki/
  */
@@ -460,7 +470,7 @@ export class BrandingManager {
         });
 
         // Wykryj wzajemne połączenia portów wejścia / wyjścia w przestrzeni świata
-        const infoList = Array.from(frontInfos.values());
+        const infoList = [...frontInfos.values()].sort(compareModulePosition);
         for (let i = 0; i < infoList.length; i++) {
             for (let j = i + 1; j < infoList.length; j++) {
                 const a = infoList[i];
@@ -610,7 +620,7 @@ export class BrandingManager {
         });
 
         // Wykryj wzajemne połączenia portów lewego i prawego boku regałów / lodówek
-        const infoList = Array.from(shelfInfos.values());
+        const infoList = [...shelfInfos.values()].sort(compareModulePosition);
         for (let i = 0; i < infoList.length; i++) {
             for (let j = i + 1; j < infoList.length; j++) {
                 const a = infoList[i];

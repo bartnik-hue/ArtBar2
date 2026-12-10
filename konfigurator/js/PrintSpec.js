@@ -7,7 +7,7 @@
  *  - regał (obszar od blatu w górę): 149 × 131,2
  *
  * Moduł buduje "łopatologiczny" schemat cięcia grafiki na moduły dla każdego ciągu baru
- * i regałów, np. "1 bar + 1 narożnik + 6 barów" oraz "149 + 63 + 63 + 149 ... = 1220 cm".
+ * i regałów. Numery paneli są wspólne dla zestawienia i rzutu technicznego.
  */
 
 export const PANEL_CM = {
@@ -28,10 +28,12 @@ export function formatCm(value, lang = 'pl') {
     return lang === 'en' ? txt : txt.replace('.', ',');
 }
 
-function partFor(modelKey) {
-    if (modelKey === 'BAR_STRAIGHT') return { type: 'bar', widths: [PANEL_CM.bar.w] };
-    if (modelKey && modelKey.startsWith('BAR_CORNER')) return { type: 'corner', widths: [PANEL_CM.cornerArm.w, PANEL_CM.cornerArm.w] };
-    if (modelKey === 'BACK_SHELF') return { type: 'shelf', widths: [PANEL_CM.shelf.w] };
+function partFor(item) {
+    const { id: moduleId, modelKey } = item.module;
+    const isReversed = !!item.isReversed;
+    if (modelKey === 'BAR_STRAIGHT') return { type: 'bar', moduleId, isReversed };
+    if (modelKey?.startsWith('BAR_CORNER')) return { type: 'corner', moduleId, isReversed };
+    if (modelKey === 'BACK_SHELF') return { type: 'shelf', moduleId, isReversed };
     return null;
 }
 
@@ -42,9 +44,25 @@ export function computePrintSpec(brandingManager) {
     const result = { bars: [], shelves: [] };
     if (!brandingManager) return result;
 
+    let panelNumber = 0;
+    const finishRun = (parts, height) => {
+        const panels = parts.flatMap(part => {
+            const corner = part.type === 'corner';
+            const sides = corner ? [0, 1] : [0];
+            if (part.isReversed) sides.reverse();
+            const { w: width } = PANEL_CM[corner ? 'cornerArm' : part.type];
+            return sides.map(side => ({
+                moduleId: part.moduleId, side, isReversed: part.isReversed, width,
+                label: `P${String(++panelNumber).padStart(2, '0')}`
+            }));
+        });
+        const total = panels.reduce((sum, panel) => sum + panel.width, 0);
+        return { parts, panels, total, height };
+    };
+
     const barChains = brandingManager.detectBarChains() || [];
     barChains.forEach(chain => {
-        const parts = chain.map(item => partFor(item.module.modelKey)).filter(Boolean);
+        const parts = chain.map(partFor).filter(Boolean);
         if (parts.length) result.bars.push(finishRun(parts, PANEL_CM.bar.h));
     });
 
@@ -53,7 +71,7 @@ export function computePrintSpec(brandingManager) {
         // Lodówka przerywa ciąg grafiki regałów - dzielimy na osobne odcinki
         let current = [];
         chain.forEach(item => {
-            const part = item.isShelf ? partFor('BACK_SHELF') : null;
+            const part = item.isShelf ? partFor(item) : null;
             if (part) {
                 current.push(part);
             } else if (current.length) {
@@ -65,12 +83,6 @@ export function computePrintSpec(brandingManager) {
     });
 
     return result;
-}
-
-function finishRun(parts, height) {
-    const widths = parts.flatMap(p => p.widths);
-    const total = widths.reduce((a, b) => a + b, 0);
-    return { parts, widths, total, height };
 }
 
 function plural(n, forms) {
@@ -95,7 +107,7 @@ const NAMES = {
 };
 
 /** "1 bar + 1 narożnik + 6 barów + 1 narożnik + 1 bar" */
-export function describeSequence(parts, lang = 'pl') {
+function describeSequence(parts, lang) {
     const names = NAMES[lang] || NAMES.pl;
     const groups = [];
     parts.forEach(p => {
@@ -122,22 +134,31 @@ export function renderPrintSpecHTML(spec, lang = 'pl') {
             <li><strong>${en ? 'Back shelf (above the counter)' : 'Regał (od blatu w górę)'}:</strong> ${f(PANEL_CM.shelf.w)} × ${f(PANEL_CM.shelf.h)} cm <span class="print-spec-px">(${cmToPx(PANEL_CM.shelf.w)} × ${cmToPx(PANEL_CM.shelf.h)} px)</span></li>
         </ul>`;
 
-    const runHtml = (run, idx, label) => `
+    const runHtml = (run, idx, label) => {
+        const count = run.panels.length;
+        const first = run.panels[0].label;
+        const last = run.panels[count - 1].label;
+        const order = count > 1 ? `${first} → ${last}` : first;
+        const panels = run.panels.map(panel => `<li data-print-panel="${panel.label}"><strong>${panel.label}</strong> ${f(panel.width)} cm</li>`).join('');
+        return `
         <div class="print-spec-run">
             <div class="print-spec-run-title">${esc(label)} ${idx + 1}: ${esc(describeSequence(run.parts, lang))}</div>
-            <div class="print-spec-formula">${run.widths.map(w => f(w)).join(' + ')} = <strong>${f(run.total)} cm</strong> × ${f(run.height)} cm</div>
-            <div class="print-spec-px">${en ? 'Whole strip' : 'Cały pas'}: ${cmToPx(run.total)} × ${cmToPx(run.height)} px ${dpiNote} · ${run.widths.length} ${en ? (run.widths.length === 1 ? 'print panel' : 'print panels') : plural(run.widths.length, ['panel', 'panele', 'paneli']) + ' do druku'}</div>
+            <div class="print-spec-direction">${en ? 'Start and cutting direction' : 'Początek i kierunek cięcia'}: <strong>${order}</strong></div>
+            <ol class="print-spec-order" role="list">${panels}</ol>
+            <div>${en ? 'Whole strip' : 'Cały pas'}: <strong>${f(run.total)} × ${f(run.height)} cm</strong></div>
+            <div class="print-spec-px">${cmToPx(run.total)} × ${cmToPx(run.height)} px ${dpiNote} · ${count} ${en ? (count === 1 ? 'print panel' : 'print panels') : plural(count, ['panel', 'panele', 'paneli']) + ' do druku'}</div>
         </div>`;
+    };
 
     const bars = spec.bars.map((r, i) => runHtml(r, i, en ? 'Bar run' : 'Ciąg baru')).join('');
     const shelves = spec.shelves.map((r, i) => runHtml(r, i, en ? 'Shelf run' : 'Ciąg regałów')).join('');
     const empty = (!bars && !shelves)
         ? `<div class="print-spec-empty">${en ? 'Add bar modules to see the cutting plan.' : 'Dodaj moduły baru, aby zobaczyć plan cięcia grafiki.'}</div>` : '';
 
-    return `${panelRows}${bars}${shelves}${empty}
-        <div class="print-spec-hint">${en
-            ? 'Cut the graphic left to right in the order above. Corners need two separate graphics.'
-            : 'Grafikę tnij od lewej do prawej w kolejności z listy. Narożnik to dwie osobne grafiki.'}</div>`;
+    const hint = bars || shelves ? `<div class="print-spec-hint">${en
+        ? 'Widths are listed in cutting order. All panels in each run share the height of the strip. Panel numbers match the technical drawing.'
+        : 'Szerokości podano w kolejności cięcia. Wszystkie panele w danym ciągu mają wysokość całego pasa. Numery odpowiadają oznaczeniom na rzucie.'}</div>` : '';
+    return `${panelRows}${bars}${shelves}${empty}${hint}`;
 }
 
 /** Krótki opis wymiaru dla grafiki wgrywanej na pojedynczy moduł. */

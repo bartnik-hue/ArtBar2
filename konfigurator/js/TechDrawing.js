@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { computePrintSpec, describeSequence, formatCm } from './PrintSpec.js';
+import { computePrintSpec, formatCm } from './PrintSpec.js?v=144';
 
 /**
  * Rysunek techniczny strefy barowej (A4 poziomo, jednostki SVG = mm):
@@ -27,6 +27,7 @@ function typeOf(modelKey) {
 const r1 = v => Math.round(v * 2) / 2; // zaokrąglenie do 0,5 cm
 const SHEET_W = 297, SHEET_H = 210;
 const EXCLUDE_NAME = /(^|[_\W])led|Led|[Gg]low|[Ll]ogo|[Bb]ottle/;
+const CUT_COLOR = '#174d70';
 
 function isExcluded(mesh, root) {
     for (let p = mesh; p; p = p.parent) {
@@ -131,6 +132,54 @@ function planModule(ex, X, Y, type, id) {
         + `<use href="#${id}" fill="${st.fill}" stroke="${st.fill}" stroke-width="0.08"/>`
         + `<path d="${lo}" fill="none" stroke="#9a9a9a" stroke-width="0.12" stroke-dasharray="0.8 0.6"/>`
         + `<path d="${hi}" fill="none" stroke="#1a1a1a" stroke-width="0.2"/>`;
+}
+
+function cutMarker(id) {
+    return `<marker id="${id}" viewBox="0 0 6 6" refX="5.6" refY="3" markerWidth="2.1" markerHeight="2.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L6 3L0 6Z" fill="${CUT_COLOR}"/></marker>`;
+}
+
+function cutLegend(x, y, marker, en) {
+    return `<circle cx="${x + 1}" cy="${y - 1}" r="0.8" fill="${CUT_COLOR}"/>
+        <text x="${x + 8}" y="${y}" font-size="2.8">${en ? 'Start of run' : 'Początek ciągu'}</text>
+        <line x1="${x}" y1="${y + 3.6}" x2="${x + 6}" y2="${y + 3.6}" stroke="${CUT_COLOR}" stroke-width="0.45" marker-end="url(#${marker})"/>
+        <text x="${x + 8}" y="${y + 4.6}" font-size="2.8">${en ? 'Cutting direction' : 'Kierunek cięcia'}</text>`;
+}
+
+function planPanelMarks(item, panels, X, Y, marker) {
+    const { m, type } = item;
+    const sign = m.modelKey === 'BAR_CORNER_LEFT' ? -1 : 1;
+    // Odcinki rzutu biegną tuż wewnątrz lica grafiki, z osobnym odcinkiem na każdym boku narożnika.
+    const edges = type === 'corner'
+        ? [[[-0.4 * sign, 0.30], [0.30 * sign, 0.30]], [[0.30 * sign, 0.30], [0.30 * sign, -0.4]]]
+        : [[[-0.69, type === 'shelf' ? -0.12 : 0.30], [0.69, type === 'shelf' ? -0.12 : 0.30]]];
+    const project = ([x, z]) => {
+        const p = new THREE.Vector3(x, 0, z).applyMatrix4(m.mesh.matrixWorld);
+        return { x: X(p.x), y: Y(p.z) };
+    };
+    const center = project([0, 0]);
+    const fmt = n => n.toFixed(2);
+    return panels.map(panel => {
+        const edge = edges[panel.side];
+        const start = project(edge[panel.isReversed ? 1 : 0]);
+        const end = project(edge[panel.isReversed ? 0 : 1]);
+        const dx = end.x - start.x, dy = end.y - start.y;
+        const length = Math.hypot(dx, dy);
+        const x1 = fmt(start.x + dx * 0.12), y1 = fmt(start.y + dy * 0.12);
+        const x2 = fmt(start.x + dx * 0.86), y2 = fmt(start.y + dy * 0.86);
+        const mx = (start.x + end.x) / 2, my = (start.y + end.y) / 2;
+        const inset = Math.min(3.4, length * 0.38);
+        const nx = -dy / length, ny = dx / length;
+        const towardCenter = Math.sign((center.x - mx) * nx + (center.y - my) * ny);
+        const labelSide = type === 'corner' ? -towardCenter : towardCenter;
+        const size = Math.max(1.6, Math.min(3.2, length / 3.5));
+        const line = `x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"`;
+        return `<g data-print-panel="${panel.label}"${panel.isStart ? ' data-print-start="true"' : ''}>
+            <line ${line} stroke="#fff" stroke-width="1.05" stroke-linecap="round"/>
+            <line ${line} stroke="${CUT_COLOR}" stroke-width="0.48" marker-end="url(#${marker})"/>
+            ${panel.isStart ? `<circle cx="${x1}" cy="${y1}" r="0.82" fill="${CUT_COLOR}" stroke="#fff" stroke-width="0.28"/>` : ''}
+            <text x="${fmt(mx + nx * inset * labelSide)}" y="${fmt(my + ny * inset * labelSide)}" dominant-baseline="central" text-anchor="middle" font-size="${fmt(size)}" font-weight="700" fill="${CUT_COLOR}" paint-order="stroke" stroke="#fff" stroke-width="0.8" stroke-linejoin="round">${panel.label}</text>
+        </g>`;
+    }).join('');
 }
 
 // ── Widok aksonometryczny z ukrywaniem linii niewidocznych ───────────────
@@ -297,16 +346,17 @@ function groupLayouts(items) {
         const z0 = Math.min(...list.map(i => i.z0)), z1 = Math.max(...list.map(i => i.z1));
         const y0 = Math.min(...list.map(i => i.box.min.y)), y1 = Math.max(...list.map(i => i.box.max.y));
         return { items: list, x0, x1, z0, z1, W: x1 - x0, D: z1 - z0, H: (y1 - y0) * 100 };
-    });
+    }).sort((a, b) => a.x0 - b.x0 || a.z0 - b.z0 || a.x1 - b.x1 || a.z1 - b.z1);
 }
 
-function layoutSheets(groups, pageStart, totalPages, lang) {
+function layoutSheets(groups, pageStart, totalPages, lang, panelsByModule) {
     const en = lang === 'en';
     const cmTxt = v => formatCm(r1(v), lang);
     const title = en ? 'LAYOUT DIMENSIONS' : 'WYMIARY UKŁADU';
     let sheets = '';
     groups.forEach((grp, gi) => {
         const mk = `ly-arr-${gi}`;
+        const cut = `ly-cut-${gi}`;
         const area = { x: 36, y: 36, w: 158, h: 112 };
         const sc = Math.min(area.w / Math.max(grp.W, 1), area.h / Math.max(grp.D, 1));
         const ox = area.x + (area.w - grp.W * sc) / 2, oy = area.y + (area.h - grp.D * sc) / 2;
@@ -321,6 +371,11 @@ function layoutSheets(groups, pageStart, totalPages, lang) {
             const st = TYPE_STYLE[it.type];
             const tag = `${st.label[en ? 'en' : 'pl']}${counters[it.type]}`;
             shapes += planModule(it.ex, X, Y, it.type, `ly${gi}m${i}`);
+            const panels = panelsByModule.get(it.m.id);
+            if (panels) {
+                labels += planPanelMarks(it, panels, X, Y, cut);
+                return;
+            }
             const cx = ox + ((it.x0 + it.x1) / 2 - grp.x0) * sc, cy = oy + ((it.z0 + it.z1) / 2 - grp.z0) * sc;
             const fs = Math.max(1.6, Math.min(3.2, Math.min((it.x1 - it.x0), (it.z1 - it.z0)) * sc / 4.2));
             labels += `<text x="${cx.toFixed(2)}" y="${cy.toFixed(2)}" dominant-baseline="central" font-size="${fs.toFixed(2)}" font-weight="700" text-anchor="middle" fill="#222" paint-order="stroke" stroke="#fff" stroke-width="0.7" stroke-linejoin="round">${tag}</text>`;
@@ -352,9 +407,10 @@ function layoutSheets(groups, pageStart, totalPages, lang) {
         let table = tl(`${en ? 'LAYOUT' : 'UKŁAD'} ${gi + 1} (${grp.items.length} ${en ? 'items' : 'el.'})`, 'font-weight="700" fill="#8a6a2c"');
         table += tl(`${en ? 'Size (W × D × H)' : 'Gabaryt (szer. × gł. × wys.)'}:`);
         table += tl(`${cmTxt(grp.W)} × ${cmTxt(grp.D)} × ${cmTxt(grp.H)} cm`, 'font-weight="700"');
+        if (grp.items.some(it => panelsByModule.has(it.m.id))) table += cutLegend(tx, ty + 2, cut, en);
 
         sheets += `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SHEET_W} ${SHEET_H}" width="100%" font-family="Montserrat, Arial, sans-serif" class="tech-drawing-svg">
-            <defs><marker id="${mk}" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L6,3 L0,6 z" fill="#111"/></marker></defs>
+            <defs><marker id="${mk}" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L6,3 L0,6 z" fill="#111"/></marker>${cutMarker(cut)}</defs>
             <rect width="${SHEET_W}" height="${SHEET_H}" fill="#fff"/>
             <rect x="6" y="6" width="285" height="198" fill="none" stroke="#111" stroke-width="0.5"/>
             <line x1="216" y1="22" x2="216" y2="204" stroke="#111" stroke-width="0.35"/>
@@ -371,6 +427,14 @@ export function buildTechDrawingSVG(barBuilder, brandingManager, lang = 'pl', op
     const en = lang === 'en';
     const modules = barBuilder.modules || [];
     if (!modules.length) return null;
+    const spec = opts.printSpec ?? computePrintSpec(brandingManager);
+    const panelsByModule = new Map();
+    [...spec.bars, ...spec.shelves].forEach(run => {
+        run.panels.forEach((panel, index) => {
+            if (!panelsByModule.has(panel.moduleId)) panelsByModule.set(panel.moduleId, []);
+            panelsByModule.get(panel.moduleId).push({ ...panel, isStart: index === 0 });
+        });
+    });
 
     const items = modules.map(m => {
         const ex = extractModule(m);
@@ -388,7 +452,7 @@ export function buildTechDrawingSVG(barBuilder, brandingManager, lang = 'pl', op
 
     // Arkusz A4 poziomo w jednostkach SVG (mm): 297 × 210
     const sheetW = SHEET_W, sheetH = SHEET_H;
-    const draw = { x: 22, y: 26, w: 190, h: 96 };
+    const draw = { x: 24, y: 26, w: 181, h: 96 };
     const scale = Math.min(draw.w / Math.max(W, 1), draw.h / Math.max(D, 1)); // mm na cm
     const ox = draw.x + (draw.w - W * scale) / 2;
     const oy = draw.y + (draw.h - D * scale) / 2;
@@ -402,11 +466,15 @@ export function buildTechDrawingSVG(barBuilder, brandingManager, lang = 'pl', op
         counters[it.type]++;
         const st = TYPE_STYLE[it.type];
         const tag = `${st.label[en ? 'en' : 'pl']}${counters[it.type]}`;
-        it.tag = tag;
+        shapes += planModule(it.ex, X, Y, it.type, `pm${idx}`);
+        const panels = panelsByModule.get(it.m.id);
+        if (panels) {
+            labels += planPanelMarks(it, panels, X, Y, 'plan-cut');
+            return;
+        }
         const cx = ox + ((it.x0 + it.x1) / 2 - minX) * scale, cy = oy + ((it.z0 + it.z1) / 2 - minZ) * scale;
         const pw = (it.x1 - it.x0) * scale, ph = (it.z1 - it.z0) * scale;
         const fs = Math.max(1.6, Math.min(3.2, Math.min(pw, ph) / 4.2));
-        shapes += planModule(it.ex, X, Y, it.type, `pm${idx}`);
         const halo = 'paint-order="stroke" stroke="#fff" stroke-width="0.7" stroke-linejoin="round"';
         labels += `<text x="${cx.toFixed(2)}" y="${cy.toFixed(2)}" dominant-baseline="central" font-size="${fs.toFixed(2)}" font-weight="700" text-anchor="middle" fill="#222" ${halo}>${tag}</text>`;
     });
@@ -457,7 +525,6 @@ export function buildTechDrawingSVG(barBuilder, brandingManager, lang = 'pl', op
 
     // Tabelka po prawej
     const stats = barBuilder.getStats();
-    const spec = computePrintSpec(brandingManager);
     const tx = 222;
     let ty = 30;
     const line = (txt, opts = '') => { const out = `<text x="${tx}" y="${ty}" font-size="3" ${opts}>${txt}</text>`; ty += 4.6; return out; };
@@ -480,22 +547,15 @@ export function buildTechDrawingSVG(barBuilder, brandingManager, lang = 'pl', op
         if (layouts.length > 6) table += line(`… +${layouts.length - 6}`, 'font-size="2.7"');
     }
     ty += 2;
-    if (spec.bars.length) {
-        table += line(en ? 'BAR RUNS' : 'CIĄGI BARU', 'font-weight="700" fill="#8a6a2c"');
-        spec.bars.forEach((run, i) => {
-            const words = `${i + 1}. ${describeSequence(run.parts, lang)}`.split(' ');
-            let rowTxt = '';
-            words.forEach(wd => {
-                if ((rowTxt + ' ' + wd).trim().length > 38) { table += line(rowTxt.trim(), 'font-size="2.6"'); rowTxt = '   '; }
-                rowTxt += ' ' + wd;
-            });
-            if (rowTxt.trim()) table += line(rowTxt.trim(), 'font-size="2.6"');
-        });
+    if (panelsByModule.size) {
+        table += line(en ? 'PRINT PANELS' : 'PANELE DO DRUKU', 'font-weight="700" fill="#8a6a2c"');
+        table += cutLegend(tx, ty, 'plan-cut', en);
+        ty += 9.2;
     }
     ty += 2;
     table += line(en ? 'LEGEND' : 'LEGENDA', 'font-weight="700" fill="#8a6a2c"');
-    const legend = [['bar', en ? 'B – straight bar' : 'B – bar prosty'], ['corner', en ? 'C – corner' : 'N – narożnik'],
-        ['shelf', en ? 'S – back shelf' : 'R – regał'], ['fridge', en ? 'F – fridge' : 'L – lodówka']];
+    const legend = [['bar', en ? 'Straight bar' : 'Bar prosty'], ['corner', en ? 'Corner' : 'Narożnik'],
+        ['shelf', en ? 'Back shelf' : 'Regał'], ['fridge', en ? 'F – fridge' : 'L – lodówka']];
     legend.forEach(([k, txt]) => {
         table += `<rect x="${tx}" y="${ty - 2.6}" width="4" height="3" fill="${TYPE_STYLE[k].fill}" stroke="${TYPE_STYLE[k].stroke}" stroke-width="0.3"/>`;
         table += `<text x="${tx + 6}" y="${ty}" font-size="2.8">${txt}</text>`;
@@ -510,6 +570,7 @@ export function buildTechDrawingSVG(barBuilder, brandingManager, lang = 'pl', op
 
     const overview = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${sheetW} ${sheetH}" width="100%" font-family="Montserrat, Arial, sans-serif" class="tech-drawing-svg">
   <defs><marker id="arr" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L6,3 L0,6 z" fill="#111"/></marker>
+  ${cutMarker('plan-cut')}
   <pattern id="grid" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M5 0 L0 0 0 5" fill="none" stroke="#eee" stroke-width="0.2"/></pattern></defs>
   <rect x="0" y="0" width="${sheetW}" height="${sheetH}" fill="#fff"/>
   <rect x="6" y="6" width="${sheetW - 12}" height="${sheetH - 12}" fill="url(#grid)" stroke="#111" stroke-width="0.5"/>
@@ -531,7 +592,7 @@ export function buildTechDrawingSVG(barBuilder, brandingManager, lang = 'pl', op
   <text x="${tx}" y="${sheetH - 8.5}" font-size="2.2" fill="#666">${en ? 'Generated by the 3D bar configurator' : 'Wygenerowano w konfiguratorze baru 3D'}</text>
 </svg>`;
     const totalPages = 1 + layouts.length;
-    return overview + layoutSheets(layouts, 2, totalPages, lang);
+    return overview + layoutSheets(layouts, 2, totalPages, lang, panelsByModule);
 }
 
 /** Otwiera rysunek w nowym oknie z ustawieniem A4 poziomo i wywołuje drukowanie (zapis do PDF z okna druku). */

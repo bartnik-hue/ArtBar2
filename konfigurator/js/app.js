@@ -4,14 +4,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js?v=93';
 
 import { ModelRegistry } from './ModelRegistry.js';
 import { BarBuilder } from './BarBuilder.js?v=113';
-import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=129';
+import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=144';
 import { LedManager } from './LedManager.js?v=134';
 import { Tour } from './Tour.js?v=134';
 import { CalibrationTool } from './CalibrationTool.js';
 import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=139';
-import { computePrintSpec, renderPrintSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=98';
-import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=138';
-import { captureCleanViews, openProjectCard } from './ProjectCard.js?v=138';
+import { computePrintSpec, renderPrintSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=144';
+import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=144';
+import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=144';
 import { Wizard } from './Wizard.js?v=120';
 
 // Natychmiastowa inicjalizacja wielojęzyczności przy ładowaniu modułu
@@ -1859,7 +1859,8 @@ class ArtbarApp {
             const stats = this.barBuilder.getStats();
             const ledColor = this.ledManager.getSettings()?.color || '#facb7d';
             const views = this.cleanViews?.length ? this.cleanViews : captureCleanViews(this);
-            const sheetsSvg = buildTechDrawingSVG(this.barBuilder, this.brandingManager, this.currentLang) || '';
+            const printSpec = computePrintSpec(this.brandingManager);
+            const sheetsSvg = buildTechDrawingSVG(this.barBuilder, this.brandingManager, this.currentLang, { printSpec }) || '';
             const totalBar = stats.BAR_STRAIGHT + stats.BAR_CORNER;
             const totalFridges = stats.BACK_FRIDGE + stats.BACK_FRIDGE_SLIM;
             const lenStr = this.currentLang === 'en'
@@ -1928,6 +1929,7 @@ class ArtbarApp {
   .led-dot { display: inline-block; width: 13px; height: 13px; border-radius: 50%; background: ${ledColor}; border: 1px solid #999; vertical-align: middle; }
   .notes-box { background: #fafafa; border: 1px solid #e5e5e5; border-radius: 6px; padding: 8px 12px; margin-top: 6px; white-space: pre-wrap; }
   .footer { margin-top: 24px; font-size: 11px; color: #777; border-top: 1px solid #eee; padding-top: 8px; }
+  ${PRINT_SPEC_PRINT_CSS}
 </style>
 </head>
 <body>
@@ -1972,6 +1974,9 @@ class ArtbarApp {
 
   <h2>${isEn ? 'NOTES' : 'UWAGI'}</h2>
   <div class="notes-box">${esc(notes) || emptyVal}</div>
+
+  <h2>${isEn ? 'Print graphic sizes' : 'Wymiary grafik do druku'}</h2>
+  ${renderPrintSpecHTML(printSpec, this.currentLang)}
 
   <div class="footer">ArtBar Solutions · https://artbar.com.pl · eventy@artbar.com.pl</div>
   ${sheetsSvg ? `<div class="sheets">${sheetsSvg}</div>` : ''}

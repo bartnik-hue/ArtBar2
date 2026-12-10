@@ -2647,11 +2647,25 @@ body, html {
     font-weight: 700;
     color: var(--primary);
 }
-.print-spec-formula {
-    font-family: ui-monospace, Menlo, Consolas, monospace;
-    font-size: 0.72rem;
-    word-break: break-word;
-    margin: 2px 0;
+.print-spec-direction {
+    margin-top: 3px;
+}
+.print-spec-order {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    list-style: none;
+    margin: 5px 0;
+    padding: 0;
+}
+.print-spec-order li {
+    border: 1px solid var(--text-muted);
+    border-radius: 3px;
+    padding: 1px 5px;
+    white-space: nowrap;
+}
+.print-spec-order strong {
+    margin-right: 0.2em;
 }
 .print-spec-px,
 .print-spec-hint,
