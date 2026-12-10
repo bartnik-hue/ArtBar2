@@ -6,13 +6,13 @@ import { ModelRegistry } from './ModelRegistry.js';
 import { BarBuilder } from './BarBuilder.js?v=150';
 import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=144';
 import { LedManager } from './LedManager.js?v=134';
-import { Tour } from './Tour.js?v=150';
+import { Tour } from './Tour.js?v=151';
 import { CalibrationTool } from './CalibrationTool.js';
-import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=150';
+import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=151';
 import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=146';
 import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=144';
 import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=148';
-import { Wizard } from './Wizard.js?v=150';
+import { Wizard } from './Wizard.js?v=151';
 
 // Natychmiastowa inicjalizacja wielojęzyczności przy ładowaniu modułu
 initI18n();
@@ -1795,13 +1795,17 @@ class ArtbarApp {
                 this.showToast(t('toast_module_graphic_loaded'));
             });
         });
-        document.getElementById('btn-module-graphic-clear')?.addEventListener('click', () => {
+        const clearSelectedModuleLook = () => {
             const mod = this.barBuilder.selectedModule;
             if (!mod) return;
             this.brandingManager.clearModuleGraphic(mod);
             this.updateModuleGraphicUI();
             this.showToast(t('toast_module_graphic_removed'));
-        });
+        };
+        document.getElementById('btn-module-graphic-clear')?.addEventListener('click', clearSelectedModuleLook);
+        document.getElementById('btn-module-graphic-reset-top')?.addEventListener('click', clearSelectedModuleLook);
+        document.getElementById('btn-module-scope-reset-top')?.addEventListener('click', clearSelectedModuleLook);
+        document.getElementById('btn-module-graphic-change-top')?.addEventListener('click', () => this.openModuleGraphicPicker());
         document.getElementById('btn-module-graphic-clear-all')?.addEventListener('click', () => {
             this.brandingManager.clearAllModuleGraphics();
             this.updateModuleGraphicUI();
@@ -2506,26 +2510,64 @@ class ArtbarApp {
         }
         const eligible = !!(mod && bm && bm.canHoldModuleGraphic(mod));
         if (radialBtn) radialBtn.style.display = eligible ? '' : 'none';
-        if (!target) return;
-        if (!mod) {
-            target.textContent = t('branding_module_none');
-        } else if (!eligible) {
-            target.textContent = t('branding_module_not_supported');
-        } else {
-            const has = bm.moduleGraphics.has(mod.id);
-            const hasLookNow = has || bm.moduleColors.has(mod.id);
-            target.textContent = hasLookNow ? t('module_has_look') : '';
+        const entry = eligible ? bm.moduleGraphics.get(mod.id) : null;
+        const modColor = (eligible && bm.moduleColors.get(mod.id)) || '';
+        const hasLook = !!(eligible && (entry || modColor));
+
+        if (target) {
+            if (!mod) {
+                target.textContent = t('branding_module_none');
+            } else if (!eligible) {
+                target.textContent = t('branding_module_not_supported');
+            } else if (hasLook) {
+                target.textContent = entry?.name ? `${t('module_has_look')} (${entry.name})` : t('module_has_look');
+            } else {
+                target.textContent = '';
+            }
         }
         if (spec) spec.textContent = eligible ? moduleGraphicSpecText(mod.modelKey, this.currentLang) : '';
         if (btnUpload) btnUpload.disabled = !eligible;
-        const hasLook = !!(eligible && (bm.moduleGraphics.has(mod.id) || bm.moduleColors.has(mod.id)));
         if (btnClear) btnClear.disabled = !hasLook;
+        const scopeResetTop = document.getElementById('btn-module-scope-reset-top');
+        if (scopeResetTop) scopeResetTop.hidden = !hasLook;
 
         // Panel „Wygląd frontów”: bez zaznaczenia ustawienia całego baru, po zaznaczeniu wygląd tego modułu
         const barScope = document.getElementById('branding-bar-scope');
         const modScope = document.getElementById('branding-module-scope');
         const layoutHead = document.getElementById('layout-scope-head');
         const inModule = !!mod && !this.commonLook && this.lookScope === 'module';
+        const banner = document.getElementById('selected-module-graphic-banner');
+        if (banner) {
+            const showBanner = eligible && hasLook && !inModule;
+            banner.hidden = !showBanner;
+            if (showBanner) {
+                const titleEl = document.getElementById('selected-module-graphic-title');
+                const modEl = document.getElementById('selected-module-graphic-mod');
+                const fileEl = document.getElementById('selected-module-graphic-file');
+                const thumbEl = document.getElementById('selected-module-graphic-thumb');
+                const swatchEl = document.getElementById('selected-module-graphic-swatch');
+                if (titleEl) titleEl.textContent = entry ? t('module_own_graphic_title') : t('module_own_color_title');
+                if (modEl) modEl.textContent = this.getModuleLabel(mod.modelKey);
+                if (fileEl) fileEl.textContent = entry ? (entry.name || t('module_own_graphic_custom')) : modColor.toUpperCase();
+                if (thumbEl) {
+                    if (entry?.dataUrl) {
+                        thumbEl.src = entry.dataUrl;
+                        thumbEl.hidden = false;
+                    } else {
+                        thumbEl.hidden = true;
+                        thumbEl.removeAttribute('src');
+                    }
+                }
+                if (swatchEl) {
+                    if (!entry && modColor) {
+                        swatchEl.style.background = modColor;
+                        swatchEl.hidden = false;
+                    } else {
+                        swatchEl.hidden = true;
+                    }
+                }
+            }
+        }
         if (!inModule) this.renderPanoramaGraphicSpec();
         document.getElementById('common-look-toggle')?.style.setProperty('display', inModule ? 'none' : '');
         if (barScope && modScope) {

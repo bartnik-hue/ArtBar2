@@ -3795,6 +3795,34 @@ body.dock-collapsed #panel-led, body.dock-collapsed #panel-summary { display: no
 .common-look input:focus-visible + .common-look-box { outline: 2px solid var(--gold); outline-offset: 2px; }
 .common-look-txt { font-size: 0.88rem; font-weight: 600; color: var(--text-main); }
 .common-look-note { margin: -4px 0 16px; padding-left: 12px; border-left: 2px solid var(--gold); font-size: 0.82rem; color: var(--text-muted); }
+.module-own-banner {
+    display: flex; flex-direction: column; gap: 8px;
+    padding: 10px 12px; margin: 0 0 16px;
+    background: rgba(250, 203, 125, 0.08);
+    border: 1px solid rgba(250, 203, 125, 0.35);
+    border-left: 2px solid var(--gold);
+    border-radius: 4px;
+}
+.module-own-banner[hidden] { display: none !important; }
+.module-own-banner-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.module-own-banner-title { font-size: 0.78rem; font-weight: 600; color: var(--gold); }
+.module-own-banner-body { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.module-own-banner-thumb {
+    width: 42px; height: 28px; object-fit: cover;
+    border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.16);
+    flex: 0 0 auto; background: #141414;
+}
+.module-own-banner-thumb[hidden], .module-own-banner-swatch[hidden] { display: none !important; }
+.module-own-banner-swatch {
+    width: 28px; height: 28px; border-radius: 3px;
+    border: 1px solid rgba(255, 255, 255, 0.25); flex: 0 0 auto;
+}
+.module-own-banner-meta { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.module-own-banner-mod { font-size: 0.74rem; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.module-own-banner-file { font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.module-own-reset-btn { border-color: rgba(250, 203, 125, 0.5) !important; color: var(--gold) !important; flex: 0 0 auto; }
+.module-own-reset-btn:hover { background: rgba(250, 203, 125, 0.16) !important; }
+.module-scope-header-actions { display: flex; align-items: center; gap: 6px; }
 #branding-bar-scope.needs-layout > :not(.layout-scope-head) { opacity: 0.35; pointer-events: none; }
 
 /* ==========================================================================

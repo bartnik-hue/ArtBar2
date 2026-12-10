@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Artbar Solutions - Konfigurator Barów Eventowych 3D</title>
-    <link rel="stylesheet" href="css/style.css?v=150">
+    <link rel="stylesheet" href="css/style.css?v=151">
     <!-- Google Fonts: Montserrat & Cinzel dla luksusowego wyglądu -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -330,6 +330,21 @@
                 <span class="common-look-txt" data-i18n="common_look">Wspólna grafika dla wszystkich modułów</span>
             </label>
             <p class="common-look-note" id="common-look-note" data-i18n="common_look_pick" style="display: none;">Zaznacz układ na scenie, aby ustawić jego własną grafikę.</p>
+            <div class="module-own-banner" id="selected-module-graphic-banner" hidden>
+                <div class="module-own-banner-head">
+                    <span class="module-own-banner-title" id="selected-module-graphic-title" data-i18n="module_own_graphic_title">Ten moduł ma własną grafikę</span>
+                    <button type="button" class="btn-micro module-own-reset-btn" id="btn-module-graphic-reset-top" data-i18n="module_reset_short">Resetuj</button>
+                </div>
+                <div class="module-own-banner-body">
+                    <img class="module-own-banner-thumb" id="selected-module-graphic-thumb" alt="" hidden>
+                    <span class="module-own-banner-swatch" id="selected-module-graphic-swatch" hidden></span>
+                    <div class="module-own-banner-meta">
+                        <div class="module-own-banner-mod" id="selected-module-graphic-mod"></div>
+                        <div class="module-own-banner-file" id="selected-module-graphic-file"></div>
+                    </div>
+                    <button type="button" class="btn-micro" id="btn-module-graphic-change-top" data-i18n="module_change_short">Zmień</button>
+                </div>
+            </div>
             <!-- ZAZNACZONY MODUŁ: wygląd tylko jednego modułu -->
             <div id="branding-module-scope" style="display: none;">
                 <div class="gold-hint" data-hint="fronts_module" role="note">
@@ -340,7 +355,10 @@
                 <div class="scene-group" id="group-module-graphic">
                     <div class="branding-section-header">
                         <span class="branding-section-title" id="module-scope-title" data-i18n="module_look_title">Wygląd modułu</span>
-                        <button type="button" class="btn-micro" id="btn-module-scope-back" data-i18n="scope_back_layout">← Cały układ</button>
+                        <div class="module-scope-header-actions">
+                            <button type="button" class="btn-micro module-own-reset-btn" id="btn-module-scope-reset-top" data-i18n="module_reset_short" hidden>Resetuj</button>
+                            <button type="button" class="btn-micro" id="btn-module-scope-back" data-i18n="scope_back_layout">← Cały układ</button>
+                        </div>
                     </div>
                     <div class="module-graphic-target" id="module-graphic-target"></div>
                     <div class="module-look-controls" id="module-look-controls">
@@ -1170,6 +1188,6 @@
     <div id="toast-container"></div>
 
     <!-- GŁÓWNY SKRYPT APLIKACJI -->
-    <script type="module" src="js/app.js?v=150"></script></script>
+    <script type="module" src="js/app.js?v=151"></script></script>
 </body>
 </html>
