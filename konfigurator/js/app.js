@@ -1,18 +1,18 @@
 import * as THREE from 'three';
 window.THREE = THREE;
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js?v=93';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js?v=152';
 
-import { ModelRegistry } from './ModelRegistry.js';
-import { BarBuilder } from './BarBuilder.js?v=150';
-import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=144';
-import { LedManager } from './LedManager.js?v=134';
-import { Tour } from './Tour.js?v=151';
-import { CalibrationTool } from './CalibrationTool.js';
-import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=151';
-import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=146';
-import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=144';
-import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=148';
-import { Wizard } from './Wizard.js?v=151';
+import { ModelRegistry } from './ModelRegistry.js?v=152';
+import { BarBuilder } from './BarBuilder.js?v=152';
+import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=152';
+import { LedManager } from './LedManager.js?v=152';
+import { Tour } from './Tour.js?v=152';
+import { CalibrationTool } from './CalibrationTool.js?v=152';
+import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=152';
+import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=152';
+import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=152';
+import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=152';
+import { Wizard } from './Wizard.js?v=152';
 
 // Natychmiastowa inicjalizacja wielojęzyczności przy ładowaniu modułu
 initI18n();
@@ -41,6 +41,13 @@ class ArtbarApp {
             }
         });
 
+        this._renderQueued = false;
+        this._rafId = null;
+        this._dirtyShadows = true;
+        this._dirtyLights = true;
+        this._pulseTimer = null;
+        this._inRenderFrame = false;
+
         this.initThree();
         this.initLights();
         this.initEnvironment();
@@ -62,7 +69,11 @@ class ArtbarApp {
                 this.ledManager.applyToModule(moduleData);
             }
         };
-        this.barBuilder.onSelectionChanged = () => this.updateModuleGraphicUI();
+        this.barBuilder.onSelectionChanged = () => {
+            this.updateModuleGraphicUI();
+            this.syncSelectionPulse();
+            this.requestRender();
+        };
 
         // Automatyczne wykrywanie modułów: wygląd i LED są przypisane do numeru układu
         this.barBuilder.isGroupPinned = (id) => this.brandingManager.activeLayoutId === id || this.ledManager.activeLayoutId === id;
@@ -71,7 +82,10 @@ class ArtbarApp {
             this.brandingManager.cloneLayoutLook(from, to);
             this.ledManager.cloneLayoutLed(from, to);
         };
-        this.barBuilder.onGroupsChanged = () => this.ledManager.applyToAll();
+        this.barBuilder.onGroupsChanged = () => {
+            this.ledManager.applyToAll();
+            this.requestRender({ shadows: true, lights: true });
+        };
 
         this.activeSocketClickContext = null;
 
@@ -114,16 +128,19 @@ class ArtbarApp {
         this.cameraMode = 'perspective';
 
         // Renderer
+        const isMobileOrTouch = window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)')?.matches;
         this.renderer = new THREE.WebGLRenderer({
             canvas: this.canvas,
             antialias: true,
-            preserveDrawingBuffer: true,
+            preserveDrawingBuffer: false,
             powerPreference: 'high-performance'
         });
         this.renderer.setSize(window.innerWidth, window.innerHeight);
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobileOrTouch ? 1.5 : 2));
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.shadowMap.autoUpdate = false;
+        this.renderer.shadowMap.needsUpdate = true;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 1.1;
 
@@ -138,7 +155,18 @@ class ArtbarApp {
         this.controls.maxZoom = 4.0;
         this.controls.target.set(0, 0.6, 0);
         this.cameraAnimationFrame = null;
-        this.controls.addEventListener('start', () => this.cancelCameraAnimation());
+        this.controls.addEventListener('start', () => {
+            this.cancelCameraAnimation();
+            this.requestRender();
+        });
+        this.controls.addEventListener('change', () => {
+            if (!this._inRenderFrame) this.requestRender();
+        });
+        this.controls.addEventListener('end', () => this.requestRender());
+        document.addEventListener('visibilitychange', () => {
+            this.syncSelectionPulse();
+            if (!document.hidden) this.requestRender();
+        });
 
         // Płaszczyzna raycastingu dla podłogi
         this.floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -196,10 +224,12 @@ class ArtbarApp {
         this.scene.add(this.ambientLight);
 
         // Główne światło kierunkowe z cieniami
+        const isMobileOrTouch = window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)')?.matches;
+        const shadowSize = isMobileOrTouch ? 1024 : 2048;
         this.mainLight = new THREE.DirectionalLight(0xfffaed, 2.2);
         this.mainLight.castShadow = true;
-        this.mainLight.shadow.mapSize.width = 2048;
-        this.mainLight.shadow.mapSize.height = 2048;
+        this.mainLight.shadow.mapSize.width = shadowSize;
+        this.mainLight.shadow.mapSize.height = shadowSize;
         this.mainLight.shadow.camera.near = 0.5;
         this.mainLight.shadow.camera.far = 40;
         const d = 12;
@@ -254,12 +284,14 @@ class ArtbarApp {
             if (this.grid?.material) this.grid.material.color.set(0xFACB7D);
             if (this.gridFine?.material) this.gridFine.material.color.set(0xFACB7D);
         }
+        this.requestRender();
     }
 
     setGridDensity(isDense) {
         if (this.grid && this.gridFine) {
             this.grid.visible = !isDense;
             this.gridFine.visible = !!isDense;
+            this.requestRender();
         }
     }
 
@@ -300,6 +332,7 @@ class ArtbarApp {
             // Scena startuje pusta: zachęcamy napisem do wyboru gotowego układu
             this.updateEmptyState();
             this.ledManager.applyToAll();
+            this.requestRender({ shadows: true, lights: true });
             this.showToast(t('toast_models_loaded'));
         } catch (err) {
             console.error('Błąd podczas inicjalizacji modeli:', err);
@@ -340,12 +373,14 @@ class ArtbarApp {
             this.setGridDensity(isGhostActive && isShiftDown);
             this.updateTouchPlacement(isGhostActive);
             this.updateEmptyState();
+            this.requestRender();
         };
 
         // Klawisze skrótów
         window.addEventListener('keydown', (e) => {
             if (e.key === 'Shift') {
                 this.barBuilder.setShiftModifier(true);
+                this.requestRender();
             } else if (e.key === 'r' || e.key === 'R') {
                 if (this.barBuilder.ghostModule) {
                     this.barBuilder.rotateGhost();
@@ -354,6 +389,7 @@ class ArtbarApp {
                 } else {
                     this.barBuilder.rotateSelected();
                 }
+                this.requestRender({ shadows: true, lights: true });
             } else if (e.key === 'Delete' || e.key === 'Backspace') {
                 if (e.shiftKey) {
                     const count = this.barBuilder.removeSelectedGroup();
@@ -424,6 +460,7 @@ class ArtbarApp {
 
         if (this.barBuilder.ghostModule) {
             this.previewAtPointer(e, isShift);
+            this.requestRender();
         } else {
             this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
             this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
@@ -469,12 +506,16 @@ class ArtbarApp {
         }
         if (this.touchPlacementActive) {
             this.barBuilder.updateMoveGizmo(this.camera);
+            this.requestRender();
         }
     }
 
     previewAtPointer(event, isShift = false) {
         const point = this.getFloorPointFromEvent(event);
-        if (point) this.barBuilder.updateGhost(point, isShift);
+        if (point) {
+            this.barBuilder.updateGhost(point, isShift);
+            this.requestRender();
+        }
     }
 
     setupTouchPlacement() {
@@ -515,8 +556,12 @@ class ArtbarApp {
         document.getElementById('touch-place-rotate').addEventListener('click', () => {
             this.barBuilder.rotateGhost(Math.PI / 2, false);
             this.syncTouchPlacementSnapState();
+            this.requestRender();
         });
-        document.getElementById('touch-place-cancel').addEventListener('click', () => this.barBuilder.cancelGhost());
+        document.getElementById('touch-place-cancel').addEventListener('click', () => {
+            this.barBuilder.cancelGhost();
+            this.requestRender();
+        });
     }
 
     updateTouchPlacement(hasPreview) {
@@ -673,6 +718,7 @@ class ArtbarApp {
             this.stopArrowHold();
             this.touchDrag = null;
             this.barBuilder.setActiveMoveArrow(null);
+            this.requestRender();
         }
         if (this.pointerDownPos?.id === e.pointerId) {
             this.clearPointerPress();
@@ -1077,6 +1123,8 @@ class ArtbarApp {
         // Kalibrator offsetów (Admin Tool)
         const calibContainer = document.getElementById('calibration-container');
         this.calibrationTool = new CalibrationTool(this.registry, this.barBuilder, calibContainer);
+        calibContainer?.addEventListener('input', () => this.requestRender({ shadows: true }));
+        calibContainer?.addEventListener('click', () => this.requestRender({ shadows: true }));
 
         // Obsługa horyzontalnego przewijania kółkiem myszy na komputerze w pasku narzędzi
         const setupWheelScroll = (selector) => {
@@ -1472,6 +1520,7 @@ class ArtbarApp {
                 if (valPanoShelfSpan) valPanoShelfSpan.textContent = formatShelfSpan(bg.shelfSpanModules);
             }
             this.renderPanoramaGraphicSpec();
+            this.requestRender();
         };
 
 
@@ -1481,6 +1530,7 @@ class ArtbarApp {
         const brandingToggle = document.getElementById('branding-enable-toggle');
         brandingToggle?.addEventListener('change', (e) => {
             this.brandingManager.setEnabled(e.target.checked);
+            this.requestRender();
             if (e.target.checked) {
                 this.showToast(t('toast_logo_applied'));
             } else {
@@ -1523,6 +1573,7 @@ class ArtbarApp {
                 this.brandingManager.setEnabled(true);
             }
             this.brandingManager.applyToAllFronts();
+            this.requestRender();
             this.showToast(t('toast_logo_applied'));
         });
 
@@ -1531,6 +1582,7 @@ class ArtbarApp {
             document.getElementById('branding-preview-box').style.display = 'none';
             const adjustControls = document.getElementById('branding-adjust-controls');
             if (adjustControls) adjustControls.style.display = 'none';
+            this.requestRender();
             this.showToast(t('toast_logo_removed'));
         });
 
@@ -1567,6 +1619,7 @@ class ArtbarApp {
             if (toggleLockAspect) {
                 toggleLockAspect.checked = dims.lockAspect;
             }
+            this.requestRender();
         };
 
         sliderScale?.addEventListener('input', (e) => {
@@ -1670,6 +1723,7 @@ class ArtbarApp {
                     chip.classList.remove('active');
                 }
             });
+            this.requestRender({ lights: true });
         };
 
         // Ustawienia Sceny (Tło, Światło, Kierunek)
@@ -1697,6 +1751,7 @@ class ArtbarApp {
             const val = parseFloat(e.target.value);
             if (valLightMain) valLightMain.textContent = val.toFixed(1);
             if (this.mainLight) this.mainLight.intensity = val;
+            this.requestRender();
         });
 
         const lightAmbientSlider = document.getElementById('scene-light-ambient');
@@ -1705,6 +1760,7 @@ class ArtbarApp {
             const val = parseFloat(e.target.value);
             if (valLightAmbient) valLightAmbient.textContent = val.toFixed(1);
             if (this.ambientLight) this.ambientLight.intensity = val;
+            this.requestRender();
         });
 
         const lightAzimuthSlider = document.getElementById('scene-light-azimuth');
@@ -1714,6 +1770,7 @@ class ArtbarApp {
             this.lightAzimuth = val;
             if (valLightAzimuth) valLightAzimuth.textContent = `${val}°`;
             this.updateMainLightPosition();
+            this.requestRender({ shadows: true });
         });
 
         const lightElevationSlider = document.getElementById('scene-light-elevation');
@@ -1723,6 +1780,7 @@ class ArtbarApp {
             this.lightElevation = val;
             if (valLightElevation) valLightElevation.textContent = `${val}°`;
             this.updateMainLightPosition();
+            this.requestRender({ shadows: true });
         });
 
         // Właściwości materiału podłogi (Połysk / Chropowatość i Refleksyjność)
@@ -1741,6 +1799,7 @@ class ArtbarApp {
                 else desc = ' (Matowa)';
                 valFloorRoughness.textContent = `${val.toFixed(2)}${desc}`;
             }
+            this.requestRender();
         });
 
         const floorMetalnessSlider = document.getElementById('slider-floor-metalness');
@@ -1754,6 +1813,7 @@ class ArtbarApp {
             if (valFloorMetalness) {
                 valFloorMetalness.textContent = val.toFixed(2);
             }
+            this.requestRender();
         });
 
         // Drukuj zestawienie
@@ -1855,6 +1915,7 @@ class ArtbarApp {
                 toggle.checked = true;
                 this.brandingManager.setEnabled(true);
             }
+            this.requestRender();
             this.showToast(t('toast_logo_loaded'));
         });
     }
@@ -2383,6 +2444,7 @@ class ArtbarApp {
             ).add(this.controls.target);
             this.controls.update();
 
+            this.requestRender();
             this.cameraAnimationFrame = progress < 1.0 ? requestAnimationFrame(anim) : null;
         };
         this.cameraAnimationFrame = requestAnimationFrame(anim);
@@ -2419,6 +2481,7 @@ class ArtbarApp {
         this.updateModuleGraphicUI();
         this.updateEmptyState();
         this.wizard?.updateStats(stats);
+        this.requestRender({ shadows: true, lights: true });
     }
 
     // ── Wymiary grafik do druku (panel Podsumowanie) ─────────────────
@@ -2787,10 +2850,13 @@ class ArtbarApp {
         this.perspCamera.aspect = aspect;
         this.perspCamera.updateProjectionMatrix();
         this.updateOrthoFrustum();
+        const isMobileOrTouch = window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)')?.matches;
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobileOrTouch ? 1.5 : 2));
         this.renderer.setSize(window.innerWidth, window.innerHeight);
         if (this.barBuilder?.ghostModule) {
             this.updateTouchPlacement(true);
         }
+        this.requestRender();
     }
 
     updateRadialMenuPosition() {
@@ -2843,15 +2909,61 @@ class ArtbarApp {
     }
 
 
-    animate() {
-        requestAnimationFrame(() => this.animate());
+    requestRender({ shadows = false, lights = false } = {}) {
+        if (shadows) this._dirtyShadows = true;
+        if (lights) this._dirtyLights = true;
+        if (document.hidden || this._renderQueued) return;
+        this._renderQueued = true;
+        this._rafId = requestAnimationFrame(() => this.renderFrame());
+    }
 
-        this.controls.update();
-        this.barBuilder.update(0.016);
-        if (this.ledManager) this.ledManager.updateLightPool();
+    syncSelectionPulse() {
+        const needsPulse = !!this.barBuilder?.selectedModule && !document.hidden;
+        if (needsPulse && !this._pulseTimer) {
+            this._pulseTimer = setInterval(() => {
+                if (!this.barBuilder?.selectedModule || document.hidden) {
+                    this.syncSelectionPulse();
+                    return;
+                }
+                this.requestRender();
+            }, 50);
+        } else if (!needsPulse && this._pulseTimer) {
+            clearInterval(this._pulseTimer);
+            this._pulseTimer = null;
+        }
+    }
+
+    renderFrame() {
+        this._renderQueued = false;
+        this._rafId = null;
+        if (document.hidden) return;
+
+        this._inRenderFrame = true;
+        const controlsMoved = this.controls ? this.controls.update() : false;
+        this._inRenderFrame = false;
+
+        if (this.barBuilder?.selectedModule || this.barBuilder?.socketHandles?.length || this.barBuilder?.selectionRing?.visible) {
+            this.barBuilder.update(0.016);
+        }
+        if (this._dirtyLights && this.ledManager) {
+            this._dirtyLights = false;
+            this.ledManager.updateLightPool();
+        }
+        if (this._dirtyShadows && this.renderer?.shadowMap) {
+            this._dirtyShadows = false;
+            this.renderer.shadowMap.needsUpdate = true;
+        }
         this.updateRadialMenuPosition();
         if (this.touchPlacementActive) this.barBuilder.updateMoveGizmo(this.camera);
         this.renderer.render(this.scene, this.camera);
+
+        if (controlsMoved) {
+            this.requestRender();
+        }
+    }
+
+    animate() {
+        this.requestRender({ shadows: true, lights: true });
     }
 }
 

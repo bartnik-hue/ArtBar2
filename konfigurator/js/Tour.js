@@ -2,7 +2,7 @@
  * Tour: złoty dymek-przewodnik. Krok po kroku opowiada, co zrobić w danym dziale konfiguratora.
  * Uruchamia go przycisk „Tutorial” obok „Pomoc”; przy pierwszej wizycie startuje sam.
  */
-import { t } from './i18n.js?v=151';
+import { t } from './i18n.js?v=152';
 
 const SEEN_KEY = 'artbar_tour_off';
 

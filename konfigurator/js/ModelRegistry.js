@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { FridgeGenerator } from './FridgeGenerator.js?v=99';
+import { FridgeGenerator } from './FridgeGenerator.js?v=152';
 
 /**
  * Rejestr i zarządca modeli 3D oraz punktów połączeniowych (Snap Sockets).
@@ -891,6 +891,19 @@ export class ModelRegistry {
         });
     }
 
+    _isCustomizableMaterial(child, mat, isMultiMat) {
+        if (!mat) return false;
+        const matName = (mat.name || '').toLowerCase();
+        return !!(
+            matName === 'front' ||
+            matName.includes('branding') ||
+            matName === 'led' ||
+            matName.includes('led') ||
+            child.userData?.isLedMesh ||
+            (!isMultiMat && (child.userData?.isFrontPanel || child.userData?.isCornerFront))
+        );
+    }
+
     /**
      * Zwraca sklonowaną instancję wybranego modelu ze strukturą pivotu i kalibracji
      */
@@ -905,24 +918,22 @@ export class ModelRegistry {
 
         const clone = template.clone(true);
 
-        // Klonuj materiały instancji, aby moduły mogły mieć unikalne mapowanie UV panoramy
+        // Klonuj wyłącznie materiały modyfikowalne na instancji (front, branding, LED); pozostałe współdziel
         clone.traverse(child => {
             if (child.isMesh && child.material) {
                 const origMat = child.material;
-                child.material = Array.isArray(origMat)
-                    ? origMat.map(m => m.clone())
-                    : origMat.clone();
-                // Zachowaj customowe funkcje onBeforeCompile i cacheKey przy klonowaniu
-                const newMats = Array.isArray(child.material) ? child.material : [child.material];
-                const oldMats = Array.isArray(origMat) ? origMat : [origMat];
-                newMats.forEach((m, idx) => {
-                    if (oldMats[idx].onBeforeCompile) {
-                        m.onBeforeCompile = oldMats[idx].onBeforeCompile;
-                    }
-                    if (oldMats[idx].customProgramCacheKey) {
-                        m.customProgramCacheKey = oldMats[idx].customProgramCacheKey;
-                    }
-                });
+                const isMulti = Array.isArray(origMat);
+                const cloneIfNeeded = (m) => {
+                    if (!this._isCustomizableMaterial(child, m, isMulti)) return m;
+                    const cloned = m.clone();
+                    if (m.onBeforeCompile) cloned.onBeforeCompile = m.onBeforeCompile;
+                    if (m.customProgramCacheKey) cloned.customProgramCacheKey = m.customProgramCacheKey;
+                    cloned.userData = { ...(cloned.userData || {}), isInstanceMaterial: true };
+                    return cloned;
+                };
+                child.material = isMulti
+                    ? origMat.map(cloneIfNeeded)
+                    : cloneIfNeeded(origMat);
             }
         });
 
@@ -967,6 +978,7 @@ export class ModelRegistry {
         const height = cal.height || 0.45;
 
         const geom = new THREE.PlaneGeometry(width, height);
+        geom.userData.isInstanceGeometry = true;
         const mat = new THREE.MeshBasicMaterial({
             map: this.activeLogoTexture || this.placeholderLogoTexture || null,
             transparent: true,
@@ -977,6 +989,7 @@ export class ModelRegistry {
             polygonOffsetUnits: -2,
             side: THREE.FrontSide
         });
+        mat.userData.isInstanceMaterial = true;
 
         const mesh = new THREE.Mesh(geom, mat);
         mesh.name = 'LogoPlane';

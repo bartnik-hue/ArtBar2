@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { computePrintSpec, formatCm } from './PrintSpec.js?v=144';
+import { computePrintSpec, formatCm } from './PrintSpec.js?v=152';
 
 /**
  * Rysunek techniczny strefy barowej (A4 poziomo, jednostki SVG = mm):

@@ -3,8 +3,8 @@
  * Zawiera: widoki 3D baru (bez siatki, uchwytów i podglądu), zestawienie, wymiary grafik i rysunek techniczny.
  */
 import * as THREE from 'three';
-import { buildTechDrawingSVG } from './TechDrawing.js?v=144';
-import { computePrintSpec, renderPrintSpecHTML } from './PrintSpec.js?v=144';
+import { buildTechDrawingSVG } from './TechDrawing.js?v=152';
+import { computePrintSpec, renderPrintSpecHTML } from './PrintSpec.js?v=152';
 
 const VIEW_DIRS = [
     { dir: [-0.8, 0.62, 1], pl: 'Widok 3D z lewej strony', en: '3D view from the left' },
@@ -45,6 +45,7 @@ export function captureCleanViews(app, width = 1500, height = 940) {
 
         r.setPixelRatio(1);
         r.setSize(width, height, false);
+        r.shadowMap.needsUpdate = true;
         const cam = new THREE.PerspectiveCamera(32, width / height, 0.1, 300);
         VIEW_DIRS.forEach(v => {
             const dir = new THREE.Vector3(...v.dir).normalize();

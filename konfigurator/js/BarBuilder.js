@@ -200,12 +200,54 @@ export class BarBuilder {
         }
     }
 
+    disposeObjectResources(root) {
+        if (!root) return;
+        root.traverse(child => {
+            if (!child.isMesh) return;
+            if (child.geometry?.userData?.isInstanceGeometry) {
+                child.geometry.dispose();
+            }
+            if (!child.material) return;
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            for (const mat of mats) {
+                if (!mat) continue;
+                if (mat.map?.userData?.isFrontClone) {
+                    mat.map.dispose();
+                    mat.map = null;
+                }
+                if (mat.userData?.isInstanceMaterial) {
+                    mat.dispose();
+                }
+            }
+        });
+    }
+
+    _applyGhostMaterialStyle(root) {
+        if (!root) return;
+        const makeFaded = (m) => {
+            const target = m.userData?.isInstanceMaterial ? m : m.clone();
+            target.transparent = true;
+            target.opacity = 0.55;
+            target.depthWrite = false;
+            target.userData = { ...(target.userData || {}), isInstanceMaterial: true };
+            return target;
+        };
+        root.traverse(child => {
+            if (child.isMesh && child.material) {
+                child.material = Array.isArray(child.material)
+                    ? child.material.map(makeFaded)
+                    : makeFaded(child.material);
+            }
+        });
+    }
+
     clearScene() {
         this.deselectModule();
         this.cancelGhost();
 
         this.modules.forEach(m => {
             this.scene.remove(m.mesh);
+            this.disposeObjectResources(m.mesh);
         });
         this.modules = [];
         this.notifyChange();
@@ -301,6 +343,7 @@ export class BarBuilder {
         const idx = this.modules.indexOf(moduleData);
         if (idx !== -1) {
             this.scene.remove(moduleData.mesh);
+            this.disposeObjectResources(moduleData.mesh);
             this.modules.splice(idx, 1);
             this.notifyChange();
         }
@@ -336,6 +379,7 @@ export class BarBuilder {
             const idx = this.modules.indexOf(mod);
             if (idx !== -1) {
                 this.scene.remove(mod.mesh);
+                this.disposeObjectResources(mod.mesh);
                 this.modules.splice(idx, 1);
             }
         });
@@ -741,24 +785,7 @@ export class BarBuilder {
             mesh.position.copy(item.relPos);
             mesh.rotation.y = item.relRot;
 
-            mesh.traverse(child => {
-                if (child.isMesh && child.material) {
-                    if (Array.isArray(child.material)) {
-                        child.material = child.material.map(m => {
-                            const cloned = m.clone();
-                            cloned.transparent = true;
-                            cloned.opacity = 0.55;
-                            cloned.depthWrite = false;
-                            return cloned;
-                        });
-                    } else {
-                        child.material = child.material.clone();
-                        child.material.transparent = true;
-                        child.material.opacity = 0.55;
-                        child.material.depthWrite = false;
-                    }
-                }
-            });
+            this._applyGhostMaterialStyle(mesh);
 
             groupMesh.add(mesh);
         });
@@ -1260,6 +1287,7 @@ export class BarBuilder {
     createGhostMesh(meshKey) {
         if (this.ghostModule) {
             this.scene.remove(this.ghostModule);
+            this.disposeObjectResources(this.ghostModule);
             this.ghostModule = null;
         }
 
@@ -1267,24 +1295,7 @@ export class BarBuilder {
         if (!mesh) return;
 
         // Ustaw półprzezroczysty materiał podglądu (ghost)
-        mesh.traverse(child => {
-            if (child.isMesh && child.material) {
-                if (Array.isArray(child.material)) {
-                    child.material = child.material.map(m => {
-                        const cloned = m.clone();
-                        cloned.transparent = true;
-                        cloned.opacity = 0.55;
-                        cloned.depthWrite = false;
-                        return cloned;
-                    });
-                } else {
-                    child.material = child.material.clone();
-                    child.material.transparent = true;
-                    child.material.opacity = 0.55;
-                    child.material.depthWrite = false;
-                }
-            }
-        });
+        this._applyGhostMaterialStyle(mesh);
 
         this.ghostModule = mesh;
         this.currentGhostMeshKey = meshKey;
@@ -1680,6 +1691,7 @@ export class BarBuilder {
         this.setMoveGizmoVisible(false);
         if (this.ghostModule) {
             this.scene.remove(this.ghostModule);
+            this.disposeObjectResources(this.ghostModule);
             this.ghostModule = null;
             this.ghostModelKey = null;
             this.currentGhostMeshKey = null;
@@ -1836,18 +1848,7 @@ export class BarBuilder {
             if (!mesh) return;
             mesh.position.copy(item.relPos);
             mesh.rotation.y = item.relRot;
-            mesh.traverse(child => {
-                if (child.isMesh && child.material) {
-                    const fade = m => {
-                        const c = m.clone();
-                        c.transparent = true;
-                        c.opacity = 0.55;
-                        c.depthWrite = false;
-                        return c;
-                    };
-                    child.material = Array.isArray(child.material) ? child.material.map(fade) : fade(child.material);
-                }
-            });
+            this._applyGhostMaterialStyle(mesh);
             groupMesh.add(mesh);
         });
         groupMesh.position.set(0, 0, 0);

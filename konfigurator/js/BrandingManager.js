@@ -233,6 +233,18 @@ export class BrandingManager {
         reader.readAsDataURL(file);
     }
 
+    _getAnisotropy() {
+        return Math.min(8, window.app?.renderer?.capabilities?.getMaxAnisotropy?.() || 8);
+    }
+
+    _assignFrontMap(mat, nextMap) {
+        const prevMap = mat.map;
+        if (prevMap && prevMap !== nextMap && prevMap.userData?.isFrontClone) {
+            prevMap.dispose();
+        }
+        mat.map = nextMap;
+    }
+
     setModuleGraphicFromDataUrl(moduleData, dataUrl, name = '', onLoaded = null) {
         if (!this.canHoldModuleGraphic(moduleData) || !dataUrl) return;
         this.textureLoader.load(dataUrl, (texture) => {
@@ -240,7 +252,11 @@ export class BrandingManager {
             texture.wrapS = THREE.RepeatWrapping;
             texture.wrapT = THREE.ClampToEdgeWrapping;
             texture.flipY = true;
-            texture.anisotropy = 16;
+            texture.anisotropy = this._getAnisotropy();
+            const prevEntry = this.moduleGraphics.get(moduleData.id);
+            if (prevEntry && prevEntry.texture && prevEntry.texture !== texture) {
+                prevEntry.texture.dispose();
+            }
             this.moduleColors.delete(moduleData.id);
             this.moduleGraphics.set(moduleData.id, { dataUrl, name, texture });
             this.updateFrontPanoramas();
@@ -373,7 +389,7 @@ export class BrandingManager {
             texture.wrapS = THREE.RepeatWrapping;
             texture.wrapT = THREE.ClampToEdgeWrapping;
             texture.flipY = true;
-            texture.anisotropy = 16;
+            texture.anisotropy = this._getAnisotropy();
             this.currentBackgroundTexture = texture;
             if (onReady) onReady(texture);
         });
@@ -871,8 +887,9 @@ export class BrandingManager {
                                 texClone = customGraphic.texture.clone();
                                 texClone.wrapS = THREE.RepeatWrapping;
                                 texClone.wrapT = THREE.ClampToEdgeWrapping;
-                                texClone.anisotropy = 16;
-                                mat.map = texClone;
+                                texClone.anisotropy = this._getAnisotropy();
+                                texClone.userData = { ...(texClone.userData || {}), isFrontClone: true };
+                                this._assignFrontMap(mat, texClone);
                             }
                             texClone.repeat.set(flip ? -1 : 1, 1);
                             texClone.offset.set((Number(tuning.offsetU) || 0) % 1.0, Number(tuning.offsetV) || 0);
@@ -889,7 +906,7 @@ export class BrandingManager {
                             mat.needsUpdate = true;
                         } else if (moduleColor) {
                             // Kolor wybrany tylko dla tego modułu
-                            mat.map = null;
+                            this._assignFrontMap(mat, null);
                             mat.color.set(moduleColor);
                             mat.roughness = 0.55;
                             mat.metalness = 0.05;
@@ -914,8 +931,9 @@ export class BrandingManager {
                                 texClone = sharedTex.clone();
                                 texClone.wrapS = THREE.RepeatWrapping;
                                 texClone.wrapT = THREE.ClampToEdgeWrapping;
-                                texClone.anisotropy = 16;
-                                mat.map = texClone;
+                                texClone.anisotropy = this._getAnisotropy();
+                                texClone.userData = { ...(texClone.userData || {}), isFrontClone: true };
+                                this._assignFrontMap(mat, texClone);
                             }
 
                             const repeatFactor = (tuning.repeatU !== undefined && tuning.repeatU !== null) ? Number(tuning.repeatU) : 1.0;
@@ -952,7 +970,7 @@ export class BrandingManager {
                             mat.needsUpdate = true;
                         } else if (solidColor) {
                             // Jednolity kolor frontu / regału wybrany z palety
-                            mat.map = null;
+                            this._assignFrontMap(mat, null);
                             mat.color.set(solidColor);
                             mat.roughness = 0.55;
                             mat.metalness = 0.05;
@@ -967,7 +985,7 @@ export class BrandingManager {
                         } else {
                             // Przywróć fabryczną teksturę i kolor
                             const def = this.defaultFrontTextures.get(moduleData.id);
-                            mat.map = def ? (def.map || null) : null;
+                            this._assignFrontMap(mat, def ? (def.map || null) : null);
                             if (def && def.color) {
                                 mat.color.copy(def.color);
                             } else {
@@ -1009,7 +1027,7 @@ export class BrandingManager {
                         mat.polygonOffsetFactor = -2;
                         mat.polygonOffsetUnits = -4;
                         const def = this.defaultFrontTextures.get(moduleData.id);
-                        mat.map = def ? (def.map || null) : null;
+                        this._assignFrontMap(mat, def ? (def.map || null) : null);
                         if (def && def.color) {
                             mat.color.copy(def.color);
                         } else {
@@ -1446,9 +1464,10 @@ export class BrandingManager {
                         texture.wrapS = THREE.RepeatWrapping;
                         texture.wrapT = THREE.ClampToEdgeWrapping;
                         texture.flipY = true;
-                        texture.anisotropy = 16;
+                        texture.anisotropy = this._getAnisotropy();
                         look.currentBackgroundTexture = texture;
                         this.updateFrontPanoramas();
+                        this.notifyBackgroundChanged();
                     });
                 }
             });

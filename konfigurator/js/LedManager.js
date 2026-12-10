@@ -7,7 +7,12 @@ import * as THREE from 'three';
  * Tworzy również rzeczywiste fizyczne źródła światła (PointLight) oraz poświatę odbicia na podłodze,
  * dzięki czemu światło LED realnie oświetla fronty barów, sąsiednie moduły i odbija się od posadzki.
  */
-const LIGHT_POOL_SIZE = 24;
+function getLightPoolSize() {
+    if (typeof window !== 'undefined' && (window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)')?.matches)) {
+        return 8;
+    }
+    return 12;
+}
 
 export class LedManager {
     constructor(barBuilder, registry = null) {
@@ -28,6 +33,10 @@ export class LedManager {
 
         this.glowTexture = this.createGlowTexture();
         this.onLedChanged = null;
+        this._tmpVec = new THREE.Vector3();
+        this._tmpSources = [];
+        this._tmpMerged = [];
+        this._tmpByModule = new Map();
     }
 
     createGlowTexture() {
@@ -155,6 +164,7 @@ export class LedManager {
         this.barBuilder.modules.forEach(m => {
             this.applyToModule(m);
         });
+        this.updateLightPool();
     }
 
     applyToModule(moduleData) {
@@ -275,7 +285,8 @@ export class LedManager {
     ensureLightPool() {
         if (this.lightPool || !this.barBuilder || !this.barBuilder.scene) return;
         this.lightPool = [];
-        for (let i = 0; i < LIGHT_POOL_SIZE; i++) {
+        const poolSize = getLightPoolSize();
+        for (let i = 0; i < poolSize; i++) {
             const light = new THREE.PointLight(this.color, 0, 3.8, 1.4);
             light.name = 'LedPoolLight';
             light.visible = true; // zawsze widoczne - zmienia się tylko natężenie
@@ -284,38 +295,90 @@ export class LedManager {
         }
     }
 
-    /** Wywoływane w każdej klatce: rozdziela pulę świateł na punkty LED aktualnych modułów. */
+    /** Rozdziela pulę świateł na punkty LED aktualnych modułów (wywoływane przy zmianie sceny/LED). */
     updateLightPool() {
         this.ensureLightPool();
         if (!this.lightPool) return;
-        const tmp = new THREE.Vector3();
-        let sources = [];
-        this.barBuilder.modules.forEach(m => {
-            (m.ledLights || []).forEach(a => {
-                if (a.userData && a.userData.intensity > 0) {
-                    a.getWorldPosition(tmp);
-                    sources.push({ m, color: a.userData.color, pos: tmp.clone(), intensity: a.userData.intensity, distance: a.userData.distance, decay: a.userData.decay });
-                }
-            });
-        });
 
-        // Za dużo punktów? Łączymy punkty jednego modułu w jedno światło (środek, suma natężeń z korektą)
-        if (sources.length > this.lightPool.length) {
-            const byModule = new Map();
-            sources.forEach(src => {
-                const e = byModule.get(src.m.id) || { pos: new THREE.Vector3(), intensity: 0, distance: 0, decay: src.decay, color: src.color, n: 0 };
-                e.pos.add(src.pos); e.intensity += src.intensity; e.distance = Math.max(e.distance, src.distance); e.n++;
-                byModule.set(src.m.id, e);
-            });
-            sources = [...byModule.values()].map(e => ({
-                pos: e.pos.multiplyScalar(1 / e.n), intensity: e.intensity * (e.n > 1 ? 0.75 : 1), distance: e.distance * (e.n > 1 ? 1.25 : 1), decay: e.decay, color: e.color
-            }));
+        const sources = this._tmpSources;
+        let srcCount = 0;
+        const modules = this.barBuilder.modules;
+
+        for (let mi = 0; mi < modules.length; mi++) {
+            const m = modules[mi];
+            const anchors = m.ledLights;
+            if (!anchors || !anchors.length) continue;
+            if (m.mesh) m.mesh.updateMatrixWorld(true);
+            for (let ai = 0; ai < anchors.length; ai++) {
+                const a = anchors[ai];
+                if (a.userData && a.userData.intensity > 0) {
+                    a.getWorldPosition(this._tmpVec);
+                    let entry = sources[srcCount];
+                    if (!entry) {
+                        entry = { m: null, color: null, pos: new THREE.Vector3(), intensity: 0, distance: 0, decay: 1.4 };
+                        sources.push(entry);
+                    }
+                    entry.m = m;
+                    entry.color = a.userData.color;
+                    entry.pos.copy(this._tmpVec);
+                    entry.intensity = a.userData.intensity;
+                    entry.distance = a.userData.distance;
+                    entry.decay = a.userData.decay;
+                    srcCount++;
+                }
+            }
         }
 
-        const color = new THREE.Color(this.color);
-        this.lightPool.forEach((light, i) => {
-            const src = sources[i];
-            if (src) {
+        let finalSources = sources;
+        let finalCount = srcCount;
+
+        // Za dużo punktów? Łączymy punkty jednego modułu w jedno światło (środek, suma natężeń z korektą)
+        if (srcCount > this.lightPool.length) {
+            const byModule = this._tmpByModule;
+            byModule.clear();
+            const merged = this._tmpMerged;
+            let mergedCount = 0;
+
+            for (let i = 0; i < srcCount; i++) {
+                const src = sources[i];
+                let e = byModule.get(src.m.id);
+                if (!e) {
+                    e = merged[mergedCount];
+                    if (!e) {
+                        e = { pos: new THREE.Vector3(), intensity: 0, distance: 0, decay: src.decay, color: src.color, n: 0 };
+                        merged.push(e);
+                    }
+                    e.pos.set(0, 0, 0);
+                    e.intensity = 0;
+                    e.distance = 0;
+                    e.decay = src.decay;
+                    e.color = src.color;
+                    e.n = 0;
+                    byModule.set(src.m.id, e);
+                    mergedCount++;
+                }
+                e.pos.add(src.pos);
+                e.intensity += src.intensity;
+                if (src.distance > e.distance) e.distance = src.distance;
+                e.n++;
+            }
+
+            for (let i = 0; i < mergedCount; i++) {
+                const e = merged[i];
+                e.pos.multiplyScalar(1 / e.n);
+                if (e.n > 1) {
+                    e.intensity *= 0.75;
+                    e.distance *= 1.25;
+                }
+            }
+            finalSources = merged;
+            finalCount = mergedCount;
+        }
+
+        for (let i = 0; i < this.lightPool.length; i++) {
+            const light = this.lightPool[i];
+            if (i < finalCount) {
+                const src = finalSources[i];
                 light.position.copy(src.pos);
                 light.intensity = src.intensity;
                 light.distance = src.distance;
@@ -324,7 +387,7 @@ export class LedManager {
             } else {
                 light.intensity = 0;
             }
-        });
+        }
     }
 
     setShelfLedEnabled(enabled) {
@@ -385,13 +448,25 @@ export class LedManager {
         const glowPlanes = [];
         const key = moduleData.modelKey || '';
 
-        const glowMat = new THREE.MeshBasicMaterial({
-            map: this.glowTexture,
-            transparent: true,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            side: THREE.DoubleSide
-        });
+        const makeGlowMat = () => {
+            const mat = new THREE.MeshBasicMaterial({
+                map: this.glowTexture,
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                side: THREE.DoubleSide
+            });
+            mat.userData.isInstanceMaterial = true;
+            return mat;
+        };
+        const makeGlowPlane = (w, h, x, y, z, rotX = -Math.PI / 2) => {
+            const geom = new THREE.PlaneGeometry(w, h);
+            geom.userData.isInstanceGeometry = true;
+            const plane = new THREE.Mesh(geom, makeGlowMat());
+            plane.rotation.x = rotX;
+            plane.position.set(x, y, z);
+            return plane;
+        };
 
         if (key === 'BAR_STRAIGHT') {
             // Dwa punkty świetlne PointLight wzdłuż frontowej krawędzi 1.5m baru
@@ -407,10 +482,7 @@ export class LedManager {
             lights.push(l2);
 
             // Miękka poświata podłogowa (ground underglow reflection)
-            const glowGeom = new THREE.PlaneGeometry(1.65, 1.2);
-            const glowPlane = new THREE.Mesh(glowGeom, glowMat.clone());
-            glowPlane.rotation.x = -Math.PI / 2;
-            glowPlane.position.set(0, 0.003, 0.70);
+            const glowPlane = makeGlowPlane(1.65, 1.2, 0, 0.003, 0.70);
             rig.add(glowPlane);
             glowPlanes.push(glowPlane);
 
@@ -431,17 +503,11 @@ export class LedManager {
             rig.add(lFlank);
             lights.push(lFlank);
 
-            const geomCorner1 = new THREE.PlaneGeometry(1.2, 1.2);
-            const p1 = new THREE.Mesh(geomCorner1, glowMat.clone());
-            p1.rotation.x = -Math.PI / 2;
-            p1.position.set(-0.20, 0.003, 0.70);
+            const p1 = makeGlowPlane(1.2, 1.2, -0.20, 0.003, 0.70);
             rig.add(p1);
             glowPlanes.push(p1);
 
-            const geomCorner2 = new THREE.PlaneGeometry(1.2, 1.2);
-            const p2 = new THREE.Mesh(geomCorner2, glowMat.clone());
-            p2.rotation.x = -Math.PI / 2;
-            p2.position.set(0.70, 0.003, -0.20);
+            const p2 = makeGlowPlane(1.2, 1.2, 0.70, 0.003, -0.20);
             rig.add(p2);
             glowPlanes.push(p2);
 
@@ -462,17 +528,11 @@ export class LedManager {
             rig.add(lFlank);
             lights.push(lFlank);
 
-            const geomCorner1 = new THREE.PlaneGeometry(1.2, 1.2);
-            const p1 = new THREE.Mesh(geomCorner1, glowMat.clone());
-            p1.rotation.x = -Math.PI / 2;
-            p1.position.set(0.20, 0.003, 0.70);
+            const p1 = makeGlowPlane(1.2, 1.2, 0.20, 0.003, 0.70);
             rig.add(p1);
             glowPlanes.push(p1);
 
-            const geomCorner2 = new THREE.PlaneGeometry(1.2, 1.2);
-            const p2 = new THREE.Mesh(geomCorner2, glowMat.clone());
-            p2.rotation.x = -Math.PI / 2;
-            p2.position.set(-0.70, 0.003, -0.20);
+            const p2 = makeGlowPlane(1.2, 1.2, -0.70, 0.003, -0.20);
             rig.add(p2);
             glowPlanes.push(p2);
 
@@ -485,10 +545,7 @@ export class LedManager {
                 lights.push(l);
             });
 
-            const glowGeom = new THREE.PlaneGeometry(1.4, 1.0);
-            const glowPlane = new THREE.Mesh(glowGeom, glowMat.clone());
-            glowPlane.rotation.x = -Math.PI / 2;
-            glowPlane.position.set(0, 0.003, 0.50);
+            const glowPlane = makeGlowPlane(1.4, 1.0, 0, 0.003, 0.50);
             rig.add(glowPlane);
             glowPlanes.push(glowPlane);
 
@@ -501,10 +558,7 @@ export class LedManager {
             rig.add(lGen);
             lights.push(lGen);
 
-            const glowGeom = new THREE.PlaneGeometry(1.2, 1.0);
-            const glowPlane = new THREE.Mesh(glowGeom, glowMat.clone());
-            glowPlane.rotation.x = -Math.PI / 2;
-            glowPlane.position.set(0, 0.003, 0.50);
+            const glowPlane = makeGlowPlane(1.2, 1.0, 0, 0.003, 0.50);
             rig.add(glowPlane);
             glowPlanes.push(glowPlane);
         }
