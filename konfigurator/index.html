@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Artbar Solutions - Konfigurator Barów Eventowych 3D</title>
-    <link rel="stylesheet" href="css/style.css?v=144">
+    <link rel="stylesheet" href="css/style.css?v=145">
     <!-- Google Fonts: Montserrat & Cinzel dla luksusowego wyglądu -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -326,7 +326,10 @@
                         <div class="solid-color-row">
                             <span class="solid-color-label" data-i18n="module_color_label">Kolor frontu</span>
                             <div class="color-presets-row module-color-chips" id="module-color-chips">
-                                <button class="color-chip solid-chip active" data-color="" title="Front basic (czarny)" style="background: #141414;"></button>
+                                <span class="module-basic-option">
+                                    <button class="color-chip solid-chip active" data-color="" title="Domyślny czarny front basic – w cenie wynajmu." data-i18n-title="branding_basic_front_note" style="background: #141414;"></button>
+                                    <span class="rental-badge" data-i18n="badge_rental">w cenie wynajmu</span>
+                                </span>
                                 <button class="color-chip solid-chip" data-color="#FFFFFF" style="background: #FFFFFF;" title="Biały"></button>
                                 <button class="color-chip solid-chip" data-color="#C9A45C" style="background: #C9A45C;" title="Złoty"></button>
                                 <button class="color-chip solid-chip" data-color="#D32F2F" style="background: #D32F2F;" title="Czerwony"></button>
@@ -495,7 +498,7 @@
                 <div class="upload-dropzone" id="panorama-dropzone" style="padding: 12px 10px; margin-top: 6px;">
                     <span style="font-size: 1.2rem; display: block; margin-bottom: 2px;">🖼</span>
                     <div class="upload-txt" style="font-size: 0.78rem;" data-i18n="branding_upload_custom">Wgraj własną grafikę</div>
-                    <div class="upload-hint" data-i18n="branding_upload_custom_hint">JPG lub PNG, RGB. Wysokość frontu baru: 107,1 cm. Szerokość: suma modułów w ciągu (wymiary w Podsumowaniu).</div>
+                    <div class="upload-hint" id="panorama-graphic-spec"><strong>Format pliku: JPG lub PNG (RGB).</strong> Dodaj moduł baru lub regał, aby zobaczyć wymiary pliku.</div>
                     <input type="file" id="panorama-file-input" accept="image/*" style="display: none;">
                 </div>
 
@@ -1145,6 +1148,6 @@
     <div id="toast-container"></div>
 
     <!-- GŁÓWNY SKRYPT APLIKACJI -->
-    <script type="module" src="js/app.js?v=144"></script>
+    <script type="module" src="js/app.js?v=145"></script>
 </body>
 </html>

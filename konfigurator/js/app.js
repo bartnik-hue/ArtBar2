@@ -9,7 +9,7 @@ import { LedManager } from './LedManager.js?v=134';
 import { Tour } from './Tour.js?v=134';
 import { CalibrationTool } from './CalibrationTool.js';
 import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=139';
-import { computePrintSpec, renderPrintSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=144';
+import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=145';
 import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=144';
 import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=144';
 import { Wizard } from './Wizard.js?v=120';
@@ -1217,6 +1217,7 @@ class ArtbarApp {
                 sliderPanoShelfSpan.value = bg.shelfSpanModules;
                 if (valPanoShelfSpan) valPanoShelfSpan.textContent = formatShelfSpan(bg.shelfSpanModules);
             }
+            this.renderPanoramaGraphicSpec();
         };
 
 
@@ -2159,10 +2160,23 @@ class ArtbarApp {
         const el = document.getElementById('print-spec-content');
         if (!el || !this.brandingManager) return;
         try {
-            el.innerHTML = renderPrintSpecHTML(computePrintSpec(this.brandingManager), this.currentLang);
+            this.printSpec = computePrintSpec(this.brandingManager);
+            el.innerHTML = renderPrintSpecHTML(this.printSpec, this.currentLang);
         } catch (err) {
             console.warn('Nie udało się policzyć wymiarów grafik:', err);
         }
+    }
+
+    renderPanoramaGraphicSpec() {
+        const el = document.getElementById('panorama-graphic-spec');
+        if (!el || !this.printSpec) return;
+        const mod = this.barBuilder.selectedModule;
+        el.hidden = !this.commonLook && !mod;
+        if (el.hidden) return;
+        const moduleIds = this.commonLook ? null : new Set(this.barBuilder.getGroupMembers(mod).map(m => m.id));
+        el.innerHTML = renderPanoramaGraphicSpecHTML(this.printSpec, this.currentLang, {
+            moduleIds, mode: this.brandingManager.backgroundMode
+        });
     }
 
     /** Duży napis na pustej scenie (znika, gdy jest moduł albo układ czeka na postawienie). */
@@ -2233,6 +2247,7 @@ class ArtbarApp {
         const modScope = document.getElementById('branding-module-scope');
         const layoutHead = document.getElementById('layout-scope-head');
         const inModule = !!mod && !this.commonLook && this.lookScope === 'module';
+        if (!inModule) this.renderPanoramaGraphicSpec();
         document.getElementById('common-look-toggle')?.style.setProperty('display', inModule ? 'none' : '');
         if (barScope && modScope) {
             barScope.style.display = inModule ? 'none' : '';
@@ -2321,7 +2336,6 @@ class ArtbarApp {
                 card.setAttribute('role', 'button');
                 card.tabIndex = 0;
                 card.innerHTML = src.innerHTML;
-                card.querySelector('.rental-badge')?.remove();
                 grid.appendChild(card);
             });
             const pick = (card) => {

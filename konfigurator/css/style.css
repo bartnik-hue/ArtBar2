@@ -2591,6 +2591,35 @@ body, html {
     margin: 3px 0 1px;
 }
 
+.module-basic-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.module-catalog-card .rental-badge { align-self: center; }
+
+.panorama-upload-sizes {
+    display: grid;
+    gap: 4px;
+    margin: 6px 0;
+    text-align: left;
+}
+.panorama-upload-sizes > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 8px;
+}
+.panorama-upload-sizes dd {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    margin: 0;
+}
+.panorama-upload-sizes dd > * { white-space: nowrap; }
+.panorama-upload-sizes strong { color: var(--text-main); }
+
 .solid-color-row {
     display: flex;
     flex-direction: column;
@@ -3159,7 +3188,6 @@ html.host-fullscreen .top-nav-bar {
 .panorama-card { padding: 6px 6px 8px; }
 .panorama-thumb { height: 46px; border-radius: 6px; }
 .panorama-title { font-size: 0.8rem; font-weight: 500; }
-.rental-badge { display: none; }
 .rental-note { font-size: 0.82rem; color: var(--text-muted); }
 .wizard-add-btn { padding: 12px 14px; font-size: 0.9rem; }
 .wizard-add-btn span { font-size: 0.78rem; }

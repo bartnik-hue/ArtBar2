@@ -161,6 +161,50 @@ export function renderPrintSpecHTML(spec, lang = 'pl') {
     return `${panelRows}${bars}${shelves}${empty}${hint}`;
 }
 
+/** Wymiary plików widoczne przed wgraniem grafiki panoramicznej. */
+export function renderPanoramaGraphicSpecHTML(spec, lang = 'pl', { moduleIds, mode } = {}) {
+    const en = lang === 'en';
+    const inScope = part => !moduleIds || moduleIds.has(part.moduleId);
+    const runSizes = (runs, name) => runs.flatMap((run, index) => {
+        const panels = run.panels.filter(inScope);
+        if (!panels.length) return [];
+        return [{ name: `${name} ${index + 1}`, width: panels.reduce((sum, p) => sum + p.width, 0), height: run.height }];
+    });
+
+    let sizes;
+    if (mode === 'repeat') {
+        const types = new Set([...spec.bars, ...spec.shelves].flatMap(run => run.parts.filter(inScope).map(part => part.type)));
+        sizes = [
+            { type: 'bar', name: en ? 'Straight bar front' : 'Front modułu prostego', width: PANEL_CM.bar.w, height: PANEL_CM.bar.h },
+            { type: 'corner', name: en ? 'Corner, both sides' : 'Narożnik, oba boki', width: 2 * PANEL_CM.cornerArm.w, height: PANEL_CM.cornerArm.h },
+            { type: 'shelf', name: en ? 'Back shelf' : 'Regał', width: PANEL_CM.shelf.w, height: PANEL_CM.shelf.h }
+        ].filter(size => types.has(size.type));
+    } else {
+        sizes = [
+            ...runSizes(spec.bars, en ? 'Bar run' : 'Ciąg baru'),
+            ...runSizes(spec.shelves, en ? 'Shelf run' : 'Ciąg regałów')
+        ];
+    }
+
+    const format = en ? 'File format: JPG or PNG (RGB).' : 'Format pliku: JPG lub PNG (RGB).';
+    if (!sizes.length) {
+        const empty = en ? 'Add a bar module or shelf to see the file dimensions.' : 'Dodaj moduł baru lub regał, aby zobaczyć wymiary pliku.';
+        return `<strong>${format}</strong> ${empty}`;
+    }
+    const heading = en ? `Width × height at ${PRINT_DPI} dpi` : `Szerokość × wysokość przy ${PRINT_DPI} dpi`;
+    const rows = sizes.map(({ name, width, height }) => `
+        <div>
+            <dt>${name}</dt>
+            <dd><strong>${formatCm(width, lang)} × ${formatCm(height, lang)} cm</strong><span>${cmToPx(width)} × ${cmToPx(height)} px</span></dd>
+        </div>`).join('');
+    const previewNote = en ? 'The pattern length slider controls the 3D preview.' : 'Suwak długości wzoru steruje podglądem 3D.';
+    return `
+        <strong>${format}</strong>
+        <div>${heading}</div>
+        <dl class="panorama-upload-sizes">${rows}</dl>
+        ${mode === 'repeat' ? '' : `<div>${previewNote}</div>`}`;
+}
+
 /** Krótki opis wymiaru dla grafiki wgrywanej na pojedynczy moduł. */
 export function moduleGraphicSpecText(modelKey, lang = 'pl') {
     const en = lang === 'en';
