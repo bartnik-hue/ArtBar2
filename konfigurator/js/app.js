@@ -479,10 +479,20 @@ class ArtbarApp {
     setupTouchPlacement() {
         const panel = document.getElementById('touch-placement');
         this.touchDrag = null;
+        this.arrowHoldDelay = null;
+        this.arrowHoldRepeat = null;
+        this.arrowMouseControlsDisabled = false;
+        this.stopArrowHold = () => {
+            clearTimeout(this.arrowHoldDelay);
+            clearInterval(this.arrowHoldRepeat);
+            this.arrowHoldDelay = null;
+            this.arrowHoldRepeat = null;
+        };
         let delay, repeat;
         this.stopTouchNudge = () => {
             clearTimeout(delay);
             clearInterval(repeat);
+            this.stopArrowHold();
         };
         panel.querySelectorAll('[data-move]').forEach(button => {
             const step = () => this.nudgeTouchPreview(button.dataset.move);
@@ -510,7 +520,7 @@ class ArtbarApp {
     }
 
     updateTouchPlacement(hasPreview) {
-        if (hasPreview && (this.touchPlacementActive || this.lastPointerType === 'touch' || window.matchMedia('(pointer: coarse)').matches)) {
+        if (hasPreview && (this.touchPlacementActive || this.lastPointerType === 'touch' || window.matchMedia('(pointer: coarse)').matches || this.isCompactViewport())) {
             if (!this.touchPlacementActive) {
                 this.placementCameraTouchAction = this.controls.touches.ONE;
                 // Jeden palec przesuwa podgląd, dwa nadal obsługują kamerę.
@@ -532,6 +542,10 @@ class ArtbarApp {
             this.barBuilder.highlightGhost = false;
             this.barBuilder.setMoveGizmoVisible(false);
             this.controls.touches.ONE = this.placementCameraTouchAction;
+            if (this.arrowMouseControlsDisabled) {
+                this.controls.enabled = true;
+                this.arrowMouseControlsDisabled = false;
+            }
             this.stopTouchNudge();
         }
         document.getElementById('touch-placement').hidden = !this.touchPlacementActive;
@@ -571,13 +585,16 @@ class ArtbarApp {
     }
 
     onPointerMove(e) {
+        if (e.pointerType === 'touch') this.lastTouchTime = performance.now();
+        else if (e.pointerType === 'mouse' && performance.now() - (this.lastTouchTime || 0) < 600) return;
         // Po wykryciu gestu wielodotykowego pozostały palec też nie steruje podglądem modułu.
         if (e.pointerType === 'touch' && this.pointerDownPos?.id !== e.pointerId && this.touchDrag?.pointerId !== e.pointerId) return;
-        if (this.touchPlacementActive && e.pointerType !== 'mouse') {
-            if (!this.touchDrag || this.touchDrag.pointerId !== e.pointerId) return;
+        if (this.touchPlacementActive && this.touchDrag && this.touchDrag.pointerId === e.pointerId) {
             const screenDist = Math.hypot(e.clientX - this.touchDrag.startX, e.clientY - this.touchDrag.startY);
             this.touchDrag.maxScreenDist = Math.max(this.touchDrag.maxScreenDist, screenDist);
-            if (!this.touchDrag.moved && screenDist < 5) return;
+            const deadzone = this.touchDrag.mode === 'axis' ? 14 : 6;
+            if (!this.touchDrag.moved && screenDist < deadzone) return;
+            this.stopArrowHold();
             this.touchDrag.moved = true;
 
             const curFloor = this.getFloorPointFromEvent(e);
@@ -594,6 +611,7 @@ class ArtbarApp {
             this.syncTouchPlacementSnapState();
             return;
         }
+        if (this.touchPlacementActive && e.pointerType !== 'mouse') return;
 
         // Jeśli palec przemieścił się o więcej niż 12px, anuluj długie dotknięcie (użytkownik obraca kamerę)
         if (this.longPressTimer) {
@@ -609,6 +627,11 @@ class ArtbarApp {
     onPointerCancel(e) {
         this.touchPointers.delete(e.pointerId);
         if (this.touchDrag?.pointerId === e.pointerId) {
+            this.stopArrowHold();
+            if (this.arrowMouseControlsDisabled) {
+                this.controls.enabled = true;
+                this.arrowMouseControlsDisabled = false;
+            }
             this.touchDrag = null;
             this.barBuilder.setActiveMoveArrow(null);
         }
@@ -624,10 +647,13 @@ class ArtbarApp {
     }
 
     onPointerDown(e) {
+        if (e.pointerType === 'touch') this.lastTouchTime = performance.now();
+        else if (e.pointerType === 'mouse' && performance.now() - (this.lastTouchTime || 0) < 600) return;
         if (e.button !== 0 && e.pointerType !== 'touch') return;
         if (e.pointerType === 'touch') {
             this.touchPointers.add(e.pointerId);
             if (this.touchPointers.size > 1) {
+                this.stopArrowHold();
                 if (this.touchDrag && (!this.touchDrag.moved || (performance.now() - this.touchDrag.startedAt < 180 && this.touchDrag.maxScreenDist < 24))) {
                     this.barBuilder.updateGhost(this.touchDrag.startGhostPos, false);
                     this.syncTouchPlacementSnapState();
@@ -644,13 +670,18 @@ class ArtbarApp {
         this.clearPointerPress();
         this.pointerDownPos = { x: e.clientX, y: e.clientY, id: e.pointerId, pointerType: e.pointerType };
         if (e.pointerType === 'touch' && this.barBuilder.ghostModule) this.updateTouchPlacement(true);
-        if (this.touchPlacementActive && e.pointerType !== 'mouse') {
-            if (!e.isPrimary || !this.barBuilder.ghostModule) return;
+        if (this.touchPlacementActive && e.isPrimary) {
+            const hitArrow = this.hitTestMoveGizmoArrow(e);
+            if (e.pointerType === 'mouse' && !hitArrow) return;
+            if (!this.barBuilder.ghostModule) return;
             const hitFloor = this.getFloorPointFromEvent(e);
             if (!hitFloor) return;
-            const hitArrow = this.hitTestMoveGizmoArrow(e);
             const startGhostPos = this.barBuilder.ghostModule.position.clone();
             if (hitArrow) {
+                if (e.pointerType === 'mouse') {
+                    this.controls.enabled = false;
+                    this.arrowMouseControlsDisabled = true;
+                }
                 this.touchDrag = {
                     pointerId: e.pointerId,
                     mode: 'axis',
@@ -661,10 +692,24 @@ class ArtbarApp {
                     startFloor: hitFloor.clone(),
                     startGhostPos,
                     moved: false,
+                    holdStepped: false,
                     maxScreenDist: 0,
                     startedAt: performance.now()
                 };
                 this.barBuilder.setActiveMoveArrow(hitArrow);
+                this.stopArrowHold();
+                this.arrowHoldDelay = setTimeout(() => {
+                    if (!this.touchDrag || this.touchDrag.pointerId !== e.pointerId || this.touchDrag.moved) return;
+                    this.touchDrag.holdStepped = true;
+                    this.nudgeGhostByAxis(this.touchDrag.axis, 0.25);
+                    this.arrowHoldRepeat = setInterval(() => {
+                        if (!this.touchDrag || this.touchDrag.pointerId !== e.pointerId || this.touchDrag.moved) {
+                            this.stopArrowHold();
+                            return;
+                        }
+                        this.nudgeGhostByAxis(this.touchDrag.axis, 0.25);
+                    }, 140);
+                }, 320);
             } else {
                 this.touchDrag = {
                     pointerId: e.pointerId,
@@ -677,6 +722,7 @@ class ArtbarApp {
                     startGhostPos,
                     offset: startGhostPos.clone().sub(hitFloor),
                     moved: false,
+                    holdStepped: false,
                     maxScreenDist: 0,
                     startedAt: performance.now()
                 };
@@ -701,16 +747,22 @@ class ArtbarApp {
     }
 
     onPointerUp(e) {
+        if (e.pointerType === 'touch') this.lastTouchTime = performance.now();
+        else if (e.pointerType === 'mouse' && performance.now() - (this.lastTouchTime || 0) < 600) return;
         const press = this.pointerDownPos;
         const activeDrag = (this.touchDrag?.pointerId === e.pointerId) ? this.touchDrag : null;
         this.onPointerCancel(e);
 
-        if (this.touchPlacementActive && e.pointerType !== 'mouse') {
-            if (activeDrag && activeDrag.mode === 'axis' && !activeDrag.moved) {
+        if (activeDrag) {
+            if (activeDrag.mode === 'axis' && !activeDrag.holdStepped && this.barBuilder.ghostModule &&
+                this.barBuilder.ghostModule.position.distanceTo(activeDrag.startGhostPos) < 0.01) {
                 this.nudgeGhostByAxis(activeDrag.axis, 0.25);
+                this.barBuilder.setActiveMoveArrow(activeDrag.arrow);
+                setTimeout(() => { if (!this.touchDrag) this.barBuilder.setActiveMoveArrow(null); }, 120);
             }
             return;
         }
+        if (this.touchPlacementActive && e.pointerType !== 'mouse') return;
 
         if (press?.id !== e.pointerId) return;
 
