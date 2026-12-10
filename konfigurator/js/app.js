@@ -3,16 +3,16 @@ window.THREE = THREE;
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js?v=93';
 
 import { ModelRegistry } from './ModelRegistry.js';
-import { BarBuilder } from './BarBuilder.js?v=113';
+import { BarBuilder } from './BarBuilder.js?v=147';
 import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=144';
 import { LedManager } from './LedManager.js?v=134';
-import { Tour } from './Tour.js?v=134';
+import { Tour } from './Tour.js?v=147';
 import { CalibrationTool } from './CalibrationTool.js';
-import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=139';
+import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=147';
 import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=146';
 import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=144';
 import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=144';
-import { Wizard } from './Wizard.js?v=120';
+import { Wizard } from './Wizard.js?v=147';
 
 // Natychmiastowa inicjalizacja wielojęzyczności przy ładowaniu modułu
 initI18n();
@@ -320,6 +320,10 @@ class ArtbarApp {
         this.touchPointers = new Set();
         this.menuOpenedTime = 0;
         this.longPressTimer = null;
+        this.setupTouchPlacement();
+        window.addEventListener('pointerdown', (event) => {
+            this.lastPointerType = event.pointerType;
+        }, { capture: true });
 
         // Raycasting myszy i dotyku
         this.canvas.addEventListener('mousemove', (e) => this.onMouseMove(e));
@@ -333,6 +337,7 @@ class ArtbarApp {
         // Synchronizacja gęstości siatki podłogowej z trybem Shift przy stawianiu modułów
         this.barBuilder.onGhostChanged = (isGhostActive, isShiftDown) => {
             this.setGridDensity(isGhostActive && isShiftDown);
+            this.updateTouchPlacement(isGhostActive);
             this.updateEmptyState();
         };
 
@@ -409,8 +414,7 @@ class ArtbarApp {
     onMouseMove(e) {
         if (document.getElementById('modal-help')?.classList.contains('visible') || 
             document.getElementById('modal-save-send')?.classList.contains('visible')) return;
-        this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
-        this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        if (this.touchPlacementActive) return;
 
         const isShift = !!e.shiftKey;
         if (this.barBuilder.isShiftDown !== isShift) {
@@ -418,17 +422,94 @@ class ArtbarApp {
         }
 
         if (this.barBuilder.ghostModule) {
-            this.raycaster.setFromCamera(this.mouse, this.camera);
-            const intersectPoint = new THREE.Vector3();
-            if (this.raycaster.ray.intersectPlane(this.floorPlane, intersectPoint)) {
-                this.barBuilder.updateGhost(intersectPoint, isShift);
-            }
+            this.previewAtPointer(e, isShift);
+        } else {
+            this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
         }
+    }
+
+    previewAtPointer(event, isShift = false) {
+        this.mouse.set((event.clientX / window.innerWidth) * 2 - 1, 1 - (event.clientY / window.innerHeight) * 2);
+        this.raycaster.setFromCamera(this.mouse, this.camera);
+        const point = this.raycaster.ray.intersectPlane(this.floorPlane, new THREE.Vector3());
+        if (point) this.barBuilder.updateGhost(point, isShift);
+    }
+
+    setupTouchPlacement() {
+        const panel = document.getElementById('touch-placement');
+        let delay, repeat;
+        this.stopTouchNudge = () => {
+            clearTimeout(delay);
+            clearInterval(repeat);
+        };
+        panel.querySelectorAll('[data-move]').forEach(button => {
+            const step = () => this.nudgeTouchPreview(button.dataset.move);
+            button.addEventListener('pointerdown', (event) => {
+                if (!event.isPrimary || event.button !== 0) return;
+                event.preventDefault();
+                button.setPointerCapture(event.pointerId);
+                this.stopTouchNudge();
+                step();
+                delay = setTimeout(() => { repeat = setInterval(step, 95); }, 255);
+            });
+            ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(event => {
+                button.addEventListener(event, this.stopTouchNudge);
+            });
+            button.addEventListener('click', (event) => { if (event.detail === 0) step(); });
+        });
+        window.addEventListener('blur', this.stopTouchNudge);
+        panel.addEventListener('contextmenu', event => event.preventDefault());
+        document.getElementById('touch-place-confirm').addEventListener('click', () => this.commitPlacement());
+        document.getElementById('touch-place-rotate').addEventListener('click', () => this.barBuilder.rotateGhost(Math.PI / 2, true));
+        document.getElementById('touch-place-cancel').addEventListener('click', () => this.barBuilder.cancelGhost());
+    }
+
+    updateTouchPlacement(hasPreview) {
+        if (hasPreview && (this.touchPlacementActive || this.lastPointerType === 'touch' || window.matchMedia('(pointer: coarse)').matches)) {
+            if (this.touchPlacementActive) return;
+            this.placementCameraTouchAction = this.controls.touches.ONE;
+            // Jeden palec przesuwa podgląd, dwa nadal obsługują kamerę.
+            this.controls.touches.ONE = null;
+            this.touchPlacementActive = true;
+            this.barBuilder.highlightGhost = true;
+            this.barBuilder.setGhostVisualSnap(!!this.barBuilder.ghostSnapContext);
+        } else if (this.touchPlacementActive) {
+            this.touchPlacementActive = false;
+            this.barBuilder.highlightGhost = false;
+            this.controls.touches.ONE = this.placementCameraTouchAction;
+            this.stopTouchNudge();
+        }
+        document.getElementById('touch-placement').hidden = !this.touchPlacementActive;
+        document.body.classList.toggle('touch-placement-active', !!this.touchPlacementActive);
+    }
+
+    nudgeTouchPreview(direction) {
+        const preview = this.barBuilder.ghostModule;
+        if (!this.touchPlacementActive || !preview) return;
+        // Kierunki przycisków odnoszą się do ekranu, również po obróceniu kamery.
+        const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).setY(0).normalize();
+        const up = new THREE.Vector3(right.z, 0, -right.x);
+        const point = preview.position.clone();
+        const axis = direction === 'up' || direction === 'down' ? up : right;
+        const step = direction === 'down' || direction === 'left' ? -0.25 : 0.25;
+        point.addScaledVector(axis, step);
+        this.barBuilder.updateGhost(point, true);
+    }
+
+    commitPlacement() {
+        if (!this.barBuilder.placeGhost()) return;
+        const sync = this.barBuilder.lastSync;
+        this.showToast(sync && sync.joined ? t('toast_layout_joined', { count: sync.joined }) : t('toast_module_placed'));
     }
 
     onPointerMove(e) {
         // Po wykryciu gestu wielodotykowego pozostały palec też nie steruje podglądem modułu.
         if (e.pointerType === 'touch' && this.pointerDownPos?.id !== e.pointerId) return;
+        if (this.touchPlacementActive && e.pointerType === 'touch') {
+            this.previewAtPointer(e);
+            return;
+        }
 
         // Jeśli palec przemieścił się o więcej niż 12px, anuluj długie dotknięcie (użytkownik obraca kamerę)
         if (this.longPressTimer) {
@@ -468,6 +549,8 @@ class ArtbarApp {
             document.getElementById('modal-save-send')?.classList.contains('visible')) return;
         this.clearPointerPress();
         this.pointerDownPos = { x: e.clientX, y: e.clientY, id: e.pointerId, pointerType: e.pointerType };
+        if (e.pointerType === 'touch' && this.barBuilder.ghostModule) this.updateTouchPlacement(true);
+        if (e.pointerType === 'touch' && this.touchPlacementActive) return;
 
         // Obsługa długiego dotknięcia (Long Press) na urządzeniach dotykowych -> symulacja PPM (wstawienie modułu pod palec)
         if (e.pointerType === 'touch') {
@@ -505,6 +588,11 @@ class ArtbarApp {
             return;
         }
 
+        if (e.pointerType === 'touch' && this.touchPlacementActive) {
+            this.previewAtPointer(e);
+            return;
+        }
+
         // Sprawdź czy to było kliknięcie czy przeciąganie kamery
         // Na ekranach dotykowych palec ma naturalny mikro-ruch przy tapnięciu, dlatego próg wynosi 22px
         const threshold = press.pointerType === 'touch' ? 22 : 8;
@@ -519,13 +607,9 @@ class ArtbarApp {
 
         // 1. Jeśli jesteśmy w trybie stawiania ghosta -> postaw moduł w miejscu kliknięcia!
         if (this.barBuilder.ghostModule) {
-            const intersectPoint = new THREE.Vector3();
-            if (this.raycaster.ray.intersectPlane(this.floorPlane, intersectPoint)) {
-                this.barBuilder.updateGhost(intersectPoint, e.shiftKey);
-            }
-            this.barBuilder.placeGhost();
-            const sync = this.barBuilder.lastSync;
-            this.showToast(sync && sync.joined ? t('toast_layout_joined', { count: sync.joined }) : 'Postawiono moduł.');
+            if (this.touchPlacementActive) return;
+            this.previewAtPointer(e, e.shiftKey);
+            this.commitPlacement();
             return;
         }
 
@@ -740,7 +824,7 @@ class ArtbarApp {
             if (this.lastContextMenuFloorPos) {
                 this.barBuilder.updateGhost(this.lastContextMenuFloorPos);
             }
-            this.showToast(t('toast_ghost_attached'));
+            if (!this.touchPlacementActive) this.showToast(t('toast_ghost_attached'));
         }
     }
 
@@ -842,23 +926,23 @@ class ArtbarApp {
         // Szybkie dodawanie modułów z dolnego paska
         document.getElementById('btn-add-straight')?.addEventListener('click', () => {
             this.barBuilder.startGhost('BAR_STRAIGHT');
-            this.showToast(t('toast_pick_straight'));
+            if (!this.touchPlacementActive) this.showToast(t('toast_pick_straight'));
         });
         document.getElementById('btn-add-corner')?.addEventListener('click', () => {
             this.barBuilder.startGhost('BAR_CORNER');
-            this.showToast(t('toast_pick_corner'));
+            if (!this.touchPlacementActive) this.showToast(t('toast_pick_corner'));
         });
         document.getElementById('btn-add-shelf')?.addEventListener('click', () => {
             this.barBuilder.startGhost('BACK_SHELF');
-            this.showToast(t('toast_pick_shelf'));
+            if (!this.touchPlacementActive) this.showToast(t('toast_pick_shelf'));
         });
         document.getElementById('btn-add-fridge')?.addEventListener('click', () => {
             this.barBuilder.startGhost('BACK_FRIDGE');
-            this.showToast(t('toast_pick_fridge'));
+            if (!this.touchPlacementActive) this.showToast(t('toast_pick_fridge'));
         });
         document.getElementById('btn-add-fridge-slim')?.addEventListener('click', () => {
             this.barBuilder.startGhost('BACK_FRIDGE_SLIM');
-            this.showToast(t('toast_pick_fridge_slim'));
+            if (!this.touchPlacementActive) this.showToast(t('toast_pick_fridge_slim'));
         });
 
         // Przyciski widoków
@@ -900,7 +984,7 @@ class ArtbarApp {
             const picked = this.barBuilder.pickupModule();
             if (picked) {
                 this.hideRadialMenu();
-                this.showToast(t('toast_move_single'));
+                if (!this.touchPlacementActive) this.showToast(t('toast_move_single'));
             }
         });
 
@@ -910,7 +994,7 @@ class ArtbarApp {
             if (picked) {
                 this.hideRadialMenu();
                 const count = picked.modules ? picked.modules.length : 1;
-                this.showToast(t('toast_move_all', { count }));
+                if (!this.touchPlacementActive) this.showToast(t('toast_move_all', { count }));
             }
         });
 
@@ -1077,7 +1161,7 @@ class ArtbarApp {
                     this.showToast(t('toast_scene_cleared'));
                 } else if (this.barBuilder.startPresetGhost(preset)) {
                     // Układ dołącza do kursora: klient stawia go gdzie chce i może dodać kolejny
-                    this.showToast(t('toast_preset_ghost', { name: card.querySelector('.preset-name').textContent }));
+                    if (!this.touchPlacementActive) this.showToast(t('toast_preset_ghost', { name: card.querySelector('.preset-name').textContent }));
                     this.tour?.onAction('layouts');
                     if (window.matchMedia('(max-width: 768px)').matches) this.wizard?.hidePanels();
                 }
@@ -1578,7 +1662,9 @@ class ArtbarApp {
         this.wizard = new Wizard(this);
         this.tour = new Tour(this);
         this.barBuilder.onPresetPlaced = () => this.tour?.onAction('place');
-        if (Tour.autoStart()) setTimeout(() => { if (Tour.autoStart() && !this.tour.active) this.tour.start(); }, 1800);
+        if (Tour.autoStart()) setTimeout(() => {
+            if (Tour.autoStart() && !this.tour.active && !this.barBuilder.ghostModule) this.tour.start();
+        }, 1800);
 
         this.renderPrintSpec();
         this.updateModuleGraphicUI();

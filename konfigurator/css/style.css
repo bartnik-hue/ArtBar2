@@ -3634,8 +3634,40 @@ body.dock-collapsed #panel-led, body.dock-collapsed #panel-summary { display: no
 #panel-presets .panel-content .btn-micro, .btn-micro { border-radius: 4px !important; }
 .wizard-footer .btn-wizard, #btn-wizard-prev, #btn-wizard-next { border-radius: 4px !important; }
 
-/* Telefon: zakładki u góry, panel jako dolny arkusz nad paskiem */
-@media (max-width: 768px) {
+.touch-placement {
+    position: fixed;
+    inset-inline-start: max(8px, env(safe-area-inset-left));
+    bottom: calc(var(--bar-h) + 8px);
+    z-index: 41;
+    padding: 8px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    color: var(--text-main);
+}
+.touch-placement[hidden] { display: none; }
+.touch-placement p { margin: 0 0 6px; font-size: 0.75rem; font-weight: 600; }
+.touch-placement-controls { display: flex; align-items: center; gap: 8px; }
+.touch-move-pad { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px); gap: 2px; }
+.touch-move-pad button {
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--gold);
+    border-radius: 4px;
+    font: 600 1.35rem/1 var(--font-sans);
+    touch-action: none;
+    user-select: none;
+}
+.touch-move-pad button:active { background: #2b2116; }
+.touch-move-up { grid-area: 1 / 2; }
+.touch-move-left { grid-area: 2 / 1; }
+.touch-move-right { grid-area: 2 / 3; }
+.touch-move-down { grid-area: 3 / 2; }
+.touch-placement-actions { display: grid; gap: 2px; }
+.touch-placement-actions .btn-tool { min-height: 44px; margin: 0; justify-content: center; }
+
+/* Telefon: paleta układów po prawej, pozostałe panele nad dolnym paskiem */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 520px) {
     :root { --dock-w: 0px; --tab-h: 44px; --bar-h: 52px; }
     body.dock-collapsed { --dock-w: 0px; }
     .wizard-steps { width: 100% !important; border-left: 0 !important; }
@@ -3647,6 +3679,31 @@ body.dock-collapsed #panel-led, body.dock-collapsed #panel-summary { display: no
         bottom: var(--bar-h) !important; max-height: 46dvh !important;
         border-left: 0 !important; border-top: 1px solid var(--line) !important;
     }
+    #panel-presets {
+        inset-inline-start: auto !important;
+        right: max(8px, env(safe-area-inset-right)) !important;
+        bottom: calc(var(--bar-h) + 8px) !important;
+        width: min(46vw, 11rem) !important;
+        max-height: 44dvh !important;
+        border: 1px solid var(--line) !important;
+        border-radius: 6px !important;
+        animation: none !important;
+    }
+    #panel-presets .panel-content { padding: 6px !important; }
+    #panel-presets::before { display: none; }
+    #panel-presets .presets-grid { grid-template-columns: 1fr; gap: 4px; }
+    #panel-presets .preset-card {
+        display: flex; align-items: center; gap: 6px;
+        min-height: 44px; padding: 4px 6px; text-align: left;
+    }
+    #panel-presets .preset-icon { flex: 0 0 25px; margin: 0; font-size: 0.86rem; text-align: center; }
+    #panel-presets .preset-name { margin: 0; font-size: 0.72rem; }
+    #panel-presets .preset-desc { display: none; }
+    #panel-presets .wizard-footer { padding: 4px 6px !important; }
+    #panel-presets .wizard-footer .btn-tool { min-height: 40px; }
+    #panel-presets .wizard-footer-btns, #panel-presets #btn-wizard-next { width: 100%; }
+    #panel-presets #btn-wizard-prev { display: none; }
+    body.touch-placement-active .side-panel { display: none !important; }
     .top-nav-bar { top: var(--tab-h) !important; right: 0 !important; padding: 6px 12px !important; }
     .brand-badge { display: none !important; }
     .top-actions { top: calc(var(--tab-h) + 4px) !important; right: 8px !important; }

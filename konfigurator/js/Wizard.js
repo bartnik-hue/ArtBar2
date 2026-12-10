@@ -10,7 +10,7 @@
  * Kreator nie zmienia logiki konfiguratora: otwiera istniejące panele boczne
  * i dokłada do nich wspólną stopkę z przyciskami Wstecz / Dalej.
  */
-import { t } from './i18n.js?v=106';
+import { t } from './i18n.js?v=147';
 
 const STEPS = [
     { panel: 'panel-presets',  hint: 'wiz_hint_layout' },

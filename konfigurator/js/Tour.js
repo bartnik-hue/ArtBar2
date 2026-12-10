@@ -2,7 +2,7 @@
  * Tour: złoty dymek-przewodnik. Krok po kroku opowiada, co zrobić w danym dziale konfiguratora.
  * Uruchamia go przycisk „Tutorial” obok „Pomoc”; przy pierwszej wizycie startuje sam.
  */
-import { t } from './i18n.js?v=139';
+import { t } from './i18n.js?v=147';
 
 const SEEN_KEY = 'artbar_tour_off';
 
@@ -124,7 +124,8 @@ export class Tour {
         const key = `tour_${s.id}`;
         this.q('.tour-kicker').textContent = t('tour_step_of', { n: this.index + 1, total: STEPS.length });
         this.q('.tour-title').textContent = t(`${key}_title`);
-        this.q('.tour-text').innerHTML = t(`${key}_text`);
+        const touchPlacement = s.id === 'place' && (this.app.touchPlacementActive || matchMedia('(pointer: coarse)').matches);
+        this.q('.tour-text').innerHTML = t(touchPlacement ? 'tour_place_touch_text' : `${key}_text`);
         const last = this.index === STEPS.length - 1;
         this.q('.tour-auto-txt').textContent = t('tour_auto');
         this.auto.checked = Tour.autoStart();

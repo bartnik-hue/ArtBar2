@@ -21,6 +21,7 @@ export class BarBuilder {
         this.ghostRotation = 0;
         this.ghostSnapContext = null;
         this.lastGhostIntersect = null;
+        this.highlightGhost = false;
         this.isShiftDown = false;
         this.onGhostChanged = null; // callback (isGhostActive, isShiftDown)
 
@@ -423,8 +424,7 @@ export class BarBuilder {
         this.ghostSnapContext = null;
         this.lastGhostIntersect = orig.position.clone();
 
-        const initialKey = (ghostKey === 'BAR_CORNER') ? 'BAR_CORNER_RIGHT' : ghostKey;
-        this.createGhostMesh(initialKey);
+        this.createGhostMesh(orig.modelKey);
         if (this.ghostModule) {
             this.ghostModule.position.copy(orig.position);
             this.ghostModule.rotation.y = this.ghostRotation;
@@ -1336,9 +1336,9 @@ export class BarBuilder {
         } else {
             this.ghostSnapContext = null;
 
-            // Po wyjściu z pola przyciągania zresetuj narożnik do wariantu podstawowego
-            if (this.ghostModelKey === 'BAR_CORNER' && this.currentGhostMeshKey !== 'BAR_CORNER_RIGHT') {
-                this.switchGhostMesh('BAR_CORNER_RIGHT');
+            // Przenoszony narożnik zachowuje swój wariant z dala od złączy.
+            if (this.ghostModelKey === 'BAR_CORNER') {
+                this.switchGhostMesh(this.pickedUpOriginal?.modelKey || 'BAR_CORNER_RIGHT');
             }
 
             // Pozycjonowanie na siatce: domyślnie 0.25m, z Shiftem 4-krotnie gęściej (0.0625m = 6.25cm)
@@ -1359,18 +1359,22 @@ export class BarBuilder {
                 const mats = Array.isArray(child.material) ? child.material : [child.material];
                 mats.forEach(m => {
                     m.opacity = isSnapped ? 0.85 : 0.55;
+                    if (this.highlightGhost && m.emissive) {
+                        m.emissive.setHex(0xfacb7d);
+                        m.emissiveIntensity = isSnapped ? 0.5 : 0.32;
+                    }
                 });
             }
         });
     }
 
-    rotateGhost(delta = Math.PI / 2) {
+    rotateGhost(delta = Math.PI / 2, precise = this.isShiftDown) {
         this.ghostRotation = (this.ghostRotation + delta) % (2 * Math.PI);
         if (this.ghostRotation < 0) this.ghostRotation += 2 * Math.PI;
 
         const testPoint = this.lastGhostIntersect || (this.ghostModule ? this.ghostModule.position : null);
         if (testPoint) {
-            this.updateGhost(testPoint, this.isShiftDown);
+            this.updateGhost(testPoint, precise);
         } else if (this.ghostModule) {
             this.ghostModule.rotation.y = this.ghostRotation;
         }

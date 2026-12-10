@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Artbar Solutions - Konfigurator Barów Eventowych 3D</title>
-    <link rel="stylesheet" href="css/style.css?v=146">
+    <link rel="stylesheet" href="css/style.css?v=147">
     <!-- Google Fonts: Montserrat & Cinzel dla luksusowego wyglądu -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -187,6 +187,23 @@
         <button class="hud-btn" id="btn-tech-drawing" data-short="Rysunek" data-i18n-short="hud_tech_drawing_short" title="Rysunek techniczny z wymiarami do wydruku" data-i18n-title="hud_tech_drawing_title">
             <span class="hud-btn-txt" data-i18n="hud_tech_drawing">Rysunek techniczny</span>
         </button>
+    </div>
+
+    <div id="touch-placement" class="touch-placement" role="group" aria-labelledby="touch-placement-title" hidden>
+        <p id="touch-placement-title" data-i18n="touch_placement_title">Ustaw położenie</p>
+        <div class="touch-placement-controls">
+            <div class="touch-move-pad">
+                <button type="button" class="touch-move-up" data-move="up" title="Przesuń w górę" data-i18n-title="touch_move_up">↑</button>
+                <button type="button" class="touch-move-left" data-move="left" title="Przesuń w lewo" data-i18n-title="touch_move_left">←</button>
+                <button type="button" class="touch-move-right" data-move="right" title="Przesuń w prawo" data-i18n-title="touch_move_right">→</button>
+                <button type="button" class="touch-move-down" data-move="down" title="Przesuń w dół" data-i18n-title="touch_move_down">↓</button>
+            </div>
+            <div class="touch-placement-actions">
+                <button type="button" class="btn-tool active" id="touch-place-confirm" data-i18n="touch_place">Postaw</button>
+                <button type="button" class="btn-tool" id="touch-place-rotate" data-i18n="touch_rotate">Obróć</button>
+                <button type="button" class="btn-tool" id="touch-place-cancel" data-i18n="touch_cancel">Anuluj</button>
+            </div>
+        </div>
     </div>
 
     <!-- DYMEK PODPOWIEDZI -->
@@ -1149,6 +1166,6 @@
     <div id="toast-container"></div>
 
     <!-- GŁÓWNY SKRYPT APLIKACJI -->
-    <script type="module" src="js/app.js?v=146"></script>
+    <script type="module" src="js/app.js?v=147"></script>
 </body>
 </html>
