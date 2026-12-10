@@ -998,3 +998,11 @@
 @media (prefers-reduced-motion: reduce) {
   #dept-modal-backdrop[data-dept="fabryka-lodu"] #modal-icon-wrap.dept-watermark-symbol { animation: none; }
 }
+
+/* Fix mobile: "Co zyskujesz" — tytuł nad opisem, jedna kolumna (stara reguła grid-column: 2 ściskała tytuł do 0 px i teksty nachodziły na siebie) */
+@media (max-width: 52rem) {
+  #dept-modal-backdrop #modal-benefits-list .dept-frame-body-benefit { grid-template-columns: minmax(0, 1fr) !important; }
+  #dept-modal-backdrop #modal-benefits-list .dept-benefit-header,
+  #dept-modal-backdrop #modal-benefits-list .dept-benefit-desc { grid-column: 1 / -1 !important; grid-row: auto !important; min-width: 0; }
+  #dept-modal-backdrop #modal-benefits-list .dept-benefit-title { min-width: 0; overflow-wrap: anywhere; }
+}
