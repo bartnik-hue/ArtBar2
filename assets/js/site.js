@@ -296,7 +296,7 @@
         badge: 'Modułowa Infrastruktura Barowa',
         lineFrames: true,
         video: {
-          src: 'assets/images/aktualnosci/bary-mds/bary-mds-video.mp4',
+          src: 'assets/images/aktualnosci/bary-mds/bary-mds-video.mp4?v=cut1',
           poster: 'assets/images/aktualnosci/bary-mds/bary-mds-video-poster.webp',
           caption: '<strong>MDS Bar – Modular Design System.</strong> Nasz modułowy system barów eventowych.'
         },
@@ -2268,14 +2268,14 @@
       if (dept.id === 'bar') {
         if (bar3dSec) bar3dSec.classList.remove('hidden');
         if (bar3dUnfoldMount) {
-          import('../3d/mds-bar-viewer.js?v=nozoom').then(mod => {
+          import('../3d/mds-bar-viewer.js?v=lite3').then(mod => {
             if (currentOpenDeptIdx === idx) {
               mod.mountMdsBarViewer(bar3dUnfoldMount);
             }
           }).catch(err => console.error('Blad montowania MDS Bar Viewer:', err));
         }
         if (bar3dPresetsMount) {
-          import('../3d/bar-presets-viewer.js?v=clean2').then(mod => {
+          import('../3d/bar-presets-viewer.js?v=lite5').then(mod => {
             if (currentOpenDeptIdx === idx) {
               mod.mountBarPresetsViewer(bar3dPresetsMount);
             }
@@ -2283,8 +2283,8 @@
         }
       } else {
         if (bar3dSec) bar3dSec.classList.add('hidden');
-        import('../3d/mds-bar-viewer.js?v=nozoom').then(m => m.destroyMdsBarViewer()).catch(() => {});
-        import('../3d/bar-presets-viewer.js?v=clean2').then(m => m.destroyBarPresetsViewer()).catch(() => {});
+        import('../3d/mds-bar-viewer.js?v=lite3').then(m => m.destroyMdsBarViewer()).catch(() => {});
+        import('../3d/bar-presets-viewer.js?v=lite5').then(m => m.destroyBarPresetsViewer()).catch(() => {});
         if (bar3dUnfoldMount) bar3dUnfoldMount.innerHTML = '';
         if (bar3dPresetsMount) bar3dPresetsMount.innerHTML = '';
       }
@@ -2299,10 +2299,10 @@
         if (namiotCol) namiotCol.classList.remove('hidden');
         if (namiotMCol) namiotMCol.classList.remove('hidden');
         if (namiotBgMount || namiotMBgMount) {
-          import('../3d/namiot-viewer.js?v=bg_v17').then(mod => {
+          import('../3d/namiot-viewer.js?v=bg_v18lite').then(mod => {
             if (currentOpenDeptIdx === idx) {
-              if (namiotBgMount) mod.mountNamiotBackground(namiotBgMount, 'assets/3d/namiot.glb');
-              if (namiotMBgMount) mod.mountNamiotBackground(namiotMBgMount, 'assets/3d/namiotM.glb');
+              if (namiotBgMount) mod.mountNamiotBackground(namiotBgMount, 'assets/3d/namiot.glb?v=lite1');
+              if (namiotMBgMount) mod.mountNamiotBackground(namiotMBgMount, 'assets/3d/namiotM.glb?v=lite1');
             }
           }).catch(err => console.error('Blad montowania tła 3D Namiotu:', err));
         }
@@ -2313,7 +2313,7 @@
         if (namiotGap) namiotGap.classList.add('hidden');
         const namiotMGap = document.getElementById('namiot-m-spatial-gap');
         if (namiotMGap) namiotMGap.classList.add('hidden');
-        import('../3d/namiot-viewer.js?v=bg_v17').then(m => m.destroyNamiotBackground()).catch(() => {});
+        import('../3d/namiot-viewer.js?v=bg_v18lite').then(m => m.destroyNamiotBackground()).catch(() => {});
         if (namiotBgMount) namiotBgMount.innerHTML = '';
         if (namiotMBgMount) namiotMBgMount.innerHTML = '';
       }
@@ -2430,8 +2430,8 @@
 
       const bar3dSec = document.getElementById('dept-bar-3d-section');
       if (bar3dSec) bar3dSec.classList.add('hidden');
-      import('../3d/mds-bar-viewer.js?v=nozoom').then(m => m.destroyMdsBarViewer()).catch(() => {});
-      import('../3d/bar-presets-viewer.js?v=clean2').then(m => m.destroyBarPresetsViewer()).catch(() => {});
+      import('../3d/mds-bar-viewer.js?v=lite3').then(m => m.destroyMdsBarViewer()).catch(() => {});
+      import('../3d/bar-presets-viewer.js?v=lite5').then(m => m.destroyBarPresetsViewer()).catch(() => {});
       const bar3dUnfoldMount = document.getElementById('dept-bar-unfold-3d-mount');
       const bar3dPresetsMount = document.getElementById('dept-bar-presets-3d-mount');
       if (bar3dUnfoldMount) bar3dUnfoldMount.innerHTML = '';
@@ -2445,7 +2445,7 @@
       if (namiotMCol) namiotMCol.classList.add('hidden');
       const namiotMGap = document.getElementById('namiot-m-spatial-gap');
       if (namiotMGap) namiotMGap.classList.add('hidden');
-      import('../3d/namiot-viewer.js?v=bg_v17').then(m => m.destroyNamiotBackground()).catch(() => {});
+      import('../3d/namiot-viewer.js?v=bg_v18lite').then(m => m.destroyNamiotBackground()).catch(() => {});
       const namiotBgMount = document.getElementById('dept-namiot-bg-mount');
       if (namiotBgMount) namiotBgMount.innerHTML = '';
       const namiotMBgMount = document.getElementById('dept-namiot-m-bg-mount');
@@ -3491,6 +3491,7 @@
     const artbarNewsDatabase = [
       {
         id: 'targi-event-expo-poland',
+        slug: 'targi-event-expo-poland-w-nadarzynie',
         num: '40',
         date: '29.09-01.10.2026',
         fullDate: '29.09-01.10.2026 · Polska',
@@ -3518,6 +3519,7 @@ Planujesz targi, event firmowy lub wydarzenie promujące Twoją markę? Porozmaw
       },
       {
         id: 'event-w-stylu-boho',
+        slug: 'event-w-stylu-boho-dla-firmy-be-about-na-torze-sluzewiec',
         num: '39',
         date: '04.09.2026',
         fullDate: '04.09.2026 · Polska',
@@ -3538,6 +3540,7 @@ Zapewniamy profesjonalną obsługę stref barowych podczas eventów firmowych, i
       },
       {
         id: 'xii-festiwal-whisky-na',
+        slug: 'xii-festiwal-whisky-na-hipodromie-w-sopocie',
         num: '38',
         date: '28-29.08.2026',
         fullDate: '28-29.08.2026 · Polska',
@@ -3562,6 +3565,7 @@ XII edycja Festiwalu Whisky Sopot to doskonały przykład realizacji, w której 
       },
       {
         id: 'festiwal-wisloujscie-2026',
+        slug: 'wisloujscie-festival-2026-kompleksowa-produkcja-stref-barowych',
         num: '37',
         date: '21-23.08.2026',
         fullDate: '21-23.08.2026 · Polska',
@@ -3590,6 +3594,7 @@ Dzięki przemyślanemu wykorzystaniu naszych modułów, połączyliśmy efektown
       },
       {
         id: 'rap-poludnie-w-bielsko',
+        slug: 'rap-poludnie-2026-strefa-barowa-od-pustego-placu-po-gotowy-bar',
         num: '36',
         date: '31.07-02.08.2026',
         fullDate: '31.07-02.08.2026 · Polska',
@@ -3625,6 +3630,7 @@ Zapewniamy pełną produkcję stref barowych na festiwale i koncerty: zadaszenie
       },
       {
         id: 'zakup-namiotow-i-szkolenie',
+        slug: 'nowe-namioty-stretch-300-m2-zadaszonej-przestrzeni-na-twoje-wydarzenie',
         num: '35',
         date: '27.07.2026',
         fullDate: '27.07.2026 · Polska',
@@ -3660,6 +3666,7 @@ Szkolenie techniczno-montażowe z zakresu infrastruktury eventowej przygotowało
       },
       {
         id: 'sikelia-di-tarrazzino-w',
+        slug: 'sikelia-di-terrazzino-w-warszawskim-koneserze',
         num: '34',
         date: '21.06.2026',
         fullDate: '21.06.2026 · Polska',
@@ -3684,6 +3691,7 @@ Dwie realizacje w tej samej lokalizacji, ale o zupełnie innym klimacie, dobrze 
       },
       {
         id: 'before-festival-w-siedlcach',
+        slug: 'before-festival-2026-kilkunastometrowe-bary-modulowe-od-art-bar',
         num: '33',
         date: '20-21.06.2026',
         fullDate: '20-21.06.2026 · Polska',
@@ -3705,6 +3713,7 @@ Całość uzupełniła identyfikacja wizualna, która nadała barowi spójny wyg
       },
       {
         id: 'barber-night-s6-w',
+        slug: 'barber-night-s6-profesjonalna-obsluga-strefy-barowej-w-butelkowni',
         num: '32',
         date: '20.06.2026',
         fullDate: '20.06.2026 · Polska',
@@ -3725,6 +3734,7 @@ Zapewniamy <strong>własne bary eventowe</strong>, możliwość dopasowania ich 
       },
       {
         id: 'rooftop-be-about',
+        slug: 'letni-bar-na-dachu-obsluga-eventu-firmowego-z-agencja-be-about',
         num: '30',
         date: '18.06.2026',
         fullDate: '18.06.2026 · Polska',
@@ -3749,7 +3759,7 @@ Zapewniamy <strong>własne bary eventowe</strong>, możliwość dopasowania ich 
         effect: `Współpracujemy z agencjami eventowymi jako partner od strefy barowej. Agencja odpowiada za całość wydarzenia, a my dbamy o bar, czyli obsługę, a w razie potrzeby także produkcję zabudowy, lód i zaplecze. Zakres usług dopasowujemy do charakteru realizacji i potrzeb organizatora.`,
         footerNote: `Planujesz letni event firmowy albo szukasz partnera barowego dla swojej agencji? Skontaktuj się z nami.`,
       },
-      {
+/* ING-WSTRZYMANE (czekamy na zgode organizatora)       {
         id: 'ing-silesia-beats-2026',
         num: '29',
         date: '12-13.06.2026',
@@ -3782,9 +3792,10 @@ Po udanej współpracy przy edycji 2025 ponownie odpowiadaliśmy za całościow�
 
 Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak wygląda kompleksowa produkcja stref barowych w praktyce, edycja po edycji.`,
         footerNote: `Organizujesz festiwal lub duży event? Porozmawiajmy o Twoim barze →`,
-      },
+      }, */
       {
         id: 'strefa-barowa-dla-firmy',
+        slug: 'piknik-firmowy-frontex-na-lotnisku-bemowo-bar-z-pelna-obsluga',
         num: '28',
         date: '23.05.2026',
         fullDate: '23.05.2026 · Polska',
@@ -3810,6 +3821,7 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
       },
       {
         id: 'circoloco-warsaw-w-muzeum',
+        slug: 'circoloco-warsaw-w-muzeum-palacu-krola-jana-iii-w-wilanowie',
         num: '27',
         date: '09.05.2026',
         fullDate: '09.05.2026 · Wilanów, Warszawa',
@@ -3840,6 +3852,7 @@ Klubowa marka z Ibizy w otoczeniu królewskiej rezydencji to połączenie, któr
       },
       {
         id: 'xii-festiwal-whisky-sopot',
+        slug: 'art-bar-solutions-wygrywa-przetarg-na-kompleksowa-produkcje-festiwalu',
         num: '26',
         date: '03.2026',
         fullDate: '03.2026 · Polska',
@@ -3870,6 +3883,7 @@ Jeszcze na etapie projektowym przygotowaliśmy wirtualny spacer, który pozwala 
       },
       {
         id: 'sikelia-di-terrazzino-w',
+        slug: 'sikelia-di-terrazzino-w-pkin-w-warszawie',
         num: '25',
         date: '28.02.2026',
         fullDate: '28.02.2026 · PKiN, Warszawa',
@@ -3894,6 +3908,7 @@ Jeszcze na etapie projektowym przygotowaliśmy wirtualny spacer, który pozwala 
       },
       {
         id: 'ark-korolova-w-hali',
+        slug: 'ark-korolova-w-hali-expo-w-warszawie',
         num: '24',
         date: '13.02.2026',
         fullDate: '13.02.2026 · EXPO XXI, Warszawa',
@@ -3925,6 +3940,7 @@ Wspieramy organizatorów koncertów i eventów muzycznych, zapewniając obsług�
       },
       {
         id: 'udzial-w-targach-fbe',
+        slug: 'udzial-w-targach-fbe-w-expo-xxi-w-warszawie',
         num: '23',
         date: '14.01.2026',
         fullDate: '14.01.2026 · EXPO XXI, Warszawa',
@@ -3960,6 +3976,7 @@ Dziękujemy za wszystkie rozmowy, feedback i nowe kontakty. Cieszymy się, że t
       },
       {
         id: 'impreza-sylwestrowa-festivaland-w',
+        slug: 'festivaland-2025-65-metrow-baru-i-kompleksowa-realizacja-na-sylwestra',
         num: '22',
         date: '31.12.2025',
         fullDate: '31.12.2025 · EXPO XXI, Warszawa',
@@ -3993,6 +4010,7 @@ Bary, regały i menu otrzymały indywidualną identyfikację wizualną zgodną z
       },
       {
         id: 'koncert-zabson-hollywood-smile',
+        slug: 'koncert-zabson-hollywood-smile-w-hali-expo-w-warszawie',
         num: '21',
         date: '21.12.2025',
         fullDate: '21.12.2025 · EXPO XXI, Warszawa',
@@ -4022,6 +4040,7 @@ Produkujemy i przygotowujemy strefy barowe na koncerty, imprezy masowe i wydarze
       },
       {
         id: 'ark-the-blaze-w',
+        slug: 'ark-the-blaze-w-hali-expo-w-warszawie',
         num: '20',
         date: '19.12.2025',
         fullDate: '19.12.2025 · EXPO XXI, Warszawa',
@@ -4055,6 +4074,7 @@ Strefy barowe podzieliliśmy według funkcji. Punkty w głównej przestrzeni spr
       },
       {
         id: 'koncert-coma-vip-na',
+        slug: 'koncert-coma-vip-na-tauron-arena-krakow',
         num: '19',
         date: '07.12.2025',
         fullDate: '07.12.2025 · TAURON Arena Kraków',
@@ -4082,6 +4102,7 @@ Strefy barowe podzieliliśmy według funkcji. Punkty w głównej przestrzeni spr
       },
       {
         id: 'secretos-daniela-majewskiego-w',
+        slug: 'secretos-rave-2025-strefa-barowa-w-palacu-kultury-i-nauki',
         num: '18',
         date: '13.11.2025',
         fullDate: '13.11.2025 · PKiN, Warszawa',
@@ -4114,6 +4135,7 @@ Na takim evencie bar musi działać bez przestojów, zwłaszcza w momentach najw
       },
       {
         id: '30-lecie-impel-zig',
+        slug: '30-lecie-impel-zig-wroclaw',
         num: '17',
         date: '20.11.2025',
         fullDate: '20.11.2025 · Polska',
@@ -4141,6 +4163,7 @@ Produkujemy bary i zapewniamy obsługę barową na eventy firmowe, gale i jubile
       },
       {
         id: 'strefa-barowa-mocti',
+        slug: 'bary-mocti-na-gali-kobieta-roku-glamour-2025',
         num: '16',
         date: '21.10.2025',
         fullDate: '21.10.2025 · Polska',
@@ -4167,6 +4190,7 @@ Produkujemy bary i zapewniamy obsługę barową na eventy firmowe, gale i jubile
       },
       {
         id: 'festiwal-wisloujscie-2025',
+        slug: 'wisloujscie-festival-2025-wszystkie-strefy-barowe-w-naszych-rekach',
         num: '15',
         date: '22-24.08.2025',
         fullDate: '22-24.08.2025 · Twierdza Wisłoujście, Gdańsk',
@@ -4200,6 +4224,7 @@ Kolejna wspólna edycja potwierdza, że przy wydarzeniach tej skali liczy się j
       },
       {
         id: 'strefa-planteray-na-festiwalu',
+        slug: 'planteray-rum-na-festiwalu-whisky-w-sopocie',
         num: '14',
         date: '22-23.08.2025',
         fullDate: '22-23.08.2025 · Hipodrom Sopot',
@@ -4218,6 +4243,7 @@ Kolejna wspólna edycja potwierdza, że przy wydarzeniach tej skali liczy się j
       },
       {
         id: 'neptun-calling-w-klubie',
+        slug: 'neptun-calling-15-08-2025-podwodny-swiat-imprez-tematycznych-art-bar',
         num: '13',
         date: '15.08.2025',
         fullDate: '15.08.2025 · Klub Przyjaźń, Warszawa',
@@ -4244,6 +4270,7 @@ Kolejna wspólna edycja potwierdza, że przy wydarzeniach tej skali liczy się j
       },
       {
         id: 'better-bar-show-w',
+        slug: 'z-jastarni-do-krakowa-planteray-rum-na-better-bar-2025',
         num: '12',
         date: '04.08.2025',
         fullDate: '04.08.2025 · Polska',
@@ -4264,6 +4291,7 @@ Kolejna wspólna edycja potwierdza, że przy wydarzeniach tej skali liczy się j
       },
       {
         id: 'strefa-barowa-planteray-na',
+        slug: 'start-trasy-festiwalowej-z-planteray-rum-salt-wave-festival-jastarnia',
         num: '11',
         date: '31.07.2025',
         fullDate: '31.07.2025 · Polska',
@@ -4290,6 +4318,7 @@ To był świetny początek całej trasy i jesteśmy pewni, że kolejne przystank
       },
       {
         id: 'spirit-of-tribe',
+        slug: 'spirit-of-the-tribe-w-klubie-kaskada-w-warszawie',
         num: '10',
         date: '18.07.2025',
         fullDate: '18.07.2025 · Polska',
@@ -4319,6 +4348,7 @@ Spirit of the Tribe to kolejny przykład naszego podejścia do produkcji eventó
       },
       {
         id: 'planteray',
+        slug: 'produkcja-strefy-planteray',
         num: '09',
         date: '15.07.2025',
         fullDate: '15.07.2025 · Polska',
@@ -4351,6 +4381,7 @@ Ta realizacja pokazuje, jak modułowa konstrukcja, naturalne materiały i kreaty
       },
       {
         id: 'live-nation',
+        slug: 'live-nation-na-stadionie-narodowym-w-warszawie',
         num: '08',
         date: '12.07.2025',
         fullDate: '12.07.2025 · Polska',
@@ -4369,6 +4400,7 @@ Ta realizacja pokazuje, jak modułowa konstrukcja, naturalne materiały i kreaty
       },
       {
         id: 'jungle',
+        slug: 'welcome-to-the-jungle-w-klubie-kaskada-w-warszawie',
         num: '06',
         date: '18.06.2025',
         fullDate: '18.06.2025 · Polska',
@@ -4387,7 +4419,7 @@ Ta realizacja pokazuje, jak modułowa konstrukcja, naturalne materiały i kreaty
 Welcome to the Jungle to kolejny przykład tego, jak łączymy muzykę, design i produkcję eventową, tworząc tematyczne imprezy, które zmieniają dobrze znaną przestrzeń w zupełnie nowy świat.`,
         footerNote: `Art Bar Solutions tworzy wydarzenia i strefy. Skontaktuj się z nami i porozmawiajmy o Twoim projekcie →`,
       },
-      {
+/* ING-WSTRZYMANE (czekamy na zgode organizatora)       {
         id: 'silesia-beats',
         num: '07',
         date: '19-21.06.2025',
@@ -4413,9 +4445,10 @@ Trzydniowa impreza na świeżym powietrzu, kilkadziesiąt tysięcy uczestników 
 
 Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak wygląda kompleksowa produkcja stref barowych w praktyce.`,
         footerNote: `Organizujesz festiwal lub duży event? Porozmawiajmy o Twoim barze →`,
-      },
+      }, */
       {
         id: 'bary-mds',
+        slug: 'produkcja-mobilnych-barow-mds',
         num: '05',
         date: '10.06.2025',
         fullDate: '10.06.2025 · Polska',
@@ -4426,7 +4459,7 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
         coverImg: 'assets/images/aktualnosci/bary-mds/bary-mds-Nano_Banana_2.1_00072.webp',
         images: ["assets/images/aktualnosci/bary-mds/bary-mds-Nano_Banana_2.1_00072.webp", "assets/images/aktualnosci/bary-mds/bary-mds-Nano_Banana_2.1_00073.webp"],
         hasMaterials: true,
-        videoUrl: 'assets/images/aktualnosci/bary-mds/bary-mds-video.mp4',
+        videoUrl: 'assets/images/aktualnosci/bary-mds/bary-mds-video.mp4?v=cut1',
         videoAspect: 16 / 9,
         videoPoster: 'assets/images/aktualnosci/bary-mds/bary-mds-video-poster.webp',
         videoFullWidth: true,
@@ -4439,6 +4472,7 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
       },
       {
         id: 'przyjazn',
+        slug: 'projekt-i-realizacja-bramy-wejsciowej-w-klubie-przyjazn',
         num: '04',
         date: '01.06.2025',
         fullDate: '01.06.2025 · Polska',
@@ -4462,6 +4496,7 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
       },
       {
         id: 'riverlights',
+        slug: 'riverlights-2025-oswietlenie-parady-statkow-na-wisle',
         num: '03',
         date: '24.05.2025',
         fullDate: '24.05.2025 · Polska',
@@ -4485,6 +4520,7 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
       },
       {
         id: 'flamingo-party',
+        slug: 'flamingo-party-w-klubie-kaskada-w-warszawie',
         num: '02',
         date: '23.05.2025',
         fullDate: '23.05.2025 · Polska',
@@ -4505,6 +4541,7 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
       },
       {
         id: 'mlynowa',
+        slug: 'mlynowa-projekt-lokalu-sezonowego-w-bialymstoku',
         num: '01',
         date: '04.2025',
         fullDate: '04.2025 · Polska',
@@ -4527,6 +4564,11 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
         footerNote: `Planujesz odświeżenie swojego lokalu lub nowy projekt? Skontaktuj się z nami →`,
       }
     ];
+
+    // Adres osobnej strony wpisu (generuje ją aktualizuj-aktualnosci.mjs)
+    function newsPageUrl(item) {
+      return 'aktualnosci/' + (item.slug || item.id) + '/';
+    }
 
     let currentModalNewsItem = artbarNewsDatabase[0]; // Domyślnie najświeższy wpis: Targi Event Expo Poland
     let newsOpener;
@@ -4574,8 +4616,9 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
             e.stopPropagation();
             return;
           }
-          newsOpener = slide.querySelector('button');
-          openNewsModalById(item.id, 0);
+          // Każdy wpis ma własną stronę (SEO, linki do udostępniania)
+          if (e.target.closest('a')) return;
+          window.location.href = newsPageUrl(item);
         });
 
         slide.innerHTML = `
@@ -4612,10 +4655,10 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
 
           <!-- Złoty link tekstowy w prawym dolnym rogu (Zobacz pełen opis) -->
           <div class="px-6 pb-6 pt-3 flex justify-end">
-            <button type="button" aria-haspopup="dialog" aria-describedby="news-heading-${item.id}" class="inline-flex items-center gap-1.5 text-sm font-serif-luxury font-semibold text-[#FACB7D] group-hover:text-white transition-colors tracking-wide min-h-8">
+            <a href="${newsPageUrl(item)}" draggable="false" aria-describedby="news-heading-${item.id}" class="inline-flex items-center gap-1.5 text-sm font-serif-luxury font-semibold text-[#FACB7D] group-hover:text-white transition-colors tracking-wide min-h-8 no-underline">
               <span>Zobacz pełen opis</span>
               <svg class="w-3.5 h-3.5 transform transition-transform duration-300 group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
-            </button>
+            </a>
           </div>
         `;
         track.appendChild(slide);
@@ -4637,7 +4680,7 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
       track.querySelectorAll('.news-carousel-slide').forEach((slide, index) => {
         const inView = index >= newsCarouselIndex && index < newsCarouselIndex + visible;
         slide.setAttribute('aria-hidden', String(!inView));
-        slide.querySelector('button').tabIndex = inView ? 0 : -1;
+        const slideLink = slide.querySelector('a'); if (slideLink) slideLink.tabIndex = inView ? 0 : -1;
       });
 
       const firstSlide = track.querySelector('.news-carousel-slide');
@@ -4851,8 +4894,8 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
       const nextItem = artbarNewsDatabase[nextIdx];
 
       if (currentModalNewsItem && currentModalNewsItem.id === 'bary-mds') {
-        import('../3d/mds-bar-viewer.js?v=nozoom').then(m => m.destroyMdsBarViewer(document.getElementById('mds-3d-mount'))).catch(() => {});
-        import('../3d/bar-presets-viewer.js?v=clean2').then(m => m.destroyBarPresetsViewer(document.getElementById('mds-presets-3d-mount'))).catch(() => {});
+        import('../3d/mds-bar-viewer.js?v=lite3').then(m => m.destroyMdsBarViewer(document.getElementById('mds-3d-mount'))).catch(() => {});
+        import('../3d/bar-presets-viewer.js?v=lite5').then(m => m.destroyBarPresetsViewer(document.getElementById('mds-presets-3d-mount'))).catch(() => {});
       }
 
       
@@ -4925,10 +4968,9 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
       listEl.innerHTML = '';
 
       artbarNewsDatabase.forEach((item, idx) => {
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.setAttribute('aria-haspopup', 'dialog');
-        card.className = 'w-full text-left p-3 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-[#FACB7D]/10 hover:border-[#FACB7D]/50 transition-all duration-200 group flex items-center gap-3 cursor-pointer select-none';
+        const card = document.createElement('a');
+        card.href = newsPageUrl(item);
+        card.className = 'no-underline w-full text-left p-3 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-[#FACB7D]/10 hover:border-[#FACB7D]/50 transition-all duration-200 group flex items-center gap-3 cursor-pointer select-none';
 
         card.innerHTML = `
           <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-lg overflow-hidden border border-white/10 group-hover:border-[#FACB7D]/50 shrink-0 bg-black/60 relative flex items-center justify-center">
@@ -4949,12 +4991,6 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
             </div>
           </div>
         `;
-
-        card?.addEventListener('click', () => {
-          newsOpener = card;
-          slideNewsCarouselToItem(item.id);
-          openNewsModalById(item.id, 0);
-        });
 
         listEl.appendChild(card);
       });
@@ -5564,14 +5600,14 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
             </div>
           `;
 
-          import('../3d/mds-bar-viewer.js?v=nozoom').then((mod) => {
+          import('../3d/mds-bar-viewer.js?v=lite3').then((mod) => {
             if (token !== nmOpenToken) return;
             mod.mountMdsBarViewer(document.getElementById('mds-3d-mount'));
           }).catch(err => {
             console.error('Blad montowania modulu 3D MDS:', err);
           });
 
-          import('../3d/bar-presets-viewer.js?v=clean2').then((mod) => {
+          import('../3d/bar-presets-viewer.js?v=lite5').then((mod) => {
             if (token !== nmOpenToken) return;
             mod.mountBarPresetsViewer(document.getElementById('mds-presets-3d-mount'));
           }).catch(err => {
@@ -5582,8 +5618,8 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
         return;
       } else {
         // Zniszcz instancje 3D w oknie news jeśli przełączono na inny artykuł
-        import('../3d/mds-bar-viewer.js?v=nozoom').then(m => m.destroyMdsBarViewer(document.getElementById('mds-3d-mount'))).catch(() => {});
-        import('../3d/bar-presets-viewer.js?v=clean2').then(m => m.destroyBarPresetsViewer(document.getElementById('mds-presets-3d-mount'))).catch(() => {});
+        import('../3d/mds-bar-viewer.js?v=lite3').then(m => m.destroyMdsBarViewer(document.getElementById('mds-3d-mount'))).catch(() => {});
+        import('../3d/bar-presets-viewer.js?v=lite5').then(m => m.destroyBarPresetsViewer(document.getElementById('mds-presets-3d-mount'))).catch(() => {});
 
         // Reset klas layoutu dla standardowych kart aktualności
         const textCol = document.getElementById('news-modal-textcol');
@@ -6000,8 +6036,8 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
       nmOpenToken++;
 
       // Zniszcz instancje Three.js w oknie news
-      import('../3d/mds-bar-viewer.js?v=nozoom').then(m => m.destroyMdsBarViewer(document.getElementById('mds-3d-mount'))).catch(() => {});
-      import('../3d/bar-presets-viewer.js?v=clean2').then(m => m.destroyBarPresetsViewer(document.getElementById('mds-presets-3d-mount'))).catch(() => {});
+      import('../3d/mds-bar-viewer.js?v=lite3').then(m => m.destroyMdsBarViewer(document.getElementById('mds-3d-mount'))).catch(() => {});
+      import('../3d/bar-presets-viewer.js?v=lite5').then(m => m.destroyBarPresetsViewer(document.getElementById('mds-presets-3d-mount'))).catch(() => {});
 
       // Reset klas layoutu dla pewnosci po zamknieciu
       const bodyEl = document.getElementById('news-modal-body');
@@ -6111,7 +6147,9 @@ Infrastruktura, technologia, ludzie, lód i logistyka od jednego wykonawcy. Tak 
     function openNewsFromHash() {
       const id = decodeURIComponent((location.hash || '').slice(1));
       if (!id || !Array.isArray(artbarNewsDatabase)) return;
-      if (artbarNewsDatabase.some(n => n.id === id)) openNewsModalById(id);
+      // Stare linki (aktualnosci.html#id) prowadzą teraz do osobnej strony wpisu
+      const hit = artbarNewsDatabase.find(n => n.id === id || n.slug === id);
+      if (hit) window.location.replace(newsPageUrl(hit));
     }
     if (document.body && document.body.dataset.page === 'aktualnosci') {
       window.addEventListener('load', openNewsFromHash);

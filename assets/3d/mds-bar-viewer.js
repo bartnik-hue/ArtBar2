@@ -418,8 +418,8 @@ function createThreeApp(mountEl) {
   const gltfLoader = new GLTFLoader();
 
   Promise.all([
-    new Promise((resolve, reject) => gltfLoader.load('assets/3d/bar_animated.glb', resolve, undefined, reject)),
-    new Promise((resolve, reject) => gltfLoader.load('assets/3d/regal_animated.glb?v=regalsplit2', resolve, undefined, reject))
+    new Promise((resolve, reject) => gltfLoader.load(new URL('./bar_animated.glb?v=lite1', import.meta.url).href, resolve, undefined, reject)),
+    new Promise((resolve, reject) => gltfLoader.load(new URL('./regal_animated.glb?v=lite1', import.meta.url).href, resolve, undefined, reject))
   ]).then(([barGltf, regalGltf]) => {
     // 1. Konfiguracja Baru MDS
     const barModel = barGltf.scene;
@@ -530,6 +530,27 @@ function createThreeApp(mountEl) {
     }
 
     applyProgress(0.0);
+
+    // Wstępna kompilacja shaderów w tle (wariant pełny i półprzezroczysty), żeby animacja
+    // pojawiania się szuflady/planszy/półek nie zacinała strony przy pierwszym odtworzeniu.
+    try {
+      const saved = [];
+      scene.traverse((o) => {
+        if (!o.isMesh) return;
+        saved.push([o, o.visible]);
+        o.visible = true;
+      });
+      const mats = new Set();
+      scene.traverse((o) => { if (o.isMesh) [].concat(o.material).forEach((m) => m && mats.add(m)); });
+      const matState = [...mats].map((m) => [m, m.transparent]);
+      const compileNow = () => (renderer.compileAsync ? renderer.compileAsync(scene, camera) : renderer.compile(scene, camera));
+      compileNow();
+      mats.forEach((m) => { m.transparent = true; });
+      compileNow();
+      matState.forEach(([m, t]) => { m.transparent = t; });
+      saved.forEach(([o, v]) => { o.visible = v; });
+    } catch (e) {}
+
     isLoaded = true;
 
     if (loaderEl) {

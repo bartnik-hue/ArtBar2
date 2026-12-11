@@ -12,7 +12,7 @@
     .about-manifest .orn { max-width: 46rem; margin-top: 0; }
     #team-title + .orn { margin: 1.1rem 0 0; }
     .about-main .portfolio-intro { align-items: start; }
-    .about-main .portfolio-intro h1 { font-size: clamp(2.1rem, 4vw, 3.4rem); line-height: 1.15; margin: .75rem 0 0; }
+    .about-main .portfolio-intro h1 { font-size: clamp(2.1rem, 4vw, 3.4rem); line-height: 1.15; margin: .55rem 0 1.1rem; }
     .about-main .portfolio-intro h1 span, #team-title .gold { color: var(--gold); }
     .about-main .intro-side .intro-copy { margin-bottom: 1.5rem; }
     .about-main .about-pillar .card-body h2, .about-main .about-pillar .card-body h3 { margin-top: 0; }

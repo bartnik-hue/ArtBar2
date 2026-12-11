@@ -143,9 +143,9 @@
 
 .touch-placement { bottom: calc(var(--editor-bottom) + var(--editor-dock-height) + 8px); }
 .top-actions .btn-quote-cta {
-    background: var(--editor-panel) !important;
+    background: rgba(12, 12, 14, 0.72) !important;
     color: var(--editor-ink) !important;
-    border-color: var(--editor-line) !important;
+    border-color: rgba(255, 255, 255, 0.09) !important;
 }
 .top-actions .btn-quote-cta svg path { fill: currentColor !important; }
 .top-actions .btn-quote-cta .quote-count-badge { background: var(--gold); }
@@ -252,9 +252,23 @@ html.host-fullscreen .top-actions { right: calc(var(--dock-w) + 64px) !important
     pointer-events: auto;
 }
 .editor-cameras .hud-btn, .top-actions > .editor-drawing {
-    background: var(--editor-panel) !important;
-    border: 1px solid var(--editor-line) !important;
+    background: rgba(12, 12, 14, 0.72) !important;
+    border: 1px solid rgba(255, 255, 255, 0.09) !important;
+    border-radius: 8px !important;
+    backdrop-filter: blur(8px);
+}
+.editor-cameras .hud-btn:hover, .top-actions > .editor-drawing:hover {
+    background: rgba(255, 255, 255, 0.08) !important;
+    border-color: rgba(250, 203, 125, 0.35) !important;
+}
+.editor-cameras .hud-btn.active {
+    background: rgba(12, 12, 14, 0.72) !important;
+    border-color: rgba(250, 203, 125, 0.6) !important;
+    box-shadow: none !important;
+    border-radius: 8px !important;
 }
 .editor-cameras .view-accent { stroke: #b7a486; }
 .editor-cameras .active .view-accent { stroke: var(--gold); }
 .top-actions > .editor-drawing .editor-icon { fill: none; }
+
+.top-actions .btn-quote-cta:hover { background: rgba(255, 255, 255, 0.08) !important; color: var(--editor-ink) !important; border-color: rgba(250, 203, 125, 0.35) !important; }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // Rejestr aktywnych instancji
@@ -211,6 +212,7 @@ function createBackgroundApp(canvas, container, modelPath = 'assets/3d/namiot.gl
 
   // 5. Ładowanie modelu GLB
   const gltfLoader = new GLTFLoader();
+  gltfLoader.setMeshoptDecoder(MeshoptDecoder); // modele namiotów są skompresowane EXT_meshopt_compression
   gltfLoader.load(
     modelPath,
     (gltf) => {

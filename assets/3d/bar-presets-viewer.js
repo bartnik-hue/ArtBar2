@@ -316,7 +316,7 @@ function createPresetsApp(mountEl, initialPresetId) {
   scene.add(outerRing);
 
   // 5. Inicjalizacja modeli i kontenerów presetów
-  const registry = new ModelRegistry('konfigurator/MODELE/');
+  const registry = new ModelRegistry(new URL('../../konfigurator/MODELE/', import.meta.url).href);
   const presetGroups = new Map(); // id -> { group, materials: [] }
   let activePresetId = initialPresetId;
 
@@ -336,13 +336,37 @@ function createPresetsApp(mountEl, initialPresetId) {
   let userPauseTimeout = null;
 
   // Funkcja budująca preset w dedykowanej grupie THREE.Group i idealnie go centrująca
+  // Definicje świateł pod blatem (1 źródło na moduł). Wszystkie układy korzystają ze wspólnej puli
+  // świateł o stałej liczebności – zmiana liczby świateł w three.js wymusza ponowną kompilację
+  // wszystkich shaderów (wcześniej 3–7 s zamrożenia strony przy każdej zmianie układu).
+  const MODULE_LIGHTS = {
+    BAR_STRAIGHT:     [{ p: [0, 1.15, 0.42],      i: 4.2, d: 3.2 }],
+    BAR_CORNER_RIGHT: [{ p: [0.30, 1.15, 0.30],   i: 3.6, d: 3.0 }],
+    BAR_CORNER:       [{ p: [0.30, 1.15, 0.30],   i: 3.6, d: 3.0 }],
+    BAR_CORNER_LEFT:  [{ p: [-0.30, 1.15, 0.30],  i: 3.6, d: 3.0 }],
+    BACK_SHELF:       [{ p: [0, 1.15, 0.22],      i: 2.6, d: 2.8 }]
+  };
+
+  // Funkcja budująca preset w dedykowanej grupie THREE.Group i idealnie go centrująca
   function buildPresetGroup(presetConf) {
     const root = new THREE.Group();
     root.name = `Preset_${presetConf.id}`;
 
     const rawGroup = new THREE.Group();
     const presetMaterials = [];
-    const presetLights = [];
+    const lightMarkers = [];
+    // Każdy układ dostaje WŁASNE kopie materiałów. ModelRegistry współdzieli materiały między
+    // instancjami, więc ukrycie (opacity 0) jednego układu ukrywało też części widocznego.
+    const matCache = new Map();
+    const ownMat = (m) => {
+      if (!matCache.has(m)) {
+        const c = m.clone();
+        if (m.onBeforeCompile) c.onBeforeCompile = m.onBeforeCompile;
+        if (m.customProgramCacheKey) c.customProgramCacheKey = m.customProgramCacheKey;
+        matCache.set(m, c);
+      }
+      return matCache.get(m);
+    };
 
     presetConf.modules.forEach(mod => {
       const mesh = registry.instantiate(mod.key);
@@ -366,6 +390,7 @@ function createPresetsApp(mountEl, initialPresetId) {
       // Konfiguracja materiałów i świecących LED wbudowanych bezpośrednio w bryłę mebla
       mesh.traverse(child => {
         if (child.isMesh && child.material) {
+          child.material = Array.isArray(child.material) ? child.material.map(ownMat) : ownMat(child.material);
           const mats = Array.isArray(child.material) ? child.material : [child.material];
           mats.forEach(m => {
             // Refleksy HDR otoczenia
@@ -399,67 +424,14 @@ function createPresetsApp(mountEl, initialPresetId) {
         }
       });
 
-      // Dodanie fizycznych źródeł światła (PointLight) schowanych bezpośrednio POD blatem i półkami
-      // Równomierny rozstaw co ~0.50m wzdłuż całego baru, narożników i łączeń (brak ciemnych plam na złączach)
-      if (mod.key === 'BAR_STRAIGHT') {
-        // 3 punkty świetlne w module prostym 1.5m (co 0.50m: -0.50, 0.0, +0.50)
-        // Odległość od skrajnego światła do krawędzi modułu wynosi 0.25m,
-        // dzięki czemu na każdym złączu (moduł-moduł lub moduł-róg) odstęp wynosi dokładnie 0.50m!
-        [-0.50, 0.0, 0.50].forEach(xOff => {
-          const pt = new THREE.PointLight(0xFFC875, 2.0, 2.4, 1.8);
-          pt.position.set(xOff, 1.15, 0.42);
-          pt.userData.baseIntensity = 2.0;
-          mesh.add(pt);
-          presetLights.push(pt);
-        });
-
-      } else if (mod.key === 'BAR_CORNER_RIGHT' || mod.key === 'BAR_CORNER') {
-        // Narożnik prawy – 3 punkty świetlne:
-        // 1. Skrzydło 1 (wejście) przy styku z barem prostym
-        // 2. Szczyt narożnika (miter 45°)
-        // 3. Skrzydło 2 (wyjście) przy styku z barem prostym
-        const cornerPoints = [
-          { x: -0.22, y: 1.15, z: 0.42 }, // styk skrzydła 1 (odstęp 0.25m od krawędzi złącza)
-          { x:  0.35, y: 1.15, z: 0.35 }, // szczyt narożnika
-          { x:  0.42, y: 1.15, z: -0.22 } // styk skrzydła 2 (odstęp 0.25m od krawędzi złącza)
-        ];
-        cornerPoints.forEach(pos => {
-          const pt = new THREE.PointLight(0xFFC875, 2.0, 2.4, 1.8);
-          pt.position.set(pos.x, pos.y, pos.z);
-          pt.userData.baseIntensity = 2.0;
-          mesh.add(pt);
-          presetLights.push(pt);
-        });
-
-      } else if (mod.key === 'BAR_CORNER_LEFT') {
-        // Narożnik lewy (odbicie lustrzane w osi X)
-        const cornerPointsLeft = [
-          { x:  0.22, y: 1.15, z: 0.42 },
-          { x: -0.35, y: 1.15, z: 0.35 },
-          { x: -0.42, y: 1.15, z: -0.22 }
-        ];
-        cornerPointsLeft.forEach(pos => {
-          const pt = new THREE.PointLight(0xFFC875, 2.0, 2.4, 1.8);
-          pt.position.set(pos.x, pos.y, pos.z);
-          pt.userData.baseIntensity = 2.0;
-          mesh.add(pt);
-          presetLights.push(pt);
-        });
-
-      } else if (mod.key === 'BACK_SHELF') {
-        // Regał zaplecza – punkty świetlne schowane pod półkami
-        const ptTop = new THREE.PointLight(0xFFC875, 1.5, 2.2, 1.8);
-        ptTop.position.set(0, 1.40, 0.22);
-        ptTop.userData.baseIntensity = 1.5;
-        mesh.add(ptTop);
-        presetLights.push(ptTop);
-
-        const ptBottom = new THREE.PointLight(0xFFC875, 1.5, 2.2, 1.8);
-        ptBottom.position.set(0, 0.90, 0.22);
-        ptBottom.userData.baseIntensity = 1.5;
-        mesh.add(ptBottom);
-        presetLights.push(ptBottom);
-      }
+      // Znaczniki pozycji świateł pod blatem/półkami (same światła są we wspólnej puli sceny)
+      (MODULE_LIGHTS[mod.key] || []).forEach(def => {
+        const marker = new THREE.Object3D();
+        marker.position.set(def.p[0], def.p[1], def.p[2]);
+        marker.userData.lightDef = def;
+        mesh.add(marker);
+        lightMarkers.push(marker);
+      });
 
       rawGroup.add(mesh);
     });
@@ -473,42 +445,75 @@ function createPresetsApp(mountEl, initialPresetId) {
     // Przesuwamy zawartość tak, by geometryczny środek leżał w (0, 0) na podłodze
     rawGroup.position.set(-center.x, 0, -center.z);
     root.add(rawGroup);
+    root.updateMatrixWorld(true);
+
+    const lightSpecs = lightMarkers.map(mk => {
+      const pos = new THREE.Vector3();
+      mk.getWorldPosition(pos);
+      if (mk.parent) mk.parent.remove(mk);
+      return { pos, intensity: mk.userData.lightDef.i, distance: mk.userData.lightDef.d };
+    });
 
     return {
       group: root,
       materials: presetMaterials,
-      lights: presetLights
+      lightSpecs
     };
+  }
+
+  // Wspólna pula świateł punktowych – stała liczba, nigdy nie ukrywana (brak rekompilacji shaderów)
+  const lightPool = [];
+  function ensureLightPool(size) {
+    while (lightPool.length < size) {
+      const pt = new THREE.PointLight(0xFFC875, 0, 3.0, 1.8);
+      scene.add(pt);
+      lightPool.push(pt);
+    }
+  }
+  // Ustawia pulę świateł pod dany układ z podanym współczynnikiem jasności
+  function applyPresetLights(presetData, factor) {
+    const k = Math.max(0, Math.min(1, factor));
+    lightPool.forEach((pt, idx) => {
+      const spec = presetData && presetData.lightSpecs[idx];
+      if (spec) {
+        pt.position.copy(spec.pos);
+        pt.distance = spec.distance;
+        pt.intensity = spec.intensity * k;
+      } else {
+        pt.intensity = 0;
+      }
+    });
   }
 
   // Ustawienie przezroczystości materiałów i świateł danego presetu
   function setPresetOpacity(presetData, factor) {
     const clamped = Math.max(0, Math.min(1, factor));
     const isSolid = clamped >= 0.999;
-    
-    // Siatki i materiały
-    presetData.materials.forEach(mat => {
-      if (mat.userData.isLed) {
-        mat.emissiveIntensity = (mat.userData.baseEmissiveIntensity || 7.5) * clamped;
-      }
-      if (isSolid) {
-        mat.transparent = false;
-        mat.depthWrite = true;
-        mat.opacity = mat.userData.baseOpacity || 1.0;
-      } else {
-        mat.transparent = true;
-        mat.depthWrite = false; // Eliminacja artefaktów znikania elementów w Three.js
-        mat.opacity = (mat.userData.baseOpacity || 1.0) * clamped;
-      }
-    });
 
-    // Fizyczne źródła światła PointLight
-    if (presetData.lights) {
-      presetData.lights.forEach(lt => {
-        lt.intensity = (lt.userData.baseIntensity || 2.2) * clamped;
-        lt.visible = clamped > 0.005;
-      });
-    }
+    presetData.materials.forEach(mat => {
+      const ud = mat.userData;
+      if (ud.baseTransparent === undefined) ud.baseTransparent = mat.transparent;
+      if (ud.baseDepthWrite === undefined) ud.baseDepthWrite = mat.depthWrite;
+
+      // LED: jasność gaśnie szybciej niż krycie (kwadrat), bo silna emisja (7.5) "przepala"
+      // obraz i przy liniowym spadku pasek świeciłby pełną mocą prawie do końca przejścia.
+      if (ud.isLed) {
+        mat.emissiveIntensity = (ud.baseEmissiveIntensity || 7.5) * clamped * clamped;
+      }
+
+      const wantTransparent = isSolid ? ud.baseTransparent : true;
+      if (mat.transparent !== wantTransparent) {
+        mat.transparent = wantTransparent;
+        // Bez tego three.js zostawia stary (nieprzezroczysty) shader i element nie zanika –
+        // tak było z paskami LED. Warianty są skompilowane z góry, więc to tylko podmiana.
+        mat.needsUpdate = true;
+      }
+      // Zapis głębi zostaje włączony także w trakcie przenikania. Wyłączenie go (dawniej) sprawiało,
+      // że w pierwszej klatce znikania cały układ nagle robił się "prześwietlony" (wnętrza, okrąg
+      // z podłogi widoczny przez ladę), a na końcu pojawiania się przeskakiwał z powrotem – mignięcie.
+      mat.depthWrite = ud.baseDepthWrite;
+      mat.opacity = (ud.baseOpacity !== undefined ? ud.baseOpacity : 1.0) * (isSolid ? 1.0 : clamped);
+    });
   }
 
   function updateButtonStyles(currentId) {
@@ -577,7 +582,31 @@ function createPresetsApp(mountEl, initialPresetId) {
       }
     });
 
+    // Stała pula świateł (największy układ) + jednorazowa kompilacja shaderów wszystkich układów
+    let maxLights = 0;
+    presetGroups.forEach(d => { maxLights = Math.max(maxLights, d.lightSpecs.length); });
+    ensureLightPool(maxLights);
+    applyPresetLights(presetGroups.get(activePresetId), 1.0);
+    // Kompilacja w tle (KHR_parallel_shader_compile), żeby nie blokować przewijania strony
+    // Kompilujemy oba warianty materiałów: półprzezroczysty (w trakcie przenikania) i pełny
+    const compileNow = () => {
+      try {
+        return renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera));
+      } catch (e) { return Promise.resolve(); }
+    };
+    presetGroups.forEach(d => { d.group.visible = true; setPresetOpacity(d, 0.5); });
+    const compileFade = compileNow();
+    presetGroups.forEach(d => { setPresetOpacity(d, 1.0); });
+    const compileSolid = compileNow();
+    presetGroups.forEach((d, key) => {
+      d.group.visible = (key === activePresetId);
+      setPresetOpacity(d, key === activePresetId ? 1.0 : 0.0);
+    });
+    const compileDone = Promise.all([compileFade, compileSolid]);
+
     updateButtonStyles(activePresetId);
+    return compileDone.catch(() => {});
+  }).then(() => {
     isReady = true;
     lastCycleSwitchTime = performance.now();
 
@@ -614,6 +643,7 @@ function createPresetsApp(mountEl, initialPresetId) {
       const currentData = presetGroups.get(activePresetId);
       if (currentData) {
         setPresetOpacity(currentData, 1.0 - ease);
+        applyPresetLights(currentData, 1.0 - ease);
       }
 
       // Gdy układ całkowicie zniknął (opacity = 0)
@@ -629,6 +659,7 @@ function createPresetsApp(mountEl, initialPresetId) {
         if (nextData) {
           nextData.group.visible = true;
           setPresetOpacity(nextData, 0.0);
+          applyPresetLights(nextData, 0.0);
         }
 
         // Start fazy FADE IN
@@ -644,12 +675,14 @@ function createPresetsApp(mountEl, initialPresetId) {
       const nextData = presetGroups.get(activePresetId);
       if (nextData) {
         setPresetOpacity(nextData, ease);
+        applyPresetLights(nextData, ease);
       }
 
       // Gdy nowy układ w pełni się pojawił (opacity = 1)
       if (progress >= 1.0) {
         if (nextData) {
           setPresetOpacity(nextData, 1.0); // powrót do pełnego solidnego renderu
+          applyPresetLights(nextData, 1.0);
         }
         transitionState = 'IDLE';
         targetPresetId = null;

@@ -786,3 +786,9 @@ html:has(.photo-dialog[open]) {
     transition: none;
   }
 }
+
+/* Ornament pod tytułem strony */
+.portfolio-intro .orn { display: flex; align-items: flex-end; width: 100%; margin: -.45rem 0 1.4rem; }
+.portfolio-intro .orn-line { flex: 1; height: 2px; margin-bottom: 2.35px; background: var(--gold); }
+.portfolio-intro .orn svg { flex: none; overflow: visible; width: 58px; height: 18px; }
+
