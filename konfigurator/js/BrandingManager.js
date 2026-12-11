@@ -83,6 +83,8 @@ export class BrandingManager {
         this.shelfSolidColor = null;   // '#rrggbb' lub null
         this.moduleGraphics = new Map(); // id modułu -> { dataUrl, name, texture }
         this.moduleColors = new Map(); // id modułu -> kolor frontu (#rrggbb) tylko dla tego modułu
+        // Grafiki wgrane przez użytkownika w tej sesji (zostają dostępne po zmianie na kolor / wzór z katalogu)
+        this.uploadedGraphics = []; // [{ dataUrl, name }], najnowsza pierwsza
 
         // Własny wygląd frontów każdego układu (groupId -> look) oraz podgrupy (groupId:bars / groupId:back).
         this.layoutLooks = new Map();
@@ -333,44 +335,58 @@ export class BrandingManager {
         });
     }
 
+    /** Zapamiętuje wgraną grafikę, żeby można było do niej wrócić jednym kliknięciem. */
+    rememberUploadedGraphic(dataUrl, name = '') {
+        if (!dataUrl) return;
+        this.uploadedGraphics = this.uploadedGraphics.filter(u => u.dataUrl !== dataUrl);
+        this.uploadedGraphics.unshift({ dataUrl, name: name || 'Własna grafika' });
+        if (this.uploadedGraphics.length > 6) this.uploadedGraphics.length = 6;
+    }
+
     applyUploadedFileToScope(file, scope = {}, onLoaded = null) {
         if (!file || !file.type.startsWith('image/')) return;
-        const mode = scope?.mode || 'all';
-        if (mode === 'single' && scope.moduleData) {
-            this.setModuleGraphicFromFile(scope.moduleData, file, onLoaded);
-            return;
-        }
         const reader = new FileReader();
         reader.onload = (e) => {
-            const dataUrl = e.target.result;
-            const targets = scope?.targets || [];
-            if (mode === 'subgroup' || mode === 'group') {
-                this._clearOverridesForTargets(targets);
-            } else if (mode === 'all') {
-                this.layoutLooks.clear();
-                this.subgroupLooks.clear();
-            }
-            this.loadBackgroundTexture(dataUrl, (texture) => {
-                if (mode === 'all' || scope?.groupId == null) {
-                    this.activePresetId = null;
-                    this.currentBackgroundUrl = dataUrl;
-                    this.currentBackgroundTexture = texture;
-                    this.isBackgroundEnabled = true;
-                } else {
-                    const targetLook = this._getOrCreateScopeLook(scope);
-                    if (targetLook) {
-                        targetLook.activePresetId = null;
-                        targetLook.currentBackgroundUrl = dataUrl;
-                        targetLook.currentBackgroundTexture = texture;
-                        targetLook.isBackgroundEnabled = true;
-                    }
-                }
-                this.updateFrontPanoramas();
-                this.notifyBackgroundChanged();
-                if (onLoaded) onLoaded(dataUrl);
-            });
+            this.rememberUploadedGraphic(e.target.result, file.name);
+            this.applyUploadedDataUrlToScope(e.target.result, file.name, scope, onLoaded);
         };
         reader.readAsDataURL(file);
+    }
+
+    /** Nakłada wgraną (lub zapamiętaną) grafikę na wskazany zakres: moduł, podgrupę, układ albo cały bar. */
+    applyUploadedDataUrlToScope(dataUrl, name = '', scope = {}, onLoaded = null) {
+        if (!dataUrl) return;
+        const mode = scope?.mode || 'all';
+        if (mode === 'single' && scope.moduleData) {
+            this.setModuleGraphicFromDataUrl(scope.moduleData, dataUrl, name, onLoaded);
+            return;
+        }
+        const targets = scope?.targets || [];
+        if (mode === 'subgroup' || mode === 'group') {
+            this._clearOverridesForTargets(targets);
+        } else if (mode === 'all') {
+            this.layoutLooks.clear();
+            this.subgroupLooks.clear();
+        }
+        this.loadBackgroundTexture(dataUrl, (texture) => {
+            if (mode === 'all' || scope?.groupId == null) {
+                this.activePresetId = null;
+                this.currentBackgroundUrl = dataUrl;
+                this.currentBackgroundTexture = texture;
+                this.isBackgroundEnabled = true;
+            } else {
+                const targetLook = this._getOrCreateScopeLook(scope);
+                if (targetLook) {
+                    targetLook.activePresetId = null;
+                    targetLook.currentBackgroundUrl = dataUrl;
+                    targetLook.currentBackgroundTexture = texture;
+                    targetLook.isBackgroundEnabled = true;
+                }
+            }
+            this.updateFrontPanoramas();
+            this.notifyBackgroundChanged();
+            if (onLoaded) onLoaded(dataUrl);
+        });
     }
 
     applySolidColorToScope(hex, scope = {}) {
@@ -1690,6 +1706,7 @@ export class BrandingManager {
             if (bg.spanModules !== undefined) this.backgroundSpanModules = bg.spanModules;
             if (bg.shelfSpanModules !== undefined) this.shelfSpanModules = bg.shelfSpanModules;
             if (bg.url) {
+                if (String(bg.url).startsWith('data:')) this.rememberUploadedGraphic(bg.url, 'Własna grafika');
                 this.currentBackgroundUrl = bg.url;
                 this.loadBackgroundTexture(bg.url, (tex) => {
                     this.isBackgroundEnabled = !!bg.enabled;

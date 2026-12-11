@@ -2,7 +2,7 @@
  * Interaktywny samouczek krok po kroku z wykrywaniem akcji na żywo na scenie 3D.
  * Uruchamia się automatycznie przy pierwszej wizycie oraz na żądanie spod przycisku „Tutorial”.
  */
-import { t } from './i18n.js?v=160';
+import { t } from './i18n.js?v=163';
 
 const SEEN_KEY = 'artbar_tour_off';
 const ALWAYS_KEY = 'artbar_tour_always';
@@ -11,7 +11,7 @@ const TOTAL_STEPS = 8;
 
 const STEPS = [
     { id: 'welcome', stepNum: 0, act: null, side: 'center' },
-    { id: 'preset', stepNum: 1, act: 'tour_act_1', side: 'bottom' },
+    { id: 'preset', stepNum: 1, act: 'tour_act_1', side: 'top' },
     { id: 'group_tools', stepNum: 2, act: 'tour_act_1', side: 'scene' },
     { id: 'subgroup', stepNum: 3, act: 'tour_act_1', side: 'scene' },
     { id: 'single', stepNum: 4, act: 'tour_act_2', side: 'scene' },
@@ -33,7 +33,9 @@ export class Tour {
         this.build();
 
         document.getElementById('btn-open-tutorial')?.addEventListener('click', () => this.start());
-        window.addEventListener('resize', () => this.active && this.place());
+        window.addEventListener('resize', () => {
+            if (this.active) this.refreshSpot();
+        });
         document.addEventListener('keydown', (e) => {
             if (!this.active) return;
             if (e.key === 'Escape') this.close(true);
@@ -251,7 +253,7 @@ export class Tour {
     resolveSpotSelector(step) {
         const compact = this.isCompactViewport();
         const dockCollapsed = document.body.classList.contains('dock-collapsed');
-        const touchMode = !!(this.app?.touchPlacementActive || matchMedia('(pointer: coarse)').matches);
+        const touchMode = !!(this.app?.touchPlacementActive || compact || matchMedia('(pointer: coarse)').matches);
         const bb = this.app?.barBuilder;
 
         switch (step.id) {
@@ -269,7 +271,7 @@ export class Tour {
                 if (bb?.ghostModule && !bb?.ghostIsPreset) {
                     return touchMode ? '#touch-place-confirm' : null;
                 }
-                return '.bottom-controls';
+                return '#btn-presets-dropdown';
             case 'graphics': {
                 if (document.getElementById('modal-catalog')?.classList.contains('visible')) return null;
                 if (compact) {
@@ -311,9 +313,11 @@ export class Tour {
     updateTexts() {
         const s = STEPS[this.index];
         if (!s) return;
-        const touchMode = !!(this.app?.touchPlacementActive || matchMedia('(pointer: coarse)').matches);
-        const dockCollapsed = document.body.classList.contains('dock-collapsed');
         const compact = this.isCompactViewport();
+        const touchMode = !!(this.app?.touchPlacementActive || compact || matchMedia('(pointer: coarse)').matches);
+        const dockCollapsed = document.body.classList.contains('dock-collapsed');
+        const mobileStep = compact && ['group_tools', 'subgroup', 'single', 'build_blocks', 'graphics', 'led'].includes(s.id);
+        const stepKey = `tour_${s.id}${mobileStep ? '_mobile' : ''}`;
         const isStep = s.stepNum >= 1 && s.id !== 'done';
 
         this.q('.tour-act').textContent = s.act ? t(s.act) : t('tour_badge_intro');
@@ -326,13 +330,11 @@ export class Tour {
         if (fill) fill.style.width = `${pct}%`;
         this.q('.tour-progress').hidden = (s.id === 'welcome');
 
-        this.q('.tour-title').textContent = t(`tour_${s.id}_title`);
+        this.q('.tour-title').textContent = t(`${stepKey}_title`);
 
-        let bodyHtml = t(`tour_${s.id}_text`);
+        let bodyHtml = t(`${stepKey}_text`);
         if (s.id === 'preset' && (this.presetGhostPicked || (this.app?.barBuilder?.ghostModule && this.app?.barBuilder?.ghostIsPreset))) {
             bodyHtml = t(touchMode ? 'tour_preset_place_touch_text' : 'tour_preset_place_text');
-        } else if (compact && (s.id === 'graphics' || s.id === 'led')) {
-            bodyHtml = t(`tour_${s.id}_mobile_text`);
         }
         this.q('.tour-text').innerHTML = bodyHtml;
 
@@ -342,11 +344,9 @@ export class Tour {
             objBox.classList.toggle('is-done', this.completedStep);
             this.q('.tour-check').textContent = this.completedStep ? '✓' : '';
             if (!this.completedStep) {
-                let objKey = `tour_${s.id}_obj`;
+                let objKey = `${stepKey}_obj`;
                 if (s.id === 'preset' && (this.presetGhostPicked || (this.app?.barBuilder?.ghostModule && this.app?.barBuilder?.ghostIsPreset))) {
                     objKey = touchMode ? 'tour_preset_obj_place_touch' : 'tour_preset_obj_place';
-                } else if (compact && (s.id === 'graphics' || s.id === 'led')) {
-                    objKey = `tour_${s.id}_mobile_obj`;
                 }
                 this.q('.tour-obj-text').textContent = t(objKey);
             } else {
@@ -413,6 +413,8 @@ export class Tour {
         if (!s || this.el.hidden) return;
 
         const el = this.el;
+        el.style.maxHeight = '';
+        el.style.overflowY = '';
         const arrow = this.q('.tour-arrow');
         const vw = window.innerWidth;
         const vh = window.innerHeight;
@@ -457,16 +459,29 @@ export class Tour {
 
         if (compact) {
             el.dataset.arrow = '';
+            if (vw > vh && vw >= 640 && vh <= 520 && !document.body.dataset.mobileSheet) {
+                const radial = document.querySelector('#radial-action-menu.visible');
+                const radialLeft = radial?.getBoundingClientRect().left;
+                const alignRight = !document.getElementById('touch-placement').hidden ||
+                    (radialLeft != null && radialLeft < vw / 2);
+                el.classList.remove('tour-hud-bottom');
+                el.style.width = Math.min(340, Math.floor(vw * .39)) + 'px';
+                el.style.left = (alignRight ? vw - el.offsetWidth - 8 : 8) + 'px';
+                el.style.top = '60px';
+                el.style.maxHeight = Math.max(100, vh - 126) + 'px';
+                el.style.overflowY = 'auto';
+                return;
+            }
             el.style.width = `${vw - 16}px`;
             const bh = el.offsetHeight;
             const presetsOpen = !document.getElementById('presets-dropdown-menu')?.hidden;
             const sheetOpen = !!document.body.dataset.mobileSheet;
             const radialOpen = !!document.getElementById('radial-action-menu')?.classList.contains('visible');
-            const placeBottom = !sheetOpen && (presetsOpen || (radialOpen && s.id !== 'build_blocks'));
+            const placeBottom = !sheetOpen && (!presetsOpen && radialOpen && s.id !== 'build_blocks');
             el.classList.toggle('tour-hud-bottom', placeBottom);
             const y = placeBottom
                 ? Math.max(52, vh - barH - bh - 10)
-                : 50;
+                : Math.max(60, barH);
             el.style.left = '8px';
             el.style.top = `${Math.round(y)}px`;
             return;
@@ -479,7 +494,7 @@ export class Tour {
         const bh = el.offsetHeight;
         let x, y, arrowSide = '', ax = 0;
         const ddMenu = document.getElementById('presets-dropdown-menu');
-        const ddOpen = s.id === 'preset' && ddMenu && !ddMenu.hidden;
+        const ddOpen = (s.id === 'preset' || s.id === 'build_blocks') && ddMenu && !ddMenu.hidden;
         const ghostActive = !!this.app?.barBuilder?.ghostModule;
 
         if (ddOpen) {

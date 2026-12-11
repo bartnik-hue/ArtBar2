@@ -28,6 +28,13 @@ export function formatCm(value, lang = 'pl') {
     return lang === 'en' ? txt : txt.replace('.', ',');
 }
 
+/** Proporcje boków jako "szerokość : wysokość", np. "1,39 : 1" (wysokość = 1). */
+export function formatRatio(width, height, lang = 'pl') {
+    const r = Math.round((width / height) * 100) / 100;
+    const txt = r.toFixed(2).replace(/0$/, '').replace(/\.$/, '');
+    return `${lang === 'en' ? txt : txt.replace('.', ',')} : 1`;
+}
+
 function partFor(item) {
     const { id: moduleId, modelKey } = item.module;
     const isReversed = !!item.isReversed;
@@ -188,20 +195,24 @@ export function renderPanoramaGraphicSpecHTML(spec, lang = 'pl', { moduleIds, mo
 
     const format = en ? 'File format: JPG or PNG (RGB).' : 'Format pliku: JPG lub PNG (RGB).';
     if (!sizes.length) {
-        const empty = en ? 'Add a bar module or shelf to see the file dimensions.' : 'Dodaj moduł baru lub regał, aby zobaczyć wymiary pliku.';
+        const empty = en ? 'Add a bar module or shelf to see the required proportions.' : 'Dodaj moduł baru lub regał, aby zobaczyć wymagane proporcje grafiki.';
         return `<strong>${format}</strong> ${empty}`;
     }
-    const heading = en ? `Width × height at ${PRINT_DPI} dpi` : `Szerokość × wysokość przy ${PRINT_DPI} dpi`;
+    const heading = en ? 'Required proportions (width : height)' : 'Wymagane proporcje (szerokość : wysokość)';
     const rows = sizes.map(({ name, width, height }) => `
         <div>
             <dt>${name}</dt>
-            <dd><strong>${formatCm(width, lang)} × ${formatCm(height, lang)} cm</strong><span>${cmToPx(width)} × ${cmToPx(height)} px</span></dd>
+            <dd><strong>${formatRatio(width, height, lang)}</strong><span>${formatCm(width, lang)} × ${formatCm(height, lang)} cm</span></dd>
         </div>`).join('');
+    const resNote = en
+        ? 'Any resolution works as long as the proportions match; a larger file prints sharper.'
+        : 'Rozdzielczość dowolna, byle proporcje się zgadzały; im większy plik, tym ostrzejszy druk.';
     const previewNote = en ? 'The pattern length slider controls the 3D preview.' : 'Suwak długości wzoru steruje podglądem 3D.';
     return `
         <strong>${format}</strong>
         <div>${heading}</div>
         <dl class="panorama-upload-sizes">${rows}</dl>
+        <div>${resNote}</div>
         ${showPreviewNote && mode !== 'repeat' ? `<div>${previewNote}</div>` : ''}`;
 }
 
@@ -209,15 +220,16 @@ export function renderPanoramaGraphicSpecHTML(spec, lang = 'pl', { moduleIds, mo
 export function moduleGraphicSpecText(modelKey, lang = 'pl') {
     const en = lang === 'en';
     const f = v => formatCm(v, lang);
+    const req = en ? 'Required proportions' : 'Wymagane proporcje';
     if (modelKey === 'BAR_STRAIGHT') {
-        return `${en ? 'Required' : 'Wymagany format'}: JPG/PNG, ${f(PANEL_CM.bar.w)} × ${f(PANEL_CM.bar.h)} cm (${cmToPx(PANEL_CM.bar.w)} × ${cmToPx(PANEL_CM.bar.h)} px ${en ? 'at' : 'przy'} ${PRINT_DPI} dpi).`;
+        return `${req}: JPG/PNG, ${formatRatio(PANEL_CM.bar.w, PANEL_CM.bar.h, lang)} (${f(PANEL_CM.bar.w)} × ${f(PANEL_CM.bar.h)} cm).`;
     }
     if (modelKey && modelKey.startsWith('BAR_CORNER')) {
         const w = PANEL_CM.cornerArm.w * 2;
-        return `${en ? 'Required' : 'Wymagany format'}: JPG/PNG, ${en ? 'one image for both arms' : 'jeden obraz na oba ramiona'} ${f(w)} × ${f(PANEL_CM.cornerArm.h)} cm (${cmToPx(w)} × ${cmToPx(PANEL_CM.cornerArm.h)} px). ${en ? 'For print it is cut into 2 × 63 cm.' : 'Do druku dzielony na 2 × 63 cm.'}`;
+        return `${req}: JPG/PNG, ${en ? 'one image for both arms' : 'jeden obraz na oba ramiona'} ${formatRatio(w, PANEL_CM.cornerArm.h, lang)} (${f(w)} × ${f(PANEL_CM.cornerArm.h)} cm). ${en ? 'For print it is cut into 2 × 63 cm.' : 'Do druku dzielony na 2 × 63 cm.'}`;
     }
     if (modelKey === 'BACK_SHELF') {
-        return `${en ? 'Required' : 'Wymagany format'}: JPG/PNG, ${f(PANEL_CM.shelf.w)} × ${f(PANEL_CM.shelf.h)} cm (${cmToPx(PANEL_CM.shelf.w)} × ${cmToPx(PANEL_CM.shelf.h)} px ${en ? 'at' : 'przy'} ${PRINT_DPI} dpi), ${en ? 'stretched to the shelf back panel' : 'rozciągnięta na plecy regału'}.`;
+        return `${req}: JPG/PNG, ${formatRatio(PANEL_CM.shelf.w, PANEL_CM.shelf.h, lang)} (${f(PANEL_CM.shelf.w)} × ${f(PANEL_CM.shelf.h)} cm), ${en ? 'stretched to the shelf back panel' : 'rozciągnięta na plecy regału'}.`;
     }
     return '';
 }

@@ -6,13 +6,13 @@ import { ModelRegistry } from './ModelRegistry.js?v=158';
 import { BarBuilder } from './BarBuilder.js?v=160';
 import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=158';
 import { LedManager } from './LedManager.js?v=158';
-import { Tour } from './Tour.js?v=160';
+import { Tour } from './Tour.js?v=163';
 import { CalibrationTool } from './CalibrationTool.js?v=158';
-import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=160';
-import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=158';
+import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=163';
+import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=159';
 import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=158';
 import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=160';
-import { Wizard } from './Wizard.js?v=160';
+import { Wizard } from './Wizard.js?v=163';
 
 // Natychmiastowa inicjalizacja wielojęzyczności przy ładowaniu modułu
 initI18n();
@@ -414,6 +414,10 @@ class ArtbarApp {
                     this.showToast(t('toast_module_removed'));
                 }
             } else if (e.key === 'Escape') {
+                if (document.getElementById('modal-tech-drawing').classList.contains('visible')) {
+                    this.closeTechDrawing();
+                    return;
+                }
                 const catalogModal = document.getElementById('modal-catalog');
                 if (catalogModal && catalogModal.classList.contains('visible')) {
                     catalogModal.classList.remove('visible');
@@ -427,7 +431,10 @@ class ArtbarApp {
                 const presetsDropdown = document.getElementById('presets-dropdown-menu');
                 if (presetsDropdown && !presetsDropdown.hidden) {
                     presetsDropdown.hidden = true;
-                    document.getElementById('btn-presets-dropdown')?.setAttribute('aria-expanded', 'false');
+                    const pickerButton = document.getElementById('btn-presets-dropdown');
+                    pickerButton.setAttribute('aria-expanded', 'false');
+                    pickerButton.focus();
+                    this.tour?.refreshSpot?.();
                     return;
                 }
                 const modalHelp = document.getElementById('modal-help');
@@ -909,7 +916,8 @@ class ArtbarApp {
         if (document.getElementById('modal-help')?.classList.contains('visible') ||
             document.getElementById('modal-save-send')?.classList.contains('visible') ||
             document.getElementById('modal-catalog')?.classList.contains('visible') ||
-            document.getElementById('panel-summary')?.classList.contains('visible')) return;
+            document.getElementById('panel-summary')?.classList.contains('visible') ||
+            document.getElementById('presets-dropdown-menu')?.hidden === false) return;
 
         // Jeśli kliknięto w elementy UI, ignoruj
         if (e.target.closest('.top-header') || e.target.closest('.top-actions') ||
@@ -1263,22 +1271,7 @@ class ArtbarApp {
         calibContainer?.addEventListener('input', () => this.requestRender({ shadows: true }));
         calibContainer?.addEventListener('click', () => this.requestRender({ shadows: true }));
 
-        // Obsługa horyzontalnego przewijania kółkiem myszy na komputerze w pasku narzędzi
-        const setupWheelScroll = (selector) => {
-            const el = document.querySelector(selector);
-            if (el) {
-                el.addEventListener('wheel', (e) => {
-                    if (e.deltaY !== 0 && el.scrollWidth > el.clientWidth) {
-                        e.preventDefault();
-                        el.scrollLeft += e.deltaY;
-                    }
-                }, { passive: false });
-            }
-        };
-        setupWheelScroll('.top-actions');
-        setupWheelScroll('.bottom-controls');
-
-        // Szybkie dodawanie modułów z dolnego paska
+        // Dodawanie modułów z katalogu
         document.getElementById('btn-add-straight')?.addEventListener('click', () => {
             this.barBuilder.startGhost('BAR_STRAIGHT');
             if (!this.touchPlacementActive) this.showToast(t('toast_pick_straight'));
@@ -1493,28 +1486,45 @@ class ArtbarApp {
             reader.readAsText(file);
         });
 
-        // Górny dropdown "Gotowe układy" + przycisk "Wycena" + panel Admin Kalibracji
         this.setupSidePanel('btn-open-calib', 'panel-calibration');
 
         const presetsBtn = document.getElementById('btn-presets-dropdown');
         const presetsMenu = document.getElementById('presets-dropdown-menu');
-        const setPresetsOpen = (open) => {
-            if (!presetsMenu || !presetsBtn) return;
-            presetsMenu.hidden = !open;
-            presetsBtn.setAttribute('aria-expanded', String(open));
+        const emptyPickerBtn = document.getElementById('btn-empty-presets');
+        const pickerTabs = presetsMenu.querySelectorAll('[data-picker-tab]');
+        const selectPickerTab = (name) => {
+            pickerTabs.forEach(tab => {
+                const selected = tab.dataset.pickerTab === name;
+                tab.setAttribute('aria-pressed', String(selected));
+                document.getElementById(tab.getAttribute('aria-controls')).hidden = !selected;
+            });
             this.tour?.refreshSpot?.();
         };
-        presetsBtn?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            document.getElementById('more-menu')?.classList.remove('open');
-            setPresetsOpen(presetsMenu.hidden);
-        });
-        document.getElementById('btn-empty-presets')?.addEventListener('click', (e) => {
-            e.stopPropagation();
+        const setPresetsOpen = (open, restoreFocus = false) => {
+            presetsMenu.hidden = !open;
+            presetsBtn.setAttribute('aria-expanded', String(open));
+            if (open) {
+                document.getElementById('more-menu')?.classList.remove('open');
+                document.getElementById('btn-more-menu')?.setAttribute('aria-expanded', 'false');
+                presetsMenu.querySelector('[data-picker-tab][aria-pressed="true"]').focus();
+            } else if (restoreFocus) {
+                presetsBtn.focus();
+            }
+            this.tour?.refreshSpot?.();
+        };
+        presetsBtn.addEventListener('click', () => setPresetsOpen(presetsMenu.hidden, true));
+        emptyPickerBtn.addEventListener('click', () => {
+            selectPickerTab('layouts');
             setPresetsOpen(true);
         });
-        document.addEventListener('click', (e) => {
-            if (presetsMenu && !presetsMenu.hidden && !presetsMenu.contains(e.target) && e.target !== presetsBtn && e.target !== document.getElementById('btn-empty-presets')) {
+        document.getElementById('picker-close').addEventListener('click', () => setPresetsOpen(false, true));
+        pickerTabs.forEach(tab => tab.addEventListener('click', () => selectPickerTab(tab.dataset.pickerTab)));
+        document.getElementById('picker-elements').addEventListener('click', (event) => {
+            if (event.target.closest('.picker-item')) setPresetsOpen(false, true);
+        });
+        document.addEventListener('click', (event) => {
+            if (!presetsMenu.hidden && !presetsMenu.contains(event.target) &&
+                !presetsBtn.contains(event.target) && !emptyPickerBtn.contains(event.target)) {
                 setPresetsOpen(false);
             }
         });
@@ -1561,10 +1571,11 @@ class ArtbarApp {
         document.querySelectorAll('.preset-card').forEach(card => {
             card.addEventListener('click', () => {
                 const preset = card.dataset.preset;
-                setPresetsOpen(false);
+                setPresetsOpen(false, true);
                 if (preset === 'empty') {
-                    this.barBuilder.clearScene();
-                    this.showToast(t('toast_scene_cleared'));
+                    if (this.barBuilder.modules.length || this.barBuilder.ghostModule) {
+                        document.getElementById('btn-clear-scene').click();
+                    }
                 } else if (this.barBuilder.startPresetGhost(preset)) {
                     if (!this.touchPlacementActive) this.showToast(t('toast_preset_ghost', { name: card.querySelector('.preset-name').textContent }));
                     this.tour?.onAction('preset_picked', { preset });
@@ -1629,6 +1640,20 @@ class ArtbarApp {
             if (!file) return;
             const scope = this.getActivePropertyScope();
             this.brandingManager.applyUploadedFileToScope(file, scope, () => {
+                this.syncPropertiesUI();
+                this.showToast(t('toast_pano_custom_loaded'));
+                this.tour?.onAction('branding_changed', { source: 'upload' });
+            });
+        });
+
+        // Powrót jednym kliknięciem do wcześniej wgranej grafiki (np. po zmianie na kolor jednolity)
+        document.getElementById('prop-uploaded-list')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('.prop-uploaded-chip');
+            if (!btn) return;
+            const item = this.brandingManager.uploadedGraphics[parseInt(btn.dataset.idx, 10)];
+            if (!item) return;
+            const scope = this.getActivePropertyScope();
+            this.brandingManager.applyUploadedDataUrlToScope(item.dataUrl, item.name, scope, () => {
                 this.syncPropertiesUI();
                 this.showToast(t('toast_pano_custom_loaded'));
                 this.tour?.onAction('branding_changed', { source: 'upload' });
@@ -1880,12 +1905,10 @@ class ArtbarApp {
         });
 
         // Rysunek techniczny
-        document.getElementById('btn-tech-drawing')?.addEventListener('click', () => this.openTechDrawing());
-        document.getElementById('btn-close-tech-drawing')?.addEventListener('click', () => {
-            document.getElementById('modal-tech-drawing')?.classList.remove('visible');
-        });
+        document.getElementById('btn-tech-drawing')?.addEventListener('click', event => this.openTechDrawing(event.currentTarget));
+        document.getElementById('btn-close-tech-drawing')?.addEventListener('click', () => this.closeTechDrawing());
         document.getElementById('modal-tech-drawing')?.addEventListener('click', (e) => {
-            if (e.target.id === 'modal-tech-drawing') e.target.classList.remove('visible');
+            if (e.target.id === 'modal-tech-drawing') this.closeTechDrawing();
         });
         document.getElementById('btn-tech-drawing-print')?.addEventListener('click', () => {
             if (this.lastTechDrawingSvg) printTechDrawing(this.lastTechDrawingSvg, this.currentLang);
@@ -1897,7 +1920,7 @@ class ArtbarApp {
             this.tour?.onAction('led_changed');
         });
 
-        document.getElementById('btn-summary-tech-drawing')?.addEventListener('click', () => this.openTechDrawing());
+        document.getElementById('btn-summary-tech-drawing')?.addEventListener('click', event => this.openTechDrawing(event.currentTarget));
 
         // Pomocnik UI (prawy inspektor, dropdown, licznik Wyceny)
         this.wizard = new Wizard(this);
@@ -2426,8 +2449,11 @@ class ArtbarApp {
     }
 
     setActiveViewBtn(btn) {
-        document.querySelectorAll('#btn-view-orbit, #btn-view-top, #btn-view-ortho').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
+        document.querySelectorAll('.editor-cameras button').forEach(button => {
+            const active = button === btn;
+            button.classList.toggle('active', active);
+            button.setAttribute('aria-pressed', String(active));
+        });
     }
 
     cancelCameraAnimation() {
@@ -2704,6 +2730,36 @@ class ArtbarApp {
             c.classList.toggle('active', !!(gState.presetId && c.dataset.preset === gState.presetId));
         });
 
+        // Wgrane grafiki: zostają pod ręką także po zmianie na kolor jednolity lub wzór z katalogu
+        const upBlock = document.getElementById('prop-uploaded-block');
+        const upList = document.getElementById('prop-uploaded-list');
+        const uploads = bm.uploadedGraphics || [];
+        if (upBlock && upList) {
+            upBlock.hidden = uploads.length === 0;
+            const sig = uploads.map(u => u.dataUrl.length + u.name).join('|');
+            if (upList.dataset.sig !== sig) {
+                upList.dataset.sig = sig;
+                upList.textContent = '';
+                uploads.forEach((u, i) => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'prop-uploaded-chip';
+                    b.dataset.idx = String(i);
+                    b.title = u.name;
+                    b.setAttribute('aria-label', 'Użyj wgranej grafiki: ' + u.name);
+                    const img = document.createElement('img');
+                    img.src = u.dataUrl;
+                    img.alt = '';
+                    b.appendChild(img);
+                    upList.appendChild(b);
+                });
+            }
+            upList.querySelectorAll('.prop-uploaded-chip').forEach((b, i) => {
+                const isActive = !!(gState.isBackgroundEnabled && !gState.presetId && uploads[i] && gState.url === uploads[i].dataUrl);
+                b.classList.toggle('active', isActive);
+            });
+        }
+
         // Kolory jednolite
         const activeColor = (!gState.isBackgroundEnabled ? (gState.solidColor || '') : '').toLowerCase();
         document.querySelectorAll('#prop-solid-chips .solid-chip').forEach(chip => {
@@ -2777,7 +2833,7 @@ class ArtbarApp {
     }
 
     // ── Rysunek techniczny ───────────────────────────────────────────
-    openTechDrawing() {
+    openTechDrawing(trigger) {
         const modal = document.getElementById('modal-tech-drawing');
         const container = document.getElementById('tech-drawing-container');
         if (!modal || !container) return;
@@ -2786,7 +2842,15 @@ class ArtbarApp {
         container.innerHTML = svg || `<div class="print-spec-empty">${t('tech_empty')}</div>`;
         const printBtn = document.getElementById('btn-tech-drawing-print');
         if (printBtn) printBtn.disabled = !svg;
+        this.techDrawingTrigger = trigger;
         modal.classList.add('visible');
+        document.getElementById('btn-close-tech-drawing').focus();
+    }
+
+    closeTechDrawing() {
+        document.getElementById('modal-tech-drawing').classList.remove('visible');
+        this.techDrawingTrigger?.focus();
+        this.techDrawingTrigger = null;
     }
 
     showToast(message) {
@@ -2847,7 +2911,7 @@ class ArtbarApp {
         const rawY = (-(projected.y * 0.5) + 0.5) * window.innerHeight;
 
         // Marginesy ekranowe dostosowane do rozmiaru wyświetlacza (smartfon vs desktop)
-        const isMobile = window.innerWidth <= 768;
+        const isMobile = this.isCompactViewport();
         const marginX = isMobile ? 160 : 155;
         const marginTop = isMobile ? 156 : 150;
         const marginBottom = isMobile ? 75 : 85;

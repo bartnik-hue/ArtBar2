@@ -4,7 +4,7 @@
  * - obsługa menu "Więcej" i dropdownu "Gotowe układy",
  * - aktualizacja licznika na przycisku "Wycena".
  */
-import { t } from './i18n.js?v=160';
+import { t } from './i18n.js?v=163';
 
 export class Wizard {
     constructor(app) {
@@ -65,6 +65,7 @@ export class Wizard {
             moreBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.hidePanels();
+                this.app?.tour?.refreshSpot?.();
                 const willOpen = !moreMenu.classList.contains('open');
                 if (willOpen) {
                     const r = moreBtn.getBoundingClientRect();

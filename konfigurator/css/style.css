@@ -1851,67 +1851,6 @@ body, html {
         -webkit-overflow-scrolling: touch;
     }
 
-    /* Półradialne menu akcji nad barem w 3D (R = 100px) */
-    .radial-btn {
-        min-width: 44px;
-        padding: 5px 5px;
-    }
-
-    .radial-icon {
-        font-size: 0.92rem;
-    }
-
-    .radial-label {
-        font-size: 0.56rem;
-    }
-
-    .radial-label-multiline {
-        font-size: 0.46rem;
-        line-height: 1.05;
-    }
-
-    .radial-btn.radial-btn-mobile-only {
-        display: flex;
-    }
-
-    .radial-btn-rotate {
-        left: -128px;
-        top: -28px;
-    }
-
-    .radial-btn-rotate-all {
-        left: -102px;
-        top: -92px;
-    }
-
-    .radial-btn-mobile-graphic {
-        left: -34px;
-        top: -132px;
-    }
-
-    .radial-btn-mobile-led {
-        left: 34px;
-        top: -132px;
-    }
-
-    .radial-btn-delete {
-        left: 102px;
-        top: -92px;
-    }
-
-    .radial-btn-delete-all {
-        left: 128px;
-        top: -28px;
-    }
-
-    .radial-menu::before {
-        width: 268px;
-        height: 268px;
-        left: -134px;
-        top: -134px;
-        clip-path: polygon(0 0, 100% 0, 100% 68%, 0 68%);
-    }
-
     /* Menu kontekstowe PPM / Long-press */
     .context-popup {
         min-width: 200px;
@@ -4086,3 +4025,77 @@ body.dock-collapsed .prop-expand-pill { display: inline-flex; }
     .tour-actions button { padding: 7px 10px; font-size: 0.7rem; }
 }
 @media (prefers-reduced-motion: reduce) { .tour, .tour-ring { animation: none; transition: none; } }
+
+/* Wgrane grafiki użytkownika (powrót jednym kliknięciem) */
+.prop-uploaded-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.prop-uploaded-chip {
+    width: 44px; height: 44px; padding: 0; border-radius: 8px; overflow: hidden; cursor: pointer;
+    background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.prop-uploaded-chip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.prop-uploaded-chip:hover { border-color: rgba(250, 203, 125, 0.6); }
+.prop-uploaded-chip.active { border-color: var(--primary, #FACB7D); box-shadow: 0 0 0 2px var(--primary, #FACB7D); }
+
+@media (max-width: 768px), (pointer: coarse) and (max-height: 520px) {
+    /* Półradialne menu akcji nad barem w 3D (R = 100px) */
+    .radial-btn {
+        min-width: 44px;
+        padding: 5px 5px;
+    }
+
+    .radial-icon {
+        font-size: 0.92rem;
+    }
+
+    .radial-label {
+        font-size: 0.56rem;
+    }
+
+    .radial-label-multiline {
+        font-size: 0.46rem;
+        line-height: 1.05;
+    }
+
+    .radial-btn.radial-btn-mobile-only {
+        display: flex;
+    }
+
+    .radial-btn-rotate {
+        left: -128px;
+        top: -28px;
+    }
+
+    .radial-btn-rotate-all {
+        left: -102px;
+        top: -92px;
+    }
+
+    .radial-btn-mobile-graphic {
+        left: -34px;
+        top: -132px;
+    }
+
+    .radial-btn-mobile-led {
+        left: 34px;
+        top: -132px;
+    }
+
+    .radial-btn-delete {
+        left: 102px;
+        top: -92px;
+    }
+
+    .radial-btn-delete-all {
+        left: 128px;
+        top: -28px;
+    }
+
+    .radial-menu::before {
+        width: 268px;
+        height: 268px;
+        left: -134px;
+        top: -134px;
+        clip-path: polygon(0 0, 100% 0, 100% 68%, 0 68%);
+    }
+}
