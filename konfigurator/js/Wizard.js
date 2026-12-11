@@ -39,7 +39,13 @@ export class Wizard {
     }
 
     bindEvents() {
-        document.getElementById('btn-inspector-toggle')?.addEventListener('click', () => this.toggleDock(true));
+        document.getElementById('btn-inspector-toggle')?.addEventListener('click', () => {
+            if (this.app?.isCompactViewport?.() && document.body.dataset.mobileSheet) {
+                this.app.closeMobilePropSheet();
+                return;
+            }
+            this.toggleDock(true);
+        });
         document.getElementById('btn-inspector-expand')?.addEventListener('click', () => this.toggleDock(false));
 
         // Na wąskich ekranach telefonów inspektor zaczyna zwinięty, aby nie zasłaniać sceny 3D

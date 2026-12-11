@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 window.THREE = THREE;
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js?v=157';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js?v=158';
 
-import { ModelRegistry } from './ModelRegistry.js?v=157';
+import { ModelRegistry } from './ModelRegistry.js?v=158';
 import { BarBuilder } from './BarBuilder.js?v=160';
-import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=157';
-import { LedManager } from './LedManager.js?v=157';
+import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=158';
+import { LedManager } from './LedManager.js?v=158';
 import { Tour } from './Tour.js?v=160';
-import { CalibrationTool } from './CalibrationTool.js?v=157';
+import { CalibrationTool } from './CalibrationTool.js?v=158';
 import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=160';
-import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=157';
-import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=157';
+import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=158';
+import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=158';
 import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=160';
 import { Wizard } from './Wizard.js?v=160';
 
@@ -69,6 +69,10 @@ class ArtbarApp {
             }
         };
         this.barBuilder.onSelectionChanged = () => {
+            if (!this.barBuilder.selectedModule &&
+                (document.body.dataset.mobileSheet === 'graphics' || document.body.dataset.mobileSheet === 'led')) {
+                this.closeMobilePropSheet();
+            }
             this.updateModuleGraphicUI();
             this.requestRender();
             this.tour?.onAction('selection_level', {
@@ -434,6 +438,10 @@ class ArtbarApp {
                 const modalSaveSend = document.getElementById('modal-save-send');
                 if (modalSaveSend && modalSaveSend.classList.contains('visible')) {
                     if (this.closeSaveSendModal) this.closeSaveSendModal();
+                    return;
+                }
+                if (document.body.dataset.mobileSheet) {
+                    this.closeMobilePropSheet();
                     return;
                 }
                 this.barBuilder.cancelGhost();
@@ -907,7 +915,7 @@ class ArtbarApp {
         if (e.target.closest('.top-header') || e.target.closest('.top-actions') ||
             e.target.closest('.bottom-controls') || e.target.closest('.side-panel') ||
             e.target.closest('.prop-inspector') || e.target.closest('.prop-expand-pill') ||
-            e.target.closest('.presets-dropdown-menu') ||
+            e.target.closest('.mobile-prop-backdrop') || e.target.closest('.presets-dropdown-menu') ||
             e.target.closest('#context-menu') || e.target.closest('#radial-action-menu') ||
             e.target.closest('.modal-overlay') || e.target.closest('.tour')) {
             return;
@@ -1331,6 +1339,20 @@ class ArtbarApp {
             }
         });
 
+        document.getElementById('radial-btn-mobile-graphic')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.openMobilePropSheet('graphics');
+        });
+
+        document.getElementById('radial-btn-mobile-led')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.openMobilePropSheet('led');
+        });
+
+        document.getElementById('mobile-prop-backdrop')?.addEventListener('click', () => {
+            this.closeMobilePropSheet();
+        });
+
         document.getElementById('radial-btn-delete')?.addEventListener('click', (e) => {
             e.stopPropagation();
             this.barBuilder.removeSelected();
@@ -1514,8 +1536,12 @@ class ArtbarApp {
             summaryModal?.classList.remove('visible');
         });
 
-        // Skrót "Scena i światło" z menu Więcej otwiera i przewija akordeon w inspektorze Właściwości
+        // Skrót "Scena i światło" z menu Więcej otwiera i przewija akordeon w inspektorze Właściwości (a na mobile okienko sceny)
         document.getElementById('btn-open-scene-settings')?.addEventListener('click', () => {
+            if (this.isCompactViewport()) {
+                this.openMobilePropSheet('scene');
+                return;
+            }
             this.wizard?.toggleDock?.(false);
             const acc = document.getElementById('prop-section-scene');
             if (acc) {
@@ -2536,6 +2562,38 @@ class ArtbarApp {
         this.syncPropertiesUI();
     }
 
+    openMobilePropSheet(mode) {
+        if (!mode) return;
+        document.body.dataset.mobileSheet = mode;
+        const backdrop = document.getElementById('mobile-prop-backdrop');
+        if (backdrop) backdrop.hidden = false;
+        const titleEl = document.querySelector('#panel-properties .prop-title');
+        if (titleEl) {
+            if (mode === 'graphics') titleEl.textContent = t('radial_graphic') || 'Grafika i fronty';
+            else if (mode === 'led') titleEl.textContent = t('led_panel_title') || 'Podświetlenie LED';
+            else if (mode === 'scene') titleEl.textContent = t('scene_panel_title') || 'Scena i światło';
+        }
+        if (mode === 'scene') {
+            const acc = document.getElementById('prop-section-scene');
+            if (acc) {
+                acc.hidden = false;
+                acc.open = true;
+            }
+        }
+        this.syncPropertiesUI();
+        this.tour?.refreshSpot?.();
+    }
+
+    closeMobilePropSheet() {
+        if (!document.body.dataset.mobileSheet) return;
+        delete document.body.dataset.mobileSheet;
+        const backdrop = document.getElementById('mobile-prop-backdrop');
+        if (backdrop) backdrop.hidden = true;
+        const titleEl = document.querySelector('#panel-properties .prop-title');
+        if (titleEl) titleEl.textContent = 'Właściwości';
+        this.tour?.refreshSpot?.();
+    }
+
     syncPropertiesUI() {
         const bb = this.barBuilder;
         const bm = this.brandingManager;
@@ -2544,6 +2602,11 @@ class ArtbarApp {
 
         const scope = this.getActivePropertyScope();
         const mod = scope.moduleData;
+        const mobGfxBtn = document.getElementById('radial-btn-mobile-graphic');
+        if (mobGfxBtn) {
+            const hideGfx = scope.mode === 'single' && mod && !bm.canHoldModuleGraphic(mod);
+            mobGfxBtn.style.display = hideGfx ? 'none' : '';
+        }
 
         // 1. Nagłówek i zakres zaznaczenia (pusty/nieaktywny gdy nic nie wybrano)
         const panelEl = document.getElementById('panel-properties');
@@ -2785,8 +2848,8 @@ class ArtbarApp {
 
         // Marginesy ekranowe dostosowane do rozmiaru wyświetlacza (smartfon vs desktop)
         const isMobile = window.innerWidth <= 768;
-        const marginX = isMobile ? 128 : 155;
-        const marginTop = isMobile ? 125 : 150;
+        const marginX = isMobile ? 160 : 155;
+        const marginTop = isMobile ? 156 : 150;
         const marginBottom = isMobile ? 75 : 85;
 
         const screenX = Math.max(marginX, Math.min(window.innerWidth - marginX, rawX));

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { FridgeGenerator } from './FridgeGenerator.js?v=157';
+import { FridgeGenerator } from './FridgeGenerator.js?v=158';
 
 /**
  * Rejestr i zarządca modeli 3D oraz punktów połączeniowych (Snap Sockets).

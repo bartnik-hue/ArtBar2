@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Artbar Solutions - Konfigurator Barów Eventowych 3D</title>
-    <link rel="stylesheet" href="css/style.css?v=159">
+    <link rel="stylesheet" href="css/style.css?v=161">
     <!-- Google Fonts: Montserrat & Cinzel dla luksusowego wyglądu -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -274,6 +274,14 @@
             <span class="radial-icon">⟳</span>
             <span class="radial-label radial-label-multiline" data-i18n="radial_rotate_all">Obróć<br>cały moduł</span>
         </button>
+        <button class="radial-btn radial-btn-mobile-only radial-btn-mobile-graphic" id="radial-btn-mobile-graphic" title="Grafika i fronty zaznaczenia" data-i18n-title="radial_graphic_title">
+            <span class="radial-icon">🖼</span>
+            <span class="radial-label" data-i18n="radial_graphic">Grafika</span>
+        </button>
+        <button class="radial-btn radial-btn-mobile-only radial-btn-mobile-led" id="radial-btn-mobile-led" title="Ustawienia podświetlenia LED" data-i18n-title="radial_led_title">
+            <span class="radial-icon">☀</span>
+            <span class="radial-label" data-i18n="radial_led">LED</span>
+        </button>
         <button class="radial-btn radial-btn-delete" id="radial-btn-delete" title="Usuń ten moduł (Klawisz Del)" data-i18n-title="radial_delete_title">
             <span class="radial-icon">✕</span>
             <span class="radial-label" data-i18n="radial_delete">Usuń</span>
@@ -290,6 +298,8 @@
         <span>Właściwości</span>
     </button>
 
+    <div class="mobile-prop-backdrop" id="mobile-prop-backdrop" hidden></div>
+
     <!-- NOWOCZESNY INSPEKTOR PO PRAWEJ: WŁAŚCIWOŚCI -->
     <aside class="prop-inspector is-empty" id="panel-properties" aria-label="Właściwości obiektu">
         <div class="prop-header">
@@ -299,6 +309,7 @@
             </div>
             <button type="button" class="dock-toggle prop-collapse-btn" id="btn-inspector-toggle" aria-expanded="true" title="Zwiń panel Właściwości">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="prop-close-x" aria-hidden="true">&times;</span>
             </button>
         </div>
 

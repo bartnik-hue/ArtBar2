@@ -1118,6 +1118,16 @@ body, html {
     white-space: normal;
 }
 
+.radial-btn.radial-btn-mobile-only {
+    display: none;
+}
+.prop-close-x {
+    display: none;
+}
+.mobile-prop-backdrop {
+    display: none !important;
+}
+
 /* Rozmieszczenie 4 przycisków na górnym półkolu (Promień R = 125px, kąty: -155°, -112°, -68°, -25°) */
 /* 1. Obróć: lewa strona */
 .radial-btn-rotate {
@@ -1843,48 +1853,62 @@ body, html {
 
     /* Półradialne menu akcji nad barem w 3D (R = 100px) */
     .radial-btn {
-        min-width: 48px;
-        padding: 5px 6px;
+        min-width: 44px;
+        padding: 5px 5px;
     }
 
     .radial-icon {
-        font-size: 0.95rem;
+        font-size: 0.92rem;
     }
 
     .radial-label {
-        font-size: 0.58rem;
+        font-size: 0.56rem;
     }
 
     .radial-label-multiline {
-        font-size: 0.48rem;
+        font-size: 0.46rem;
         line-height: 1.05;
     }
 
+    .radial-btn.radial-btn-mobile-only {
+        display: flex;
+    }
+
     .radial-btn-rotate {
-        left: -91px;
-        top: -42px;
+        left: -128px;
+        top: -28px;
     }
 
     .radial-btn-rotate-all {
-        left: -37px;
-        top: -93px;
+        left: -102px;
+        top: -92px;
+    }
+
+    .radial-btn-mobile-graphic {
+        left: -34px;
+        top: -132px;
+    }
+
+    .radial-btn-mobile-led {
+        left: 34px;
+        top: -132px;
     }
 
     .radial-btn-delete {
-        left: 37px;
-        top: -93px;
+        left: 102px;
+        top: -92px;
     }
 
     .radial-btn-delete-all {
-        left: 91px;
-        top: -42px;
+        left: 128px;
+        top: -28px;
     }
 
     .radial-menu::before {
-        width: 200px;
-        height: 200px;
-        left: -100px;
-        top: -100px;
+        width: 268px;
+        height: 268px;
+        left: -134px;
+        top: -134px;
         clip-path: polygon(0 0, 100% 0, 100% 68%, 0 68%);
     }
 
@@ -3526,7 +3550,7 @@ body.dock-collapsed { --dock-w: 0px; }
 body.dock-collapsed .prop-inspector { transform: translateX(100%); pointer-events: none; }
 
 .prop-expand-pill {
-    position: fixed; top: 12px; right: 12px; z-index: 35; display: none; align-items: center; gap: 6px;
+    position: fixed; top: 56px; right: 14px; z-index: 35; display: none; align-items: center; gap: 6px;
     padding: 8px 12px; border-radius: 999px; cursor: pointer;
     background: rgba(14, 14, 18, 0.94); color: var(--gold);
     border: 1px solid rgba(250, 203, 125, 0.4); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
@@ -3653,18 +3677,52 @@ body.dock-collapsed .prop-expand-pill { display: inline-flex; }
     .top-actions .btn-tool { padding: 6px 10px !important; font-size: 0.70rem !important; min-height: 32px; height: 32px !important; flex: 0 0 auto !important; }
     .top-actions .btn-tool::after { content: none !important; display: none !important; }
     .top-actions .btn-tool .btn-tool-txt { display: inline !important; white-space: nowrap !important; }
-    .prop-expand-pill { top: auto; bottom: calc(var(--bar-h) + 10px); right: 10px; z-index: 455; }
-    .prop-inspector {
-        top: 52px; bottom: var(--bar-h); right: 0; width: min(86vw, 310px);
-        z-index: 460 !important;
-        box-shadow: -12px 0 36px rgba(0, 0, 0, 0.72);
+    /* Na mobile brak bocznego okna Właściwości — grafika i LED otwierają się jako osobne małe okienko z menu radialnego */
+    .prop-expand-pill { display: none !important; }
+    .mobile-prop-backdrop {
+        display: block !important; position: fixed; inset: 0;
+        background: rgba(0, 0, 0, 0.54); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+        z-index: 455;
     }
-    body:not(.dock-collapsed) #radial-action-menu { opacity: 0 !important; pointer-events: none !important; }
+    .mobile-prop-backdrop[hidden] { display: none !important; }
+    .prop-inspector {
+        display: none !important;
+        position: fixed; left: 50%; right: auto; top: auto; bottom: calc(var(--bar-h) + 12px);
+        width: min(360px, calc(100vw - 20px)); max-height: 58dvh;
+        transform: translateX(-50%) !important;
+        border: 1px solid rgba(250, 203, 125, 0.34); border-radius: 16px;
+        box-shadow: 0 22px 60px rgba(0, 0, 0, 0.78);
+        z-index: 465 !important; pointer-events: none;
+    }
+    body[data-mobile-sheet] .prop-inspector {
+        display: flex !important;
+        transform: translateX(-50%) !important;
+        pointer-events: auto !important;
+        animation: mobile-sheet-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+    @keyframes mobile-sheet-in {
+        from { opacity: 0; transform: translateX(-50%) translateY(10px) scale(0.98); }
+        to { opacity: 1; transform: translateX(-50%); }
+    }
+    .prop-inspector .prop-collapse-btn svg { display: none; }
+    .prop-inspector .prop-close-x { display: inline; font-size: 1.35rem; line-height: 1; }
+    body[data-mobile-sheet="graphics"] #prop-section-led,
+    body[data-mobile-sheet="graphics"] #prop-section-scene { display: none !important; }
+    body[data-mobile-sheet="led"] #prop-section-graphics,
+    body[data-mobile-sheet="led"] #prop-section-logo,
+    body[data-mobile-sheet="led"] #prop-section-scene { display: none !important; }
+    body[data-mobile-sheet="scene"] #prop-empty-state,
+    body[data-mobile-sheet="scene"] #prop-scope-box,
+    body[data-mobile-sheet="scene"] #prop-section-graphics,
+    body[data-mobile-sheet="scene"] #prop-section-logo,
+    body[data-mobile-sheet="scene"] #prop-section-led { display: none !important; }
+    body[data-mobile-sheet] #radial-action-menu { opacity: 0 !important; pointer-events: none !important; }
     .presets-dropdown-menu { position: fixed; top: 48px; left: 8px; right: 8px; width: auto; max-height: 70dvh; overflow-y: auto; z-index: 480 !important; pointer-events: auto !important; }
     .presets-grid-dropdown { grid-template-columns: 1fr !important; }
     .catalog-modal-grid { grid-template-columns: repeat(2, 1fr) !important; }
     body.touch-placement-active .prop-inspector,
-    body.touch-placement-active .prop-expand-pill { display: none !important; }
+    body.touch-placement-active .prop-expand-pill,
+    body.touch-placement-active .mobile-prop-backdrop { display: none !important; }
 }
 .wizard-length {
     position: fixed; top: 18px; left: 104px; z-index: 12;

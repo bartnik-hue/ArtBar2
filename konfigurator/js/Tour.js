@@ -272,13 +272,30 @@ export class Tour {
                 return '.bottom-controls';
             case 'graphics': {
                 if (document.getElementById('modal-catalog')?.classList.contains('visible')) return null;
-                if (dockCollapsed) return compact ? '#btn-inspector-expand' : '#btn-inspector-toggle';
+                if (compact) {
+                    if (document.body.dataset.mobileSheet === 'graphics') {
+                        const catBtn = document.getElementById('btn-open-catalog');
+                        return (catBtn && catBtn.getClientRects().length) ? '#btn-open-catalog' : '#panel-properties';
+                    }
+                    const mobBtn = document.getElementById('radial-btn-mobile-graphic');
+                    const radial = document.getElementById('radial-action-menu');
+                    if (radial?.classList.contains('visible') && mobBtn?.getClientRects().length) return '#radial-btn-mobile-graphic';
+                    return null;
+                }
+                if (dockCollapsed) return '#btn-inspector-toggle';
                 if (!bb?.selectedModule) return '#panel-properties';
                 const catBtn = document.getElementById('btn-open-catalog');
                 return (catBtn && catBtn.getClientRects().length) ? '#btn-open-catalog' : '#panel-properties';
             }
             case 'led':
-                if (dockCollapsed) return compact ? '#btn-inspector-expand' : '#btn-inspector-toggle';
+                if (compact) {
+                    if (document.body.dataset.mobileSheet === 'led') return '#prop-section-led';
+                    const mobLed = document.getElementById('radial-btn-mobile-led');
+                    const radial = document.getElementById('radial-action-menu');
+                    if (radial?.classList.contains('visible') && mobLed?.getClientRects().length) return '#radial-btn-mobile-led';
+                    return null;
+                }
+                if (dockCollapsed) return '#btn-inspector-toggle';
                 if (!bb?.selectedModule) return '#panel-properties';
                 return '#prop-section-led';
             case 'quote':
@@ -314,8 +331,8 @@ export class Tour {
         let bodyHtml = t(`tour_${s.id}_text`);
         if (s.id === 'preset' && (this.presetGhostPicked || (this.app?.barBuilder?.ghostModule && this.app?.barBuilder?.ghostIsPreset))) {
             bodyHtml = t(touchMode ? 'tour_preset_place_touch_text' : 'tour_preset_place_text');
-        } else if ((s.id === 'graphics' || s.id === 'led') && compact && dockCollapsed) {
-            bodyHtml += `<br><span class="tour-hint-inline">${t('tour_open_inspector_hint')}</span>`;
+        } else if (compact && (s.id === 'graphics' || s.id === 'led')) {
+            bodyHtml = t(`tour_${s.id}_mobile_text`);
         }
         this.q('.tour-text').innerHTML = bodyHtml;
 
@@ -328,6 +345,8 @@ export class Tour {
                 let objKey = `tour_${s.id}_obj`;
                 if (s.id === 'preset' && (this.presetGhostPicked || (this.app?.barBuilder?.ghostModule && this.app?.barBuilder?.ghostIsPreset))) {
                     objKey = touchMode ? 'tour_preset_obj_place_touch' : 'tour_preset_obj_place';
+                } else if (compact && (s.id === 'graphics' || s.id === 'led')) {
+                    objKey = `tour_${s.id}_mobile_obj`;
                 }
                 this.q('.tour-obj-text').textContent = t(objKey);
             } else {
@@ -404,6 +423,9 @@ export class Tour {
         const barH = parseFloat(css.getPropertyValue('--bar-h')) || 52;
 
         // Reflektor wokół elementu docelowego
+        if (compact && (s.id === 'graphics' || s.id === 'led') && !document.body.dataset.mobileSheet) {
+            this.app?.updateRadialMenuPosition?.();
+        }
         const spotSel = this.resolveSpotSelector(s);
         const spotEl = spotSel ? document.querySelector(spotSel) : null;
         const r = spotEl && spotEl.getClientRects().length ? spotEl.getBoundingClientRect() : null;
@@ -438,8 +460,9 @@ export class Tour {
             el.style.width = `${vw - 16}px`;
             const bh = el.offsetHeight;
             const presetsOpen = !document.getElementById('presets-dropdown-menu')?.hidden;
-            const drawerOpen = !dockCollapsed;
-            const placeBottom = presetsOpen || drawerOpen;
+            const sheetOpen = !!document.body.dataset.mobileSheet;
+            const radialOpen = !!document.getElementById('radial-action-menu')?.classList.contains('visible');
+            const placeBottom = !sheetOpen && (presetsOpen || (radialOpen && s.id !== 'build_blocks'));
             el.classList.toggle('tour-hud-bottom', placeBottom);
             const y = placeBottom
                 ? Math.max(52, vh - barH - bh - 10)
