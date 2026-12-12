@@ -109,14 +109,6 @@
   border-radius: 0 !important;
   transform: none !important;
 }
-#dept-modal-backdrop .dept-service-square {
-  display: none !important;
-}
-#dept-modal-backdrop .dept-service-square-old {
-  width: 7px !important; height: 7px !important; margin-top: .55em !important; margin-right: .9rem !important;
-  transform: rotate(45deg) !important; border-radius: 0 !important;
-  background: var(--d-grad) !important; box-shadow: none !important;
-}
 #dept-modal-backdrop .dept-service-item > div { filter: none !important; }
 #dept-modal-backdrop .dept-service-text {
   font-family: Montserrat, Arial, sans-serif;
@@ -143,9 +135,6 @@
   min-height: 0 !important;
 }
 #dept-modal-backdrop .dept-frame-card > div { padding: 0 !important; }
-#dept-modal-backdrop .dept-benefit-dot,
-#dept-modal-backdrop .dept-scale-dot,
-#dept-modal-backdrop .dept-workflow-square,
 #dept-modal-backdrop .dept-scale-badge { display: none !important; }
 
 #modal-benefits-list { grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)) !important; gap: 1.75rem clamp(1.5rem, 3vw, 2.75rem) !important; }
@@ -164,7 +153,8 @@
   margin: 0 0 .5rem !important;
 }
 #dept-modal-backdrop .dept-benefit-header,
-#dept-modal-backdrop .dept-scale-title { gap: 0 !important; }
+#dept-modal-backdrop .dept-scale-title,
+#dept-modal-backdrop .dept-workflow-header { display: flex; align-items: center; gap: .75rem; }
 #dept-modal-backdrop .dept-benefit-desc,
 #dept-modal-backdrop .dept-scale-desc {
   font-size: .92rem !important;
@@ -488,24 +478,13 @@
 #dept-modal-backdrop .dept-level .off { stroke: rgba(255, 255, 255, .16); }
 #dept-modal-backdrop .dept-scale-title { font-size: 1.35rem !important; margin-bottom: .7rem !important; }
 
-/* — Proces: schemat z węzłami połączonymi linią przerywaną — */
+/* — Proces: układ etapów — */
 #dept-modal-backdrop #modal-workflow-list {
   position: relative;
   display: grid !important;
   --flow-gap: clamp(1rem, 2vw, 2rem);
-  --flow-node: 5.25rem;
   grid-template-columns: repeat(var(--dept-steps, 5), minmax(0, 1fr)) !important;
   gap: 0 var(--flow-gap) !important;
-}
-#dept-modal-backdrop #modal-workflow-list::before {
-  content: "";
-  position: absolute;
-  top: calc(var(--flow-node) / 2);
-  left: calc(var(--flow-node) / 2);
-  right: calc((100% - (var(--dept-steps, 5) - 1) * var(--flow-gap)) / var(--dept-steps, 5) - var(--flow-node) / 2);
-  height: 1px;
-  background: repeating-linear-gradient(90deg, var(--d-hair-gold) 0 6px, transparent 6px 12px);
-  pointer-events: none;
 }
 #dept-modal-backdrop .dept-workflow-card {
   border: 0 !important;
@@ -514,22 +493,6 @@
 }
 #dept-modal-backdrop .dept-workflow-card > div { padding: 0 !important; }
 #dept-modal-backdrop .dept-ico-flow { display: none !important; }
-#dept-modal-backdrop .dept-flow-node {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--flow-node);
-  height: var(--flow-node);
-  margin-bottom: 1.5rem;
-  border: 1px solid var(--d-hair-gold);
-  border-radius: 50%;
-  background: var(--d-page);
-  transition: border-color .35s ease, box-shadow .35s ease;
-}
-#dept-modal-backdrop .dept-flow-node .dept-ico { width: 2.6rem; height: 2.6rem; }
-#dept-modal-backdrop .dept-workflow-card:hover .dept-flow-node { border-color: var(--d-gold); box-shadow: 0 0 0 6px rgba(250, 203, 125, .06); }
 #dept-modal-backdrop .dept-workflow-header { margin-bottom: .5rem !important; }
 #dept-modal-backdrop .dept-workflow-tag { font-size: 1.5rem !important; }
 #dept-modal-backdrop .dept-workflow-title { font-size: .95rem !important; padding-right: .5rem; }
@@ -591,14 +554,7 @@
   #dept-modal-backdrop #modal-benefits-list { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   #dept-modal-backdrop #modal-scale-list { grid-template-columns: 1fr !important; }
   #dept-modal-backdrop #modal-workflow-list { grid-template-columns: 1fr !important; row-gap: 1.75rem !important; }
-  #dept-modal-backdrop #modal-workflow-list::before {
-    top: calc(var(--flow-node) / 2); bottom: calc(var(--flow-node) / 2); left: calc(var(--flow-node) / 2); right: auto; width: 1px; height: auto;
-    background: repeating-linear-gradient(180deg, var(--d-hair-gold) 0 6px, transparent 6px 12px);
-  }
-  #dept-modal-backdrop .dept-workflow-card > div:not(.dept-frame-line) { display: grid !important; grid-template-columns: var(--flow-node) 1fr; column-gap: 1.25rem; align-items: center; }
-  #dept-modal-backdrop .dept-flow-node { grid-row: span 2; margin: 0; }
-  #dept-modal-backdrop .dept-workflow-header { margin: 0 !important; align-self: end; }
-  #dept-modal-backdrop .dept-workflow-title { align-self: start; }
+
 }
 @media (max-width: 40rem) {
   #dept-modal-backdrop #modal-benefits-list,
@@ -677,6 +633,7 @@
   overflow: visible;
 }
 #dept-modal-backdrop #modal-services-list > .dept-service-item {
+  align-items: flex-start !important;
   border-left: 0 !important;
   border-top: 0 !important;
   border-bottom: 1px solid var(--d-hair) !important;
@@ -724,7 +681,6 @@
 #dept-modal-backdrop .dept-ico .f { fill: #070605; }
 #dept-modal-backdrop .dept-ico-ben { width: 4rem !important; height: 4rem !important; }
 #dept-modal-backdrop .dept-ico-srv { width: 2.6rem !important; height: 2.6rem !important; }
-#dept-modal-backdrop .dept-flow-node .dept-ico { width: 2.9rem; height: 2.9rem; }
 
 /* — Tło okna: pełne, własne (dawne „bg-black/92” nie działało, okno było przezroczyste z rozmyciem strony pod spodem) — */
 #dept-modal-backdrop { background-color: var(--d-page) !important; }
@@ -797,7 +753,6 @@
 
 /* Numery dekoracyjne usunięte: kolejność widać po kresce */
 #dept-modal-backdrop .dept-cell-index,
-#dept-modal-backdrop .dept-workflow-tag { display: none !important; }
 
 /* Skala: słupki rosną do poziomu, świeże pomarańczowe, stygną do złota */
 #dept-modal-backdrop .dept-level .on,
@@ -812,36 +767,13 @@
 #dept-modal-backdrop.motion-on .dept-scale-card:not(.in) > div > :not(svg) { clip-path: inset(0 100% 0 0); }
 #dept-modal-backdrop.motion-on .dept-scale-card.in > div > :not(svg) { animation: deptCut .5s var(--d-ease) .35s backwards; }
 
-/* Proces: kreska postępu nad przerywaną linią, węzły zapalane */
-#dept-modal-backdrop .dept-flow-progress {
-  position: absolute; z-index: 0; pointer-events: none;
-  top: calc(var(--flow-node) / 2);
-  left: calc(var(--flow-node) / 2);
-  right: calc((100% - (var(--dept-steps, 5) - 1) * var(--flow-gap)) / var(--dept-steps, 5) - var(--flow-node) / 2);
-  height: 1px;
-  background: var(--d-gold);
-  transform: scaleX(var(--p, 1));
-  transform-origin: left center;
-}
-#dept-modal-backdrop .dept-workflow-card { position: relative; z-index: 1; }
-#dept-modal-backdrop.motion-on .dept-workflow-card:not(.lit) .dept-flow-node { border-color: var(--d-hair) !important; }
-#dept-modal-backdrop.motion-on .dept-workflow-card:not(.lit) .dept-flow-node .dept-ico { stroke: rgba(250, 203, 125, .35); }
-#dept-modal-backdrop.motion-on .dept-workflow-card:not(.lit) .dept-workflow-title { color: var(--d-faint) !important; }
-#dept-modal-backdrop .dept-workflow-card .dept-workflow-title { transition: color .4s ease; }
-#dept-modal-backdrop .dept-workflow-card.lit .dept-flow-node { border-color: var(--d-gold); }
-
 /* Zdjęcia: cięcie pionowe; dolna belka: linia ArtBar wykreślana */
 #dept-modal-backdrop.motion-on #modal-gallery > :not(.in) { clip-path: inset(100% 0 0 0); }
 #dept-modal-backdrop.motion-on #modal-gallery > .in { animation: deptCutUp .7s var(--d-ease) backwards; }
 #dept-modal-backdrop.motion-on #dept-modal-footer:not(.in)::before { clip-path: inset(0 100% 0 0); }
 #dept-modal-backdrop.motion-on #dept-modal-footer.in::before { transition: clip-path .9s var(--d-ease); clip-path: inset(-50% -2% -50% 0); }
 
-@media (max-width: 64rem) {
-  #dept-modal-backdrop .dept-flow-progress {
-    top: calc(var(--flow-node) / 2); bottom: calc(var(--flow-node) / 2); left: calc(var(--flow-node) / 2); right: auto;
-    width: 1px; height: auto; transform: scaleY(var(--p, 1)); transform-origin: center top;
-  }
-}
+
 @media (max-width: 40rem) {
   #dept-modal-backdrop #modal-benefits-list .dept-frame-body-benefit { grid-template-columns: 3.5rem minmax(0, 1fr); row-gap: .5rem; align-items: start; }
   #dept-modal-backdrop #modal-benefits-list .dept-ico-ben { width: 3.25rem !important; height: 3.25rem !important; grid-row: span 2; }
@@ -883,11 +815,9 @@
 
 /* — Listy z motywem kresek ArtBar — */
 #dept-modal-backdrop .dept-dash { stroke-width: 2px; }
-#dept-modal-backdrop .dept-flow-node .dept-ico.dept-dash { width: 1.6rem; height: .6rem; }
 
-/* Korzyści: tytuł po lewej, opis po prawej, pod wierszem kreski i linia (bez numeracji, bez kwadracików) */
+/* Korzyści: tytuł po lewej, opis po prawej, pod wierszem kreski i linia */
 #dept-modal-backdrop #modal-benefits-list .dept-frame-body-benefit { grid-template-columns: minmax(0, .9fr) minmax(0, 1.7fr) !important; }
-#dept-modal-backdrop #modal-benefits-list .dept-benefit-dot { display: none !important; }
 #dept-modal-backdrop #modal-benefits-list .dept-benefit-header { justify-content: center; text-align: center; }
 #dept-modal-backdrop #modal-benefits-list > .dept-benefit-card { padding: 1.9rem 0 0 !important; }
 #dept-modal-backdrop #modal-benefits-list > .dept-benefit-card::after,
@@ -913,50 +843,24 @@
   #dept-modal-backdrop #modal-benefits-list .dept-benefit-header { justify-content: flex-start; text-align: left; }
 }
 
-/* Usługi: punktator z czterech kresek, linia pod każdą pozycją */
-#dept-modal-backdrop .dept-service-square { display: none !important; }
-#dept-modal-backdrop .dept-srv-bars { display: inline-flex; flex: none; width: 2.1rem; height: 1.25rem; margin: .12rem 1.1rem 0 0; }
-#dept-modal-backdrop .dept-srv-bars .dept-bars { stroke-width: 1.6px; opacity: .7; transition: opacity .3s ease; }
-#dept-modal-backdrop .dept-service-item:hover .dept-bars { opacity: 1; }
-#dept-modal-backdrop #modal-services-list > .dept-service-item { display: flex; align-items: flex-start; padding: .85rem 0 !important; border-bottom: 1px solid var(--d-hair); }
+/* Kwadratowe znaczniki z poprzedniej wersji działów. */
+#dept-modal-backdrop .dept-benefit-dot,
+#dept-modal-backdrop .dept-service-square,
+#dept-modal-backdrop .dept-scale-dot,
+#dept-modal-backdrop .dept-workflow-square {
+  display: inline-block;
+  flex: none;
+  border-radius: 0;
+  background: var(--d-gold);
+  box-shadow: 0 0 8px rgba(250, 203, 125, .35);
+}
+#dept-modal-backdrop .dept-service-square { margin-top: .45em; }
 
-/* Węzły procesu: cztery pionowe kreski zamiast poziomej */
-#dept-modal-backdrop .dept-flow-node .dept-ico.dept-bars { width: 2.1rem; height: 1.3rem; stroke-width: 1.8px; opacity: .9; }
-#dept-modal-backdrop .dept-workflow-card:hover .dept-flow-node .dept-bars { opacity: 1; }
-
-/* Korzyści: układ tabelaryczny z piktogramem, liniami między wierszami i znakiem wodnym z kresek */
+/* Korzyści: tytuł z kwadratowym znacznikiem obok opisu. */
 #dept-modal-backdrop #modal-benefits-list > .dept-benefit-card { position: relative; overflow: hidden; padding: 1.7rem 0 !important; border-bottom: 1px solid var(--d-hair) !important; }
 #dept-modal-backdrop #modal-benefits-list > .dept-benefit-card:first-child { border-top: 1px solid var(--d-hair); }
-#dept-modal-backdrop #modal-benefits-list > .dept-benefit-card:last-child { border-bottom: 1px solid var(--d-hair) !important; }
-#dept-modal-backdrop #modal-benefits-list .dept-benefit-header { justify-content: flex-start; text-align: left; gap: 1.1rem; align-items: center; }
-#dept-modal-backdrop #modal-benefits-list .dept-pk-wrap { flex: none; width: 3.3rem; height: 3.3rem; color: var(--d-gold); filter: drop-shadow(0 0 7px rgba(250, 203, 125, .16)); transition: filter .4s ease, transform .4s ease; }
-#dept-modal-backdrop #modal-benefits-list .dept-pk { display: block; width: 100%; height: 100%; overflow: visible; }
-#dept-modal-backdrop #modal-benefits-list .dept-benefit-card:hover .dept-pk-wrap { filter: drop-shadow(0 0 11px rgba(250, 203, 125, .5)); transform: translateY(-2px); }
+#dept-modal-backdrop #modal-benefits-list .dept-benefit-header { justify-content: flex-start; text-align: left; }
 #dept-modal-backdrop #modal-benefits-list .dept-frame-body-benefit { align-items: center; }
-#dept-modal-backdrop #modal-benefits-list .dept-benefit-desc { padding-right: 6.5rem; }
-#dept-modal-backdrop .dept-wm { position: absolute; right: 0; top: 50%; transform: translateY(-50%); opacity: .08; transition: opacity .5s ease; pointer-events: none; }
-#dept-modal-backdrop .dept-benefit-card:hover .dept-wm { opacity: .38; }
-@media (max-width: 52rem) {
-  #dept-modal-backdrop #modal-benefits-list .dept-benefit-desc { padding-right: 0; }
-  #dept-modal-backdrop .dept-wm { opacity: .06; }
-  #dept-modal-backdrop #modal-benefits-list .dept-pk-wrap { width: 2.7rem; height: 2.7rem; }
-}
-
-#dept-modal-backdrop { --d-pk-bg: #030303; }
-#dept-modal-backdrop #modal-benefits-list .dept-benefit-header { display: flex; }
-#dept-modal-backdrop #modal-benefits-list .dept-pk-wrap { display: block; }
-
-/* Korzyści: większy odstęp piktogramu od tytułu, cienki złoty separator, bez znaku wodnego */
-#dept-modal-backdrop .dept-wm { display: none !important; }
-#dept-modal-backdrop #modal-benefits-list .dept-benefit-desc { padding-right: 0; }
-#dept-modal-backdrop #modal-benefits-list .dept-benefit-header { gap: 1.6rem; }
-#dept-modal-backdrop #modal-benefits-list .dept-pk-wrap { width: 3.4rem; height: 3.4rem; padding-right: 1.5rem; margin-right: 1.5rem; box-sizing: content-box; border-right: 1px solid var(--d-hair-gold); }
-#dept-modal-backdrop #modal-benefits-list .dept-pk-wrap .dept-pk { width: 3.4rem; }
-@media (max-width: 52rem) {
-  #dept-modal-backdrop #modal-benefits-list .dept-benefit-header { gap: 1.2rem; }
-  #dept-modal-backdrop #modal-benefits-list .dept-pk-wrap { width: 2.7rem; height: 2.7rem; padding-right: 1rem; margin-right: 1rem; }
-  #dept-modal-backdrop #modal-benefits-list .dept-pk-wrap .dept-pk { width: 2.7rem; }
-}
 
 /* Wstęp działu: mniejszy odstęp między akapitem z planszą a kolejnymi listami */
 #dept-modal-backdrop #modal-icon-wrap.dept-watermark-symbol {

@@ -2,17 +2,20 @@ import * as THREE from 'three';
 window.THREE = THREE;
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js?v=158';
 
-import { ModelRegistry } from './ModelRegistry.js?v=158';
-import { BarBuilder } from './BarBuilder.js?v=160';
-import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=158';
+import { ModelRegistry } from './ModelRegistry.js?v=165';
+import { BarBuilder } from './BarBuilder.js?v=167';
+import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=166';
 import { LedManager } from './LedManager.js?v=158';
-import { Tour } from './Tour.js?v=163';
+import { Tour } from './Tour.js?v=167';
 import { CalibrationTool } from './CalibrationTool.js?v=158';
-import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=163';
+import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=167';
 import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=159';
-import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=158';
-import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=160';
-import { Wizard } from './Wizard.js?v=163';
+import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=168';
+import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=168';
+import { PRINT_LOGO_MARGIN, PRINT_LOGO_PREVIEW, PRINT_LOGO_PREVIEW_CSS, writePrintDocument } from './PrintBrand.js';
+import { Wizard } from './Wizard.js?v=167';
+
+const LAYOUT_HISTORY_LIMIT = 25;
 
 // Natychmiastowa inicjalizacja wielojęzyczności przy ładowaniu modułu
 initI18n();
@@ -26,6 +29,8 @@ class ArtbarApp {
     constructor() {
         this.container = document.getElementById('viewport-container');
         this.canvas = document.getElementById('three-canvas');
+        this.layoutHistory = [];
+        this.undoLayoutButton = document.getElementById('btn-undo-layout');
 
         // Odczyt bieżącego języka i nasłuchiwanie zmian
         this.currentLang = getCurrentLang();
@@ -56,13 +61,10 @@ class ArtbarApp {
         this.brandingManager = new BrandingManager(this.barBuilder, this.registry);
         this.ledManager = new LedManager(this.barBuilder, this.registry);
 
-        // Automatyczne nakładanie bieżącego brandingu, tła i LED na nowo dodawane moduły
+        // Logo i LED dla nowego modułu. Fronty są przeliczane po zmianie całego układu.
         this.barBuilder.onModuleAdded = (moduleData) => {
             if (this.brandingManager.currentTexture) {
                 this.brandingManager.applyToModule(moduleData, this.brandingManager.currentTexture);
-            }
-            if (this.brandingManager.hasFrontOverrides()) {
-                this.brandingManager.updateFrontPanoramas();
             }
             if (this.ledManager) {
                 this.ledManager.applyToModule(moduleData);
@@ -89,6 +91,7 @@ class ArtbarApp {
             this.brandingManager.cloneLayoutLook(from, to);
             this.ledManager.cloneLayoutLed(from, to);
         };
+        this.barBuilder.onGroupMerge = (groupId, sources) => this.brandingManager.mergeLayoutLooks(groupId, sources);
         this.barBuilder.onGroupsChanged = () => {
             this.ledManager.applyToAll();
             this.requestRender({ shadows: true, lights: true });
@@ -385,31 +388,38 @@ class ArtbarApp {
 
         // Klawisze skrótów
         window.addEventListener('keydown', (e) => {
-            if (e.key === 'Shift') {
+            if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+                if (e.target.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])') ||
+                    document.querySelector('.modal-overlay.visible') || this.touchDrag) return;
+                if (this.layoutHistory.length) {
+                    e.preventDefault();
+                    this.undoLayoutEdit();
+                }
+            } else if (e.key === 'Shift') {
                 this.barBuilder.setShiftModifier(true);
                 this.requestRender();
             } else if (e.key === 'r' || e.key === 'R') {
                 if (this.barBuilder.ghostModule) {
                     this.barBuilder.rotateGhost();
                 } else if (e.shiftKey) {
-                    if (this.barBuilder.rotateSelectedGroup() > 0) {
+                    if (this.editLayout(() => this.barBuilder.rotateSelectedGroup()) > 0) {
                         this.tour?.onAction('module_rotated', { mode: this.barBuilder.selectionMode });
                     }
                 } else {
-                    if (this.barBuilder.rotateSelected()) {
+                    if (this.editLayout(() => this.barBuilder.rotateSelected())) {
                         this.tour?.onAction('module_rotated', { mode: this.barBuilder.selectionMode });
                     }
                 }
                 this.requestRender({ shadows: true, lights: true });
             } else if (e.key === 'Delete' || e.key === 'Backspace') {
                 if (e.shiftKey) {
-                    const count = this.barBuilder.removeSelectedGroup();
+                    const count = this.editLayout(() => this.barBuilder.removeSelectedGroup());
                     this.hideRadialMenu();
                     if (count > 0) {
                         this.showToast(count > 1 ? t('toast_module_all_removed', { count }) : t('toast_module_removed'));
                     }
                 } else {
-                    this.barBuilder.removeSelected();
+                    this.editLayout(() => this.barBuilder.removeSelected());
                     this.hideRadialMenu();
                     this.showToast(t('toast_module_removed'));
                 }
@@ -669,6 +679,7 @@ class ArtbarApp {
             startFloor: hitFloor.clone(),
             startGhostPos,
             startPositions,
+            layoutBefore: isSelected ? this.captureLayoutEdit() : null,
             moved: false,
             holdStepped: false,
             maxScreenDist: 0,
@@ -757,7 +768,7 @@ class ArtbarApp {
     }
 
     commitPlacement() {
-        if (!this.barBuilder.placeGhost()) return;
+        if (!this.editLayout(() => this.barBuilder.placeGhost())) return;
         const sync = this.barBuilder.lastSync;
         this.showToast(sync && sync.joined ? t('toast_layout_joined', { count: sync.joined }) : t('toast_module_placed'));
     }
@@ -809,11 +820,16 @@ class ArtbarApp {
         this.onMouseMove(e);
     }
 
-    onPointerCancel(e) {
+    onPointerCancel(e, finishMove = true) {
         this.touchPointers.delete(e.pointerId);
         if (this.touchDrag?.pointerId === e.pointerId) {
+            const drag = this.touchDrag;
             this.stopArrowHold();
             this.touchDrag = null;
+            if (finishMove && drag.layoutBefore) {
+                this.barBuilder.finishSelectedMove();
+                this.rememberLayoutEdit(drag.layoutBefore);
+            }
             this.barBuilder.setActiveMoveArrow(null);
             this.canvas.style.cursor = '';
             this.requestRender();
@@ -837,14 +853,23 @@ class ArtbarApp {
             this.touchPointers.add(e.pointerId);
             if (this.touchPointers.size > 1) {
                 this.stopArrowHold();
-                if (this.touchDrag && (!this.touchDrag.moved || (performance.now() - this.touchDrag.startedAt < 180 && this.touchDrag.maxScreenDist < 24))) {
-                    if (this.touchDrag.kind === 'ghost' && this.touchDrag.startGhostPos) {
-                        this.barBuilder.updateGhost(this.touchDrag.startGhostPos, false);
+                const drag = this.touchDrag;
+                const accidentalMove = drag && (!drag.moved || (performance.now() - drag.startedAt < 180 && drag.maxScreenDist < 24));
+                if (accidentalMove) {
+                    if (drag.kind === 'ghost' && drag.startGhostPos) {
+                        this.barBuilder.updateGhost(drag.startGhostPos, false);
                         this.syncTouchPlacementSnapState();
-                    } else if (this.touchDrag.kind === 'selected' && this.touchDrag.startPositions) {
-                        this.barBuilder.moveSelectedTo(this.touchDrag.startPositions, new THREE.Vector3(0, 0, 0), { snap: 0.001, allowSocketSnap: false });
-                        this.requestRender({ shadows: true, lights: true });
+                    } else if (drag.layoutBefore) {
+                        const selected = this.barBuilder.selectedModule;
+                        const mode = this.barBuilder.selectionMode;
+                        this.barBuilder.batchSceneChanges(() => {
+                            this.barBuilder.restoreLayout(drag.layoutBefore.layout);
+                            if (selected) this.barBuilder.selectModule(selected, mode);
+                        });
                     }
+                } else if (drag?.layoutBefore) {
+                    this.barBuilder.finishSelectedMove();
+                    this.rememberLayoutEdit(drag.layoutBefore);
                 }
                 this.touchDrag = null;
                 this.barBuilder.setActiveMoveArrow(null);
@@ -882,7 +907,7 @@ class ArtbarApp {
         else if (e.pointerType === 'mouse' && performance.now() - (this.lastTouchTime || 0) < 600) return;
         const press = this.pointerDownPos;
         const activeDrag = (this.touchDrag?.pointerId === e.pointerId) ? this.touchDrag : null;
-        this.onPointerCancel(e);
+        this.onPointerCancel(e, false);
 
         if (activeDrag && activeDrag.mode === 'axis') {
             if (activeDrag.kind === 'ghost') {
@@ -900,6 +925,7 @@ class ArtbarApp {
                     setTimeout(() => { if (!this.touchDrag) { this.barBuilder.setActiveMoveArrow(null); this.requestRender(); } }, 120);
                 }
                 this.barBuilder.finishSelectedMove();
+                this.rememberLayoutEdit(activeDrag.layoutBefore);
                 this.requestRender({ shadows: true, lights: true });
                 this.tour?.onAction('arrow_move', { mode: this.barBuilder.selectionMode });
             }
@@ -1161,13 +1187,13 @@ class ArtbarApp {
         if (!item) return;
 
         if (item.action === 'rotate') {
-            if (this.barBuilder.rotateSelected()) {
+            if (this.editLayout(() => this.barBuilder.rotateSelected())) {
                 this.tour?.onAction('module_rotated', { mode: this.barBuilder.selectionMode });
             }
             return;
         }
         if (item.action === 'delete') {
-            this.barBuilder.removeSelected();
+            this.editLayout(() => this.barBuilder.removeSelected());
             return;
         }
 
@@ -1176,7 +1202,7 @@ class ArtbarApp {
         if (this.activeSocketClickContext) {
             // Dołączenie do konkretnej kropki (gniazda)
             const { parentModule, socketDef } = this.activeSocketClickContext;
-            const newMod = this.barBuilder.attachModuleToSocket(parentModule, socketDef, modelKey);
+            const newMod = this.editLayout(() => this.barBuilder.attachModuleToSocket(parentModule, socketDef, modelKey));
             this.showToast(t('toast_module_snapped'));
             if (newMod) this.tour?.onAction('single_module_placed', { via: 'socket' });
         } else {
@@ -1203,6 +1229,64 @@ class ArtbarApp {
     }
 
     /** Odcisk stanu projektu (moduły + grafika + LED) do wykrywania niezapisanych zmian. */
+    captureLayoutEdit() {
+        const branding = this.brandingManager;
+        const led = this.ledManager;
+        const styleMaps = [
+            branding.moduleGraphics, branding.cornerGraphics, branding.moduleColors,
+            branding.layoutLooks, branding.subgroupLooks,
+            led.moduleLeds, led.layoutLeds, led.subgroupLeds
+        ];
+        return {
+            layout: this.barBuilder.captureLayout(),
+            styles: styleMaps.map(map => ({ map, entries: new Map(map) }))
+        };
+    }
+
+    editLayout(edit) {
+        const before = this.captureLayoutEdit();
+        const result = edit();
+        this.rememberLayoutEdit(before);
+        return result;
+    }
+
+    rememberLayoutEdit(before) {
+        if (!before || JSON.stringify(before.layout) === JSON.stringify(this.barBuilder.captureLayout())) return;
+        const styles = before.styles.flatMap(({ map, entries }) =>
+            [...new Set([...entries.keys(), ...map.keys()])].flatMap(key => {
+                const previous = entries.get(key);
+                const next = map.get(key);
+                return previous === next ? [] : [{ map, key, previous, next }];
+            })
+        );
+        this.layoutHistory.push({ layout: before.layout, styles });
+        if (this.layoutHistory.length > LAYOUT_HISTORY_LIMIT) this.layoutHistory.shift();
+        this.undoLayoutButton.disabled = false;
+    }
+
+    undoLayoutEdit() {
+        if (this.touchDrag) return;
+        const step = this.layoutHistory.pop();
+        if (!step) return;
+        this.hideContextMenu();
+        this.hideRadialMenu();
+        this.barBuilder.batchSceneChanges(() => {
+            this.barBuilder.cancelGhost();
+            this.barBuilder.restoreLayout(step.layout);
+            // Przywróć ustawienia zmienione przez ruch, zachowując późniejszą ręczną edycję.
+            for (const { map, key, previous, next } of step.styles) {
+                if (map.get(key) !== next) continue;
+                if (previous === undefined) map.delete(key);
+                else map.set(key, previous);
+            }
+            this.ledManager.applyToAll();
+            // Ostatni zapis wyglądu mógł zostać usunięty podczas cofania połączenia.
+            if (!this.brandingManager.hasFrontOverrides()) this.brandingManager.updateFrontPanoramas();
+        });
+        this.undoLayoutButton.disabled = this.layoutHistory.length === 0;
+        this.showToast(t('toast_layout_undone'));
+    }
+
     projectSignature() {
         try {
             const p = this.barBuilder.exportProject(null, this.brandingManager.getSettings(), this.ledManager.getSettings());
@@ -1317,7 +1401,7 @@ class ArtbarApp {
 
         document.getElementById('radial-btn-rotate')?.addEventListener('click', (e) => {
             e.stopPropagation();
-            if (this.barBuilder.rotateSelected()) {
+            if (this.editLayout(() => this.barBuilder.rotateSelected())) {
                 this.tour?.onAction('module_rotated', { mode: this.barBuilder.selectionMode });
             }
             this.showToast(t('toast_rotated'));
@@ -1325,7 +1409,7 @@ class ArtbarApp {
 
         document.getElementById('radial-btn-rotate-all')?.addEventListener('click', (e) => {
             e.stopPropagation();
-            const count = this.barBuilder.rotateSelectedGroup();
+            const count = this.editLayout(() => this.barBuilder.rotateSelectedGroup());
             if (count > 0) {
                 this.tour?.onAction('module_rotated', { mode: this.barBuilder.selectionMode });
                 this.showToast(t('toast_rotated_all', { count }));
@@ -1348,23 +1432,25 @@ class ArtbarApp {
 
         document.getElementById('radial-btn-delete')?.addEventListener('click', (e) => {
             e.stopPropagation();
-            this.barBuilder.removeSelected();
+            this.editLayout(() => this.barBuilder.removeSelected());
             this.hideRadialMenu();
             this.showToast(t('toast_module_removed'));
         });
 
         document.getElementById('radial-btn-delete-all')?.addEventListener('click', (e) => {
             e.stopPropagation();
-            const count = this.barBuilder.removeSelectedGroup();
+            const count = this.editLayout(() => this.barBuilder.removeSelectedGroup());
             this.hideRadialMenu();
             if (count > 0) {
                 this.showToast(count > 1 ? t('toast_module_all_removed', { count }) : t('toast_module_removed'));
             }
         });
 
+        this.undoLayoutButton.addEventListener('click', () => this.undoLayoutEdit());
+
         document.getElementById('btn-clear-scene').addEventListener('click', () => {
             if (confirm(t('confirm_clear_scene'))) {
-                this.barBuilder.clearScene();
+                this.editLayout(() => this.barBuilder.clearScene());
                 this.showToast(t('toast_scene_cleared'));
             }
         });
@@ -1423,6 +1509,8 @@ class ArtbarApp {
                 try {
                     const projectData = JSON.parse(event.target.result);
                     const imported = this.barBuilder.importProject(projectData);
+                    this.layoutHistory.length = 0;
+                    this.undoLayoutButton.disabled = true;
                     const savedBitmap = (typeof imported === 'string') ? imported : imported?.brandingDataUrl;
                     const savedSettings = (typeof imported === 'object') ? imported?.brandingSettings : null;
                     const savedLedSettings = (typeof imported === 'object') ? imported?.ledSettings : null;
@@ -1629,16 +1717,42 @@ class ArtbarApp {
         });
 
         const propFileInput = document.getElementById('prop-graphic-file-input');
+        let pendingGraphicScope;
+        const openGraphicPicker = (scope) => {
+            if (!propFileInput) return;
+            pendingGraphicScope = scope;
+            propFileInput.value = '';
+            propFileInput.click();
+        };
         document.getElementById('btn-prop-upload-graphic')?.addEventListener('click', () => {
-            if (propFileInput) {
-                propFileInput.value = '';
-                propFileInput.click();
+            openGraphicPicker(this.getActivePropertyScope());
+        });
+        document.getElementById('prop-corner-sides')?.addEventListener('click', (e) => {
+            const button = e.target.closest('button');
+            const row = button?.closest('[data-corner-side]');
+            if (!row) return;
+            const scope = this.getActivePropertyScope();
+            if (scope.mode !== 'single' || !scope.moduleData?.modelKey.startsWith('BAR_CORNER')) return;
+            const side = Number(row.dataset.cornerSide);
+            if (button.hasAttribute('data-corner-reset')) {
+                this.brandingManager.resetCornerSideGraphic(scope.moduleData, side);
+                row.querySelector('[data-corner-upload]').focus();
+                return;
             }
+            openGraphicPicker({ ...scope, cornerSide: side });
         });
         propFileInput?.addEventListener('change', (e) => {
             const file = e.target.files && e.target.files[0];
+            const scope = pendingGraphicScope || this.getActivePropertyScope();
+            pendingGraphicScope = null;
             if (!file) return;
-            const scope = this.getActivePropertyScope();
+            if (scope.cornerSide != null) {
+                this.brandingManager.setCornerSideGraphic(scope.moduleData, scope.cornerSide, { file }, () => {
+                    this.showToast(t('toast_module_graphic_loaded'));
+                    this.tour?.onAction('branding_changed', { source: 'upload' });
+                }, () => this.showToast(t('corner_graphic_load_error')));
+                return;
+            }
             this.brandingManager.applyUploadedFileToScope(file, scope, () => {
                 this.syncPropertiesUI();
                 this.showToast(t('toast_pano_custom_loaded'));
@@ -2259,27 +2373,25 @@ class ArtbarApp {
                 window.print();
                 return;
             }
-            printWin.document.write(`<!DOCTYPE html>
+            writePrintDocument(printWin, `<!DOCTYPE html>
 <html lang="${isEn ? 'en' : 'pl'}">
 <head>
 <meta charset="UTF-8">
 <title>ArtBar Solutions - ${isEn ? 'Bar 3D Specification' : 'Specyfikacja Baru 3D'}</title>
 <style>
-  @page { size: A4 portrait; margin: 14mm 12mm; }
+  @page { size: A4 portrait; margin: 24mm 12mm 14mm; @top-left { ${PRINT_LOGO_MARGIN} } }
   @page sheet { size: A4 landscape; margin: 0; }
   body { font-family: Arial, sans-serif; color: #111; margin: 0; line-height: 1.45; font-size: 13px; }
   .views { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
   .views figure { margin: 0; } .views img { width: 100%; display: block; border-radius: 6px; background: #0a0a0a; }
   .views figcaption { font-size: 10px; color: #666; margin-top: 3px; text-align: center; }
   .sheets { page: sheet; break-before: page; }
-  .sheets svg { width: 297mm; height: 210mm; display: block; break-after: page; }
-  .sheets svg:last-child { break-after: auto; }
+  .sheets .tech-drawing-svg { width: 297mm; height: 210mm; display: block; break-inside: avoid; }
+  .sheets .tech-drawing-svg + .tech-drawing-svg { break-before: page; }
   .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #c39f65; padding-bottom: 10px; margin-bottom: 18px; }
-  .brand { font-size: 20px; font-weight: 700; letter-spacing: 1px; color: #111; }
-  .brand span { color: #b58938; }
-  .date { font-size: 12px; color: #666; }
+  .date { margin-left: auto; font-size: 12px; color: #666; }
   h1 { font-size: 17px; margin: 0 0 14px; text-transform: uppercase; letter-spacing: 0.5px; }
-  h2 { font-size: 12px; margin: 18px 0 6px; text-transform: uppercase; letter-spacing: 1px; color: #8c6723; border-bottom: 1px solid #e2d3b5; padding-bottom: 4px; }
+  h2 { font-size: 12px; margin: 18px 0 6px; text-transform: uppercase; letter-spacing: 1px; color: #8c6723; border-bottom: 1px solid #e2d3b5; padding-bottom: 4px; break-after: avoid; }
   .preview { width: 100%; max-height: 280px; object-fit: contain; background: #0a0a0a; border-radius: 8px; margin-bottom: 14px; }
   table { width: 100%; border-collapse: collapse; margin-top: 4px; }
   th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #ececec; font-size: 13px; vertical-align: top; }
@@ -2288,11 +2400,13 @@ class ArtbarApp {
   .notes-box { background: #fafafa; border: 1px solid #e5e5e5; border-radius: 6px; padding: 8px 12px; margin-top: 6px; white-space: pre-wrap; }
   .footer { margin-top: 24px; font-size: 11px; color: #777; border-top: 1px solid #eee; padding-top: 8px; }
   ${PRINT_SPEC_PRINT_CSS}
+  ${PRINT_LOGO_PREVIEW_CSS}
 </style>
+<script>window.addEventListener('load', () => window.print(), { once: true });<\/script>
 </head>
 <body>
   <div class="header">
-    <div class="brand">ART<span>BAR</span> SOLUTIONS</div>
+    ${PRINT_LOGO_PREVIEW}
     <div class="date">${dateStr}</div>
   </div>
   <h1>${isEn ? '3D Bar Project Specification' : 'Specyfikacja techniczna projektu baru 3D'}</h1>
@@ -2340,9 +2454,7 @@ class ArtbarApp {
   ${sheetsSvg ? `<div class="sheets">${sheetsSvg}</div>` : ''}
 </body>
 </html>`);
-            printWin.document.close();
             printWin.focus();
-            setTimeout(() => { printWin.print(); }, 250);
         });
 
         // Obsługa przycisku [ Dodaj plik ] dla własnej grafiki w formularzu wyceny
@@ -2703,6 +2815,27 @@ class ArtbarApp {
         const gState = bm.getScopeState(scope);
         const noFrontSingle = scope.mode === 'single' && mod && !bm.canHoldModuleGraphic(mod);
         if (gfxSection) gfxSection.hidden = !!noFrontSingle;
+        const cornerSides = document.getElementById('prop-corner-sides');
+        const singleCorner = scope.mode === 'single' && mod.modelKey.startsWith('BAR_CORNER');
+        const uploadGraphic = document.getElementById('btn-prop-upload-graphic');
+        if (uploadGraphic) {
+            uploadGraphic.textContent = t(singleCorner ? 'corner_graphic_upload_both' : 'corner_graphic_upload_default');
+        }
+        if (cornerSides) {
+            cornerSides.hidden = !singleCorner;
+            if (singleCorner) {
+                cornerSides.querySelectorAll('[data-corner-side]').forEach(row => {
+                    const side = Number(row.dataset.cornerSide);
+                    const { source, graphic } = bm.getCornerSideState(mod, side);
+                    row.querySelector('[data-corner-status]').textContent = t(`corner_graphic_status_${source}`, {
+                        name: graphic?.name || t('module_own_graphic_custom')
+                    });
+                    const reset = row.querySelector('[data-corner-reset]');
+                    reset.hidden = source !== 'own';
+                    reset.setAttribute('aria-label', t('corner_graphic_reset_side', { n: side + 1 }));
+                });
+            }
+        }
 
         const thumbEl = document.getElementById('prop-catalog-thumb');
         const swatchEl = document.getElementById('prop-catalog-swatch');

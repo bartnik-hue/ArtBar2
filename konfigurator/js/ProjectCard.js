@@ -3,7 +3,8 @@
  * Zawiera: widoki 3D baru (bez siatki, uchwytów i podglądu), zestawienie, wymiary grafik i rysunek techniczny.
  */
 import * as THREE from 'three';
-import { buildTechDrawingSVG } from './TechDrawing.js?v=158';
+import { buildTechDrawingSVG } from './TechDrawing.js?v=168';
+import { PRINT_LOGO_MARGIN, PRINT_LOGO_PREVIEW, PRINT_LOGO_PREVIEW_CSS, writePrintDocument } from './PrintBrand.js';
 import { computePrintSpec, renderPrintSpecHTML } from './PrintSpec.js?v=159';
 
 const VIEW_DIRS = [
@@ -97,8 +98,7 @@ export const CARD_CSS = `
   * { box-sizing: border-box; }
   body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 12px; line-height: 1.45; background: #fff; }
   .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #c39f65; padding-bottom: 6px; margin-bottom: 8px; }
-  .brand { font-size: 19px; font-weight: 700; letter-spacing: 1px; } .brand span { color: #b58938; }
-  .meta { text-align: right; font-size: 11px; color: #666; }
+  .meta { margin-left: auto; text-align: right; font-size: 11px; color: #666; }
   h1 { margin: 0 0 2px; font-size: 15px; text-transform: uppercase; letter-spacing: .5px; }
   h2 { font-size: 11px; margin: 12px 0 5px; text-transform: uppercase; letter-spacing: 1px; color: #8c6723; border-bottom: 1px solid #e2d3b5; padding-bottom: 3px; }
   .views { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -144,15 +144,16 @@ export function buildProjectCardHtml(app, views) {
     return `<!DOCTYPE html><html lang="${en ? 'en' : 'pl'}"><head><meta charset="utf-8"><title>${title}</title>
 <style>
 @page { size: A4 landscape; margin: 0; }
+@page card { size: A4 landscape; margin: 24mm 0 0; @top-left { ${PRINT_LOGO_MARGIN} margin-left: 12mm; } }
 ${CARD_CSS}
-.page { width: 297mm; padding: 8mm 12mm 5mm; break-after: page; }
-svg { width: 297mm; height: 210mm; display: block; break-after: page; }
-svg:last-child { break-after: auto; }
+${PRINT_LOGO_PREVIEW_CSS}
+.page { page: card; width: 297mm; padding: 8mm 12mm 5mm; }
+.tech-drawing-svg { width: 297mm; height: 210mm; display: block; break-before: page; break-inside: avoid; }
 .print-actions { padding: 12px 16px; }
 .print-actions button { padding: 8px 14px; cursor: pointer; }
 @media screen {
   .page { width: min(100%, 297mm); }
-  svg { width: min(100%, 297mm); height: auto; }
+  .tech-drawing-svg { width: min(100%, 297mm); height: auto; }
 }
 @media screen and (max-width: 560px) {
   .page { padding: 8px 16px 16px; }
@@ -169,7 +170,7 @@ svg:last-child { break-after: auto; }
 </head><body>
 <div class="print-actions"><button type="button" onclick="window.print()">${en ? 'Print / save PDF' : 'Drukuj / zapisz PDF'}</button></div>
 <section class="page">
-  <div class="head"><div class="brand">ART<span>BAR</span> SOLUTIONS</div>
+  <div class="head">${PRINT_LOGO_PREVIEW}
     <div class="meta"><h1>${en ? 'Project card' : 'Karta projektu'}</h1>${date}</div></div>
   <div class="views">${viewsHtml}</div>
   <div class="cols">
@@ -189,8 +190,7 @@ export function openProjectCard(app) {
     if (!win) { app.showToast?.(app.currentLang === 'en' ? 'Allow pop-ups to print the project card.' : 'Zezwól na wyskakujące okna, aby wydrukować kartę projektu.'); return false; }
     try {
         const views = captureCleanViews(app);
-        win.document.write(buildProjectCardHtml(app, views));
-        win.document.close();
+        writePrintDocument(win, buildProjectCardHtml(app, views));
         return true;
     } catch (err) {
         win.close();

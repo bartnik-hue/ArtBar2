@@ -78,3 +78,24 @@ filmButton?.addEventListener("click", () => {
   filmButton.replaceWith(player);
   player.focus();
 }, { once: true });
+
+document.querySelectorAll(".event-video > video[controls]").forEach((video) => {
+  const button = document.createElement("button");
+  const title = video.getAttribute("aria-label")?.replace(/^Film – /, "film – ");
+  button.type = "button";
+  button.className = "event-video-play";
+  button.setAttribute("aria-label", title ? `Odtwórz ${title}` : "Odtwórz film");
+  button.innerHTML = '<span><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M8 4.5 21 12 8 19.5z"/></svg></span>';
+
+  button.addEventListener("click", () => {
+    video.controls = true;
+    button.hidden = true;
+    video.focus({ preventScroll: true });
+    video.play().catch(() => {
+      // The native controls remain available if playback cannot start.
+    });
+  }, { once: true });
+
+  video.controls = false;
+  video.after(button);
+});

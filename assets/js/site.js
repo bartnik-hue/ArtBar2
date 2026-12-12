@@ -1630,34 +1630,6 @@
       return `<div class="dept-frame-line flex w-full pointer-events-none overflow-visible">${stretch(base)}<svg class="shrink-0 overflow-visible" width="${groupW}" height="${H}" viewBox="0 0 ${groupW} ${H}" fill="none">${bars}</svg></div>`;
     }
 
-    // Piktogramy korzyści (wersja liniowa płaska), wg działu i kolejności korzyści
-    const DEPT_PIKTO = {"pencil": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20.2 52.2L44.2 28.2L35.8 19.8L11.8 43.8z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M10 54L14 42 22 50z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M36 28l8 8\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M40 24l6-6a4 4 0 0 1 6 0l2 2a4 4 0 0 1 0 6l-6 6\" fill=\"none\" stroke=\"currentColor\"/></svg>", "shield": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M32 5L11 13v16c0 14 9 23 21 29 12-6 21-15 21-29V13z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M22 33l8 8 14-16\" fill=\"none\" stroke=\"currentColor\"/></svg>", "fingerprint": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 46c0-14 6-24 14-24s14 10 14 24\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M25 52c-2-8-2-14 0-20 2-5 5-7 7-7s5 3 6 8c1 6 1 14-1 22\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M32 54c-2-6-2-12-1-17\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M12 40c0-18 9-30 20-30s20 12 20 30\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M52 44c0 4-1 8-2 10\" fill=\"none\" stroke=\"currentColor\"/></svg>", "link": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M16 22h12a10 10 0 0 1 10 10v0a10 10 0 0 1 -10 10h-12a10 10 0 0 1 -10 -10v0a10 10 0 0 1 10 -10z\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M36 22h12a10 10 0 0 1 10 10v0a10 10 0 0 1 -10 10h-12a10 10 0 0 1 -10 -10v0a10 10 0 0 1 10 -10z\" fill=\"none\" stroke=\"currentColor\"/></svg>", "person": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10 58c0-13 9-21 22-21s22 8 22 21z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M22 21a10 10 0 1 0 20 0a10 10 0 1 0 -20 0z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M23 49l6 6 11-11\" fill=\"none\" stroke=\"currentColor\"/></svg>", "arrows4": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M32 32L52 12M52.0 12.0L43.0 12.8M52.0 12.0L51.2 21.0\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M32 32L12 12M12.0 12.0L12.8 21.0M12.0 12.0L21.0 12.8\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M32 32L12 52M12.0 52.0L21.0 51.2M12.0 52.0L12.8 43.0\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M32 32L52 52M52.0 52.0L51.2 43.0M52.0 52.0L43.0 51.2\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M27 32a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/></svg>", "stopwatch": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M26 6h12M32 6v8\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M10 37a22 22 0 1 0 44 0a22 22 0 1 0 -44 0z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M32 37V24M32 37l9 7\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M50 14l4 4\" fill=\"none\" stroke=\"currentColor\"/></svg>", "glass": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M32 34v20M21 54h22\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M9 11h46L32 34z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M32 14.5L33.95 19.05L38.5 21L33.95 22.95L32 27.5L30.05 22.95L25.5 21L30.05 19.05z\" fill=\"none\" stroke=\"currentColor\"/></svg>", "gear": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M50.8 29.0L57.9 29.3L57.9 34.7L50.8 35.0L47.4 43.2L52.2 48.4L48.4 52.2L43.2 47.4L35.0 50.8L34.7 57.9L29.3 57.9L29.0 50.8L20.8 47.4L15.6 52.2L11.8 48.4L16.6 43.2L13.2 35.0L6.1 34.7L6.1 29.3L13.2 29.0L16.6 20.8L11.8 15.6L15.6 11.8L20.8 16.6L29.0 13.2L29.3 6.1L34.7 6.1L35.0 13.2L43.2 16.6L48.4 11.8L52.2 15.6L47.4 20.8z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M24 32a8 8 0 1 0 16 0a8 8 0 1 0 -16 0z\" fill=\"none\" stroke=\"currentColor\"/></svg>", "hub": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M32 32L14 16M32 32L50 16M32 32L32 55\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M8 16a6 6 0 1 0 12 0a6 6 0 1 0 -12 0z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M44 16a6 6 0 1 0 12 0a6 6 0 1 0 -12 0z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M26 55a6 6 0 1 0 12 0a6 6 0 1 0 -12 0z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M22 32a10 10 0 1 0 20 0a10 10 0 1 0 -20 0z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M28.5 32a3.5 3.5 0 1 0 7.0 0a3.5 3.5 0 1 0 -7.0 0z\" fill=\"none\" stroke=\"currentColor\"/></svg>", "chart": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 36h11a1 1 0 0 1 1 1v18a1 1 0 0 1 -1 1h-11a1 1 0 0 1 -1 -1v-18a1 1 0 0 1 1 -1z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M26 24h11a1 1 0 0 1 1 1v30a1 1 0 0 1 -1 1h-11a1 1 0 0 1 -1 -1v-30a1 1 0 0 1 1 -1z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M43 10h11a1 1 0 0 1 1 1v44a1 1 0 0 1 -1 1h-11a1 1 0 0 1 -1 -1v-44a1 1 0 0 1 1 -1z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M5 59h54\" fill=\"none\" stroke=\"currentColor\"/></svg>", "truck": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 15h31a2 2 0 0 1 2 2v23a2 2 0 0 1 -2 2h-31a2 2 0 0 1 -2 -2v-23a2 2 0 0 1 2 -2z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M38 24h11l11 10v8H38z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M11.5 46a5.5 5.5 0 1 0 11.0 0a5.5 5.5 0 1 0 -11.0 0z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M15 46a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M42.5 46a5.5 5.5 0 1 0 11.0 0a5.5 5.5 0 1 0 -11.0 0z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M46 46a2 2 0 1 0 4 0a2 2 0 1 0 -4 0z\" fill=\"none\" stroke=\"currentColor\"/></svg>", "calendar": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 6v12M44 6v12\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M12 12h40a4 4 0 0 1 4 4v36a4 4 0 0 1 -4 4h-40a4 4 0 0 1 -4 -4v-36a4 4 0 0 1 4 -4z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M8 26h48M21 41l7 7 15-15\" fill=\"none\" stroke=\"currentColor\"/></svg>", "leaf": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10 54C10 28 28 10 55 9c0 27-17 45-45 45z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M12 52L42 22\" fill=\"none\" stroke=\"currentColor\"/></svg>", "coinarrow": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 24a17 17 0 1 0 34 0a17 17 0 1 0 -34 0z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M15 24a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M48 28v26M39 45l9 10 9-10\" fill=\"none\" stroke=\"currentColor\"/></svg>", "clock": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 32a26 26 0 1 0 52 0a26 26 0 1 0 -52 0z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M32 16v16l11 7\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M29.5 32a2.5 2.5 0 1 0 5.0 0a2.5 2.5 0 1 0 -5.0 0z\" fill=\"none\" stroke=\"currentColor\"/></svg>", "pin": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M32 5a19 19 0 0 0-19 19c0 15 19 35 19 35s19-20 19-35A19 19 0 0 0 32 5z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M25 24a7 7 0 1 0 14 0a7 7 0 1 0 -14 0z\" fill=\"none\" stroke=\"currentColor\"/></svg>", "headset": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 38v-6a20 20 0 0 1 40 0v6\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M11 34h3a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-3a4 4 0 0 1 -4 -4v-10a4 4 0 0 1 4 -4z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M50 34h3a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-3a4 4 0 0 1 -4 -4v-10a4 4 0 0 1 4 -4z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M52 52v1a6 6 0 0 1-6 6H36\" fill=\"none\" stroke=\"currentColor\"/></svg>", "umbrella": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M32 10V5\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M32 33v19a5 5 0 0 1-10 0\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M8 34A24 24 0 0 1 56 34Q50 28 44 34Q38 28 32 34Q26 28 20 34Q14 28 8 34z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/></svg>", "eye": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 32C14 14 50 14 61 32C50 50 14 50 3 32z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M21 32a11 11 0 1 0 22 0a11 11 0 1 0 -22 0z\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M27.5 32a4.5 4.5 0 1 0 9.0 0a4.5 4.5 0 1 0 -9.0 0z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/></svg>", "people": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M2 52c0-9 4-14 11-14 3 0 5 1 7 2v12z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M62 52c0-9-4-14-11-14-3 0-5 1-7 2v12z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M7 28a6 6 0 1 0 12 0a6 6 0 1 0 -12 0z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M45 28a6 6 0 1 0 12 0a6 6 0 1 0 -12 0z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M18 56c0-12 5-19 14-19s14 7 14 19z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M24 22a8 8 0 1 0 16 0a8 8 0 1 0 -16 0z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/></svg>", "cycle": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M13.2 25.2A20 20 0 0 1 49.3 22.0M49.3 22.0L49.6 14.0M49.3 22.0L42.3 18.2\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M50.8 38.8A20 20 0 0 1 14.7 42.0M14.7 42.0L14.4 50.0M14.7 42.0L21.7 45.8\" fill=\"none\" stroke=\"currentColor\"/></svg>", "medal": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M16 4h11l6 20-9 4z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M48 4H37l-6 20 9 4z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M14 40a18 18 0 1 0 36 0a18 18 0 1 0 -36 0z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M32 31L34.7 37.3L41 40L34.7 42.7L32 49L29.3 42.7L23 40L29.3 37.3z\" fill=\"none\" stroke=\"currentColor\"/></svg>", "thermo": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M24 38V13a8 8 0 0 1 16 0v25a13 13 0 1 1-16 0z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M32 18v26\" fill=\"none\" stroke=\"currentColor\"/><path d=\"M27 46a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z\" fill=\"none\" stroke=\"currentColor\"/></svg>", "checklist": "<svg class=\"dept-pk\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 64 64\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M16 8h32a4 4 0 0 1 4 4v42a4 4 0 0 1 -4 4h-32a4 4 0 0 1 -4 -4v-42a4 4 0 0 1 4 -4z\" fill=\"var(--d-pk-bg,#0A0A0A)\" stroke=\"currentColor\"/><path d=\"M20 23l3 3 6-7M33 23h11M20 37l3 3 6-7M33 37h11M20 49h5M33 49h11\" fill=\"none\" stroke=\"currentColor\"/></svg>"};
-    const DEPT_BENEFIT_ICONS = {
-      'art': ["pencil", "shield", "fingerprint", "link", "person"],
-      'bar': ["arrows4", "stopwatch", "glass", "gear", "hub"],
-      'produkcja': ["hub", "chart", "truck", "calendar", "person", "leaf"],
-      'logistyka': ["coinarrow", "clock", "pin", "truck", "headset"],
-      'namioty': ["umbrella", "eye", "arrows4", "people", "stopwatch"],
-      'fabryka-lodu': ["cycle", "medal", "thermo", "checklist", "chart", "hub"]
-    };
-    function deptPk(id, i) {
-      const k = (DEPT_BENEFIT_ICONS[id] || [])[i];
-      return k && DEPT_PIKTO[k] ? '<span class="dept-pk-wrap">' + DEPT_PIKTO[k] + '</span>' : '';
-    }
-    // Znak wodny z czterech kresek po prawej stronie wiersza korzyści
-    function deptWm() {
-      const hs = [64, 48, 30, 14];
-      return '<svg class="dept-wm" width="90" height="70" viewBox="0 0 90 70" fill="none" aria-hidden="true" focusable="false">' + hs.map((h, i) => '<line x1="' + (10 + 24 * i) + '" y1="68" x2="' + (10 + 24 * i) + '" y2="' + (68 - h) + '" stroke="#FACB7D" stroke-width="2" stroke-linecap="square"/>').join('') + '</svg>';
-    }
-    // Ozdobniki list (motyw kresek ArtBar): podziałka pod wierszem korzyści, miniaturowa podziałka jako punktator usług, kreska w węźle procesu.
-    function deptDash(kind) {
-      return '<svg class="dept-ico dept-dash dept-dash-' + kind + '" viewBox="0 0 24 8" fill="none" stroke-linecap="round" preserveAspectRatio="xMinYMid meet" aria-hidden="true" focusable="false"><path d="M2 4H22"/></svg>';
-    }
-    // Punktator usług: cztery kreski o malejącej wysokości
-    function deptBars() {
-      const hs = [15, 11, 7, 3];
-      return '<svg class="dept-ico dept-bars" viewBox="0 0 34 20" fill="none" stroke-linecap="round" aria-hidden="true" focusable="false">' + hs.map((h, i) => '<path d="M' + (4 + 8 * i) + ' 18V' + (18 - h) + '"/>').join('') + '</svg>';
-    }
     // Podziałka pod wierszem korzyści: grupa 4 kresek z lewej + linia na całą szerokość
     function deptRule() {
       const hs = [28, 21, 13, 6], H = 34, base = H - 3;
@@ -1674,22 +1646,11 @@
       });
       return `<svg class="dept-level" viewBox="0 0 86 38" fill="none" aria-hidden="true" focusable="false"><line x1="0" y1="36.5" x2="86" y2="36.5" class="base"/>${bars}</svg>`;
     }
-    function decorateDeptIcons(dept, idx) {
-      if (!document.getElementById('dept-ico-defs')) {
-        document.body.insertAdjacentHTML('beforeend', '<svg id="dept-ico-defs" width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="dept-ico-grad" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="22"><stop offset="0" stop-color="#facb7d"/><stop offset="1" stop-color="#facb7d"/></linearGradient></defs></svg>');
-      }
-      const pad = (n) => String(n).padStart(2, '0');
+    function prepareDeptLayout(dept) {
       // Plansza z piktogramem działu: opis jak na rysunku technicznym
       if (modalBackdrop && dept) modalBackdrop.dataset.dept = dept.id;
       const wrap = document.getElementById('modal-icon-wrap');
       if (wrap) wrap.removeAttribute('data-caption');
-      document.querySelectorAll('#modal-services-list .dept-service-item').forEach((el, i) => {
-        if (el.querySelector('.dept-ico')) return;
-        el.insertAdjacentHTML('afterbegin', '<span class="dept-ico-wrap dept-srv-bars">' + deptBars() + '</span>');
-      });
-      document.querySelectorAll('#modal-benefits-list .dept-benefit-card').forEach((el, i) => {
-        if (el.querySelector('.dept-ico')) return;
-      });
       const scaleCards = document.querySelectorAll('#modal-scale-list .dept-scale-card');
       scaleCards.forEach((el, i) => {
         if (el.querySelector('.dept-orn')) return;
@@ -1703,11 +1664,6 @@
       }
       const flow = document.getElementById('modal-workflow-list');
       if (flow) flow.style.setProperty('--dept-steps', flow.children.length || 1);
-      document.querySelectorAll('#modal-workflow-list .dept-workflow-card').forEach((el, i) => {
-        if (el.querySelector('.dept-ico')) return;
-        const body = el.firstElementChild || el;
-        body.insertAdjacentHTML('afterbegin', '<span class="dept-flow-node">' + deptBars() + '</span>');
-      });
     }
 
     // ══════════════════════════════════════════════════════════════
@@ -1716,7 +1672,6 @@
     // ══════════════════════════════════════════════════════════════
     const DEPT_EASE = 'cubic-bezier(.7,0,.2,1)';
     let deptMotionIO = null;
-    let deptFlowRaf = 0;
 
     // Animacje wejścia elementów okna działu (rysowanie, cięcie, kaskada) wyłączone: zostaje sam krótki fade okna.
     function deptMotionOn() { return false; }
@@ -1757,9 +1712,7 @@
       if (!bd) return;
       bd.classList.toggle('motion-on', deptMotionOn());
       if (deptMotionIO) deptMotionIO.disconnect();
-      const flow = document.getElementById('modal-workflow-list');
-      if (flow && !flow.querySelector('.dept-flow-progress')) flow.insertAdjacentHTML('afterbegin', '<span class="dept-flow-progress" aria-hidden="true"></span>');
-      if (!deptMotionOn()) { deptFlowUpdate(true); return; }
+      if (!deptMotionOn()) return;
       // Stan początkowy otwarcia ustawiany od razu, w tej samej chwili co nowa treść (bez mignięcia przed animacją)
       ['modal-title', 'modal-subtitle'].forEach((id) => { const el = document.getElementById(id); if (el) { el.classList.remove('cut-now'); el.classList.add('cut-wait'); } });
       const hdr = document.getElementById('dept-modal-header');
@@ -1807,7 +1760,6 @@
         });
       }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
       groups.forEach((_, key) => deptMotionIO.observe(key));
-      deptFlowUpdate();
     }
 
     // Start po pokazaniu okna (także przy przełączeniu działu z paska): cięcie tytułu, kreślenie planszy.
@@ -1833,39 +1785,6 @@
           psvg.querySelectorAll('[pathLength]').forEach((el) => { el.removeAttribute('pathLength'); el.style.strokeDasharray = ''; el.style.strokeDashoffset = ''; });
         }
       }
-      document.querySelectorAll('#modal-workflow-list .dept-flow-node .dept-ico').forEach((svg) => svg.classList.remove('is-drawing'));
-    }
-
-    // Proces: kreska prowadzona przez węzły w rytm przewijania; węzeł zapala się, gdy kreska do niego dojdzie.
-    function deptFlowUpdate(all) {
-      const list = document.getElementById('modal-workflow-list');
-      if (!list || !list.offsetParent) return;
-      const bar = list.querySelector('.dept-flow-progress');
-      const nodes = [...list.querySelectorAll('.dept-workflow-card')];
-      const vertical = getComputedStyle(list).gridTemplateColumns.split(' ').length < 2;
-      let p = 1;
-      if (!all && deptMotionOn()) {
-        const r = list.getBoundingClientRect(), vh = window.innerHeight;
-        p = vertical ? (vh * 0.62 - r.top) / Math.max(1, r.height - vh * 0.1) : (vh * 0.86 - r.top) / (vh * 0.42);
-        p = Math.min(1, Math.max(0, p));
-        const bd = modalBackdrop;
-        if (bd && bd.scrollTop + bd.clientHeight >= bd.scrollHeight - 4 && r.top < vh) p = 1;
-      }
-      if (bar) bar.style.setProperty('--p', p.toFixed(4));
-      nodes.forEach((n, i) => {
-        const lit = p >= (nodes.length > 1 ? i / (nodes.length - 1) : 0) - 0.001;
-        if (lit && !n.classList.contains('lit')) {
-          n.classList.add('lit');
-          deptDraw(n.querySelector('.dept-ico'), { total: 520, dur: 320 });
-        } else if (!lit) n.classList.remove('lit');
-      });
-    }
-    if (modalBackdrop) {
-      modalBackdrop.addEventListener('scroll', () => {
-        if (deptFlowRaf) return;
-        deptFlowRaf = requestAnimationFrame(() => { deptFlowRaf = 0; deptFlowUpdate(); });
-      }, { passive: true });
-      window.addEventListener('resize', () => deptFlowUpdate());
     }
 
     let deptOpener;
@@ -1916,12 +1835,11 @@
           benefitsList.className = dept.benefits.length === 6
             ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'
             : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6';
-          benefitsList.innerHTML = dept.benefits.map((b, bi) => dept.lineFrames ? `
+          benefitsList.innerHTML = dept.benefits.map((b) => dept.lineFrames ? `
             <div class="dept-benefit-card dept-frame-card group/benefit relative flex flex-col justify-between">
               <div class="dept-frame-body-benefit flex-1 flex flex-col justify-start">
                 <div class="dept-benefit-header flex items-center gap-2.5 mb-2">
-                  <span class="dept-benefit-dot bg-[#FACB7D] shrink-0 transition-transform duration-300"></span>
-                  ${deptPk(dept.id, bi)}
+                  <span class="dept-benefit-dot bg-[#FACB7D] shrink-0 transition-transform duration-300" aria-hidden="true"></span>
                   <h4 class="dept-benefit-title font-bold text-white tracking-wide group-hover/benefit:text-[#FACB7D] transition-colors" style="font-family: 'Montserrat', sans-serif;">
                     ${b.title}
                   </h4>
@@ -1934,7 +1852,7 @@
           ` : `
             <div class="dept-benefit-card group/benefit bg-white/[0.03] border border-white/10 hover:border-[#FACB7D]/50 hover:bg-white/[0.05] transition-all duration-300 flex flex-col justify-start">
               <div class="dept-benefit-header flex items-center gap-2.5">
-                <span class="dept-benefit-dot bg-[#FACB7D] shrink-0 transition-transform duration-300"></span>
+                <span class="dept-benefit-dot bg-[#FACB7D] shrink-0 transition-transform duration-300" aria-hidden="true"></span>
                 <h4 class="dept-benefit-title font-bold text-white tracking-wide group-hover/benefit:text-[#FACB7D] transition-colors" style="font-family: 'Montserrat', sans-serif;">
                   ${b.title}
                 </h4>
@@ -2015,7 +1933,7 @@
 
         return `
           <div class="dept-service-item group/srv flex items-start text-left py-1 rounded transition-all duration-200 hover:translate-x-1">
-            <span class="dept-service-square bg-[#FACB7D] shrink-0 mt-[6px] inline-block transition-all duration-300"></span>
+            <span class="dept-service-square bg-[#FACB7D] shrink-0 mt-[6px] inline-block transition-all duration-300" aria-hidden="true"></span>
             <div class="flex-1 min-w-0 text-left" style="font-family: 'Montserrat', sans-serif;">
               <span class="dept-service-text ${hasStrong ? 'font-normal text-white/80' : 'font-semibold text-white'} block group-hover/srv:text-[#FACB7D] transition-colors duration-200">${fullText}</span>
             </div>
@@ -2035,7 +1953,7 @@
               <div class="dept-frame-body-scale flex-1 relative">
                 ${s.badge ? `<div class="dept-scale-badge inline-flex items-center rounded-full font-mono font-bold text-[#FACB7D] bg-[#FACB7D]/10 border border-[#FACB7D]/30">${s.badge}</div>` : ''}
                 <h4 class="dept-scale-title relative flex items-center gap-2.5 font-bold text-white group-hover/scale:text-[#FACB7D] transition-colors" style="font-family: 'Montserrat', sans-serif;">
-                  <span class="dept-scale-dot bg-[#FACB7D] shrink-0 inline-block transition-all duration-300"></span>
+                  <span class="dept-scale-dot bg-[#FACB7D] shrink-0 inline-block transition-all duration-300" aria-hidden="true"></span>
                   <span>${sc(s.title)}</span>
                 </h4>
                 ${s.subtitle ? `<div class="text-[#FACB7D] font-medium text-sm sm:text-base tracking-wide mb-2">${s.subtitle}</div>` : ''}
@@ -2052,7 +1970,7 @@
                   ${s.badge}
                 </div>` : ''}
                 <h4 class="dept-scale-title flex items-center gap-2.5 font-bold text-white group-hover/scale:text-[#FACB7D] transition-colors" style="font-family: 'Montserrat', sans-serif;">
-                  <span class="dept-scale-dot bg-[#FACB7D] shrink-0 inline-block transition-all duration-300"></span>
+                  <span class="dept-scale-dot bg-[#FACB7D] shrink-0 inline-block transition-all duration-300" aria-hidden="true"></span>
                   <span>${sc(s.title)}</span>
                 </h4>
                 <p class="dept-scale-desc text-[#f5efe6]/80 font-light">
@@ -2079,7 +1997,7 @@
             <div class="dept-workflow-card dept-frame-card group/step relative flex flex-col justify-between">
               <div class="dept-frame-body-workflow flex-1">
                 <div class="dept-workflow-header flex items-center gap-2.5">
-                  <span class="dept-workflow-square bg-[#FACB7D] shrink-0 inline-block transition-all duration-300"></span>
+                  <span class="dept-workflow-square bg-[#FACB7D] shrink-0 inline-block transition-all duration-300" aria-hidden="true"></span>
                   <span class="dept-workflow-tag font-mono font-black text-[#FACB7D]">0${i + 1}</span>
                 </div>
                 <p class="dept-workflow-title font-bold text-white group-hover/step:text-[#FACB7D] transition-colors" style="font-family: 'Montserrat', sans-serif;">
@@ -2091,7 +2009,7 @@
           ` : `
             <div class="dept-workflow-card group/step relative bg-white/[0.03] border border-white/10 hover:border-[#FACB7D]/50 hover:bg-white/[0.05] transition-all duration-300 flex flex-col justify-between">
               <div class="dept-workflow-header flex items-center gap-2.5">
-                <span class="dept-workflow-square bg-[#FACB7D] shrink-0 inline-block transition-all duration-300"></span>
+                <span class="dept-workflow-square bg-[#FACB7D] shrink-0 inline-block transition-all duration-300" aria-hidden="true"></span>
                 <span class="dept-workflow-tag font-mono font-black text-[#FACB7D]">0${i + 1}</span>
               </div>
               <p class="dept-workflow-title font-bold text-white group-hover/step:text-[#FACB7D] transition-colors" style="font-family: 'Montserrat', sans-serif;">
@@ -2186,9 +2104,9 @@
           primaryCta.target = '_self';
         }
         if (secondaryCta) {
-          secondaryCta.textContent = 'Pobierz Ofertę PDF';
-          secondaryCta.href = 'assets/pdf/artbar_solution_oferta_v5_compr.pdf';
-          secondaryCta.target = '_blank';
+          secondaryCta.textContent = 'Pobierz naszą ofertę';
+          secondaryCta.href = '#katalog-pdf';
+          secondaryCta.target = '_self';
         }
       } else if (dept.id === 'art') {
         if (primaryCta) {
@@ -2208,9 +2126,9 @@
           primaryCta.target = '_self';
         }
         if (secondaryCta) {
-          secondaryCta.textContent = 'Pobierz Ofertę PDF';
-          secondaryCta.href = 'assets/pdf/artbar_solution_oferta_v5_compr.pdf';
-          secondaryCta.target = '_blank';
+          secondaryCta.textContent = 'Pobierz naszą ofertę';
+          secondaryCta.href = '#katalog-pdf';
+          secondaryCta.target = '_self';
         }
       } else if (dept.id === 'logistyka') {
         if (primaryCta) {
@@ -2219,9 +2137,9 @@
           primaryCta.target = '_self';
         }
         if (secondaryCta) {
-          secondaryCta.textContent = 'Zobacz ofertę kompleksową';
-          secondaryCta.href = 'assets/pdf/artbar_solution_oferta_v5_compr.pdf';
-          secondaryCta.target = '_blank';
+          secondaryCta.textContent = 'Pobierz naszą ofertę';
+          secondaryCta.href = '#katalog-pdf';
+          secondaryCta.target = '_self';
         }
       } else if (dept.id === 'namioty') {
         if (primaryCta) {
@@ -2230,9 +2148,9 @@
           primaryCta.target = '_self';
         }
         if (secondaryCta) {
-          secondaryCta.textContent = 'Pobierz Ofertę PDF';
-          secondaryCta.href = 'assets/pdf/artbar_solution_oferta_v5_compr.pdf';
-          secondaryCta.target = '_blank';
+          secondaryCta.textContent = 'Pobierz naszą ofertę';
+          secondaryCta.href = '#katalog-pdf';
+          secondaryCta.target = '_self';
         }
       } else if (dept.id === 'fabryka-lodu') {
         if (primaryCta) {
@@ -2386,7 +2304,7 @@
       if (stageDimOverlay) stageDimOverlay.classList.add('is-active');
       if (centerHub) centerHub.classList.add('hub-vanished');
 
-      decorateDeptIcons(dept, idx);
+      prepareDeptLayout(dept);
       deptMotionPrepare();
 
       // FAZA 2: Wyłonienie się pełnego ekranu po wygaśnięciu logotypu
@@ -2394,7 +2312,6 @@
         modalBackdrop.scrollTop = 0;
         modalBackdrop.classList.remove('is-hidden');
         deptMotionStart();
-        requestAnimationFrame(() => deptFlowUpdate());
         sizeIceBackground();
         window.dispatchEvent(new Event('resize'));
         if (opener || isOpening || focusWasInTopbar) {

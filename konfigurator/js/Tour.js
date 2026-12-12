@@ -2,7 +2,7 @@
  * Interaktywny samouczek krok po kroku z wykrywaniem akcji na żywo na scenie 3D.
  * Uruchamia się automatycznie przy pierwszej wizycie oraz na żądanie spod przycisku „Tutorial”.
  */
-import { t } from './i18n.js?v=163';
+import { t } from './i18n.js?v=167';
 
 const SEEN_KEY = 'artbar_tour_off';
 const ALWAYS_KEY = 'artbar_tour_always';

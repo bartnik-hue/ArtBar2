@@ -11,10 +11,9 @@
     .orn.down { transform: scaleY(-1); margin-top: 0; }
     .about-manifest .orn { max-width: 46rem; margin-top: 0; }
     #team-title + .orn { margin: 1.1rem 0 0; }
-    .about-main .portfolio-intro { align-items: start; }
+    .about-main .portfolio-intro { align-items: start; row-gap: 1.5rem; }
     .about-main .portfolio-intro h1 { font-size: clamp(2.1rem, 4vw, 3.4rem); line-height: 1.15; margin: .55rem 0 1.1rem; }
     .about-main .portfolio-intro h1 span, #team-title .gold { color: var(--gold); }
-    .about-main .intro-side .intro-copy { margin-bottom: 1.5rem; }
     .about-main .about-pillar .card-body h2, .about-main .about-pillar .card-body h3 { margin-top: 0; }
     .about-main .portfolio-featured .card-media { min-height: 24rem; }
     .about-main .portfolio-featured h2 { font-size: clamp(1.8rem, 2.8vw, 2.6rem); }
@@ -26,6 +25,30 @@
     .about-manifest .event-contact { border-top: 1px solid var(--line); }
     .about-main .event-contact + .event-contact { margin-top: 0; }
     .about-main .event-links { gap: .9rem 1.6rem; }
+    .about-main .about-intro-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: stretch;
+      gap: .55rem;
+      max-width: 39rem;
+      margin-top: 1rem;
+    }
+    .about-main .about-intro-actions .event-button {
+      display: grid;
+      place-items: center;
+      min-height: 2.75rem;
+      padding: .45rem .5rem;
+      border: 1px solid var(--gold);
+      background: #030303;
+      color: var(--gold);
+      font-size: .75rem;
+      line-height: 1.35;
+      text-align: center;
+      text-transform: uppercase;
+    }
+    .about-main .about-intro-actions .event-button:hover {
+      background: color-mix(in srgb, #030303, var(--gold) 9%);
+    }
 
     .team-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1rem, 1.9vw, 1.6rem); margin-top: 1.5rem; }
     .team-card {

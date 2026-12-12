@@ -155,12 +155,18 @@ html.host-fullscreen .top-actions { right: calc(var(--dock-w) + 64px) !important
 @media (max-width: 768px), (pointer: coarse) and (max-height: 520px) {
     :root { --editor-gap: 8px; --editor-dock-height: 54px; --editor-tool-width: 56px; }
     .top-actions {
-        inset: max(5px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) auto auto !important;
+        top: max(5px, env(safe-area-inset-top, 0px)) !important;
+        right: max(8px, env(safe-area-inset-right, 0px)) !important;
+        left: auto !important;
+        bottom: auto !important;
         justify-content: flex-end !important;
         height: 44px !important;
         gap: 4px !important;
         overflow: visible !important;
+        transition: none;
     }
+    html.host-fullscreen .top-actions { right: 64px !important; }
+    html.host-fullscreen .top-actions > #btn-fullscreen { display: none !important; }
     .top-actions > .btn-tool, .top-actions .more-menu-wrap > .btn-tool {
         position: relative;
         display: flex !important;
@@ -244,12 +250,23 @@ html.host-fullscreen .top-actions { right: calc(var(--dock-w) + 64px) !important
     .picker-tabs { margin-right: 44px; }
 }
 
+@media (max-width: 380px) {
+    .top-actions > .btn-tool, .top-actions .more-menu-wrap > .btn-tool {
+        width: 44px !important;
+        max-width: 44px !important;
+    }
+
+}
+
 .editor-dock .hud-btn, .top-actions > .editor-drawing {
     width: var(--editor-tool-width) !important;
     min-width: var(--editor-tool-width) !important;
     height: var(--editor-dock-height) !important;
     min-height: var(--editor-dock-height) !important;
     pointer-events: auto;
+}
+@media (max-width: 380px) {
+    .top-actions > .editor-drawing { min-width: 44px !important; width: 44px !important; }
 }
 .editor-cameras .hud-btn, .top-actions > .editor-drawing {
     background: rgba(12, 12, 14, 0.72) !important;

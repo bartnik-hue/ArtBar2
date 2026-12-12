@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FridgeGenerator } from './FridgeGenerator.js?v=158';
 
+const BAR_FRONT = { depth: 0.2052, bottom: 0.097, top: 1.188 };
+
 /**
  * Rejestr i zarządca modeli 3D oraz punktów połączeniowych (Snap Sockets).
  * Obsługuje centrowanie pivotu w środku mebli oraz podział na Narożnik Prawy i Narożnik Lewy (odbicie lustrzane).
@@ -260,16 +262,14 @@ export class ModelRegistry {
             polygonOffsetUnits: -4
         });
 
-        // Panel frontowy baru prostego o szerokości 1.506m (zapewnia 3mm zakładki na każdym styku z modułami sąsiednimi/narożnikami),
-        // wycentrowany idealnie w osi X (0.000m) zamiast przesunięcia +7mm.
-        // Z = 0.3502m (tuż przed lico szafki, idealnie licowane z narożnikami).
-        const barFrontPanel = new THREE.Mesh(new THREE.PlaneGeometry(1.506, 1.091), frontMat);
+        // Fronty stykają się na krawędziach bez nakładania się dwóch płaszczyzn.
+        const barFrontPanel = new THREE.Mesh(new THREE.PlaneGeometry(this.defaultCalibration.barStraight.width, BAR_FRONT.top - BAR_FRONT.bottom), frontMat);
         barFrontPanel.name = 'BarFrontPanel';
         barFrontPanel.userData.isFrontPanel = true;
         barFrontPanel.userData.isLedMesh = false;
         barFrontPanel.receiveShadow = false;
         barFrontPanel.castShadow = false;
-        barFrontPanel.position.set(0.000, 0.6425, 0.3502);
+        barFrontPanel.position.set(0, (BAR_FRONT.top + BAR_FRONT.bottom) / 2, BAR_FRONT.depth + 0.145);
         rootObject.add(barFrontPanel);
 
         // 3. Dodaj tylną ściankę dla strony barmana (BarBackPanel).
@@ -343,7 +343,80 @@ export class ModelRegistry {
         container.add(scaleNode);
 
         wrapper.add(container);
+        this.alignCornerFront(rootObject, wrapper);
         return wrapper;
+    }
+
+    /** Lico narożnika kończy się w tych samych płaszczyznach co fronty dopinanych barów. */
+    alignCornerFront(root, wrapper) {
+        const oldFrontMeshes = [];
+        let frontMaterial;
+        root.traverse(mesh => {
+            if (!mesh.isMesh) return;
+            const materials = [].concat(mesh.material);
+            const front = materials.find(material => material.name === 'front');
+            if (!front) return;
+            frontMaterial ||= front;
+
+            if (materials.length === 1) {
+                oldFrontMeshes.push(mesh);
+            } else {
+                // Starszy model ma lico w tej samej siatce co korpus.
+                const frame = materials.find(material => material.name !== 'front');
+                const groups = mesh.geometry.groups.filter(group => materials[group.materialIndex].name !== 'front');
+                mesh.geometry.clearGroups();
+                groups.forEach(group => mesh.geometry.addGroup(group.start, group.count, group.materialIndex));
+                mesh.material = materials.map(material => material.name === 'front' ? frame : material);
+                mesh.userData.isFrontPanel = false;
+                mesh.userData.isCornerFront = false;
+                mesh.userData.isBrandingFront = false;
+            }
+        });
+        if (!frontMaterial) return;
+        oldFrontMeshes.forEach(mesh => mesh.removeFromParent());
+
+        const half = this.defaultCalibration.barCornerRight.width / 2;
+        const { depth, bottom, top } = BAR_FRONT;
+        // Krawędź korpusu przy drugim gnieździe nie może wystawać przed wyrównany front.
+        wrapper.updateMatrixWorld(true);
+        const vertex = new THREE.Vector3();
+        const inverse = new THREE.Matrix4();
+        root.traverse(mesh => {
+            if (!mesh.isMesh) return;
+            inverse.copy(mesh.matrixWorld).invert();
+            const pos = mesh.geometry.attributes.position;
+            let changed = false;
+            for (let i = 0; i < pos.count; i++) {
+                vertex.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+                if (Math.abs(vertex.z + half) > 0.0002 || vertex.x <= depth || vertex.y < bottom || vertex.y > top) continue;
+                vertex.x = depth;
+                vertex.applyMatrix4(inverse);
+                pos.setXYZ(i, vertex.x, vertex.y, vertex.z);
+                changed = true;
+            }
+            if (changed) {
+                pos.needsUpdate = true;
+                mesh.geometry.computeBoundingBox();
+                mesh.geometry.computeBoundingSphere();
+            }
+        });
+
+        const center = (depth - half) / 2;
+        for (const side of [0, 1]) {
+            const geometry = new THREE.PlaneGeometry(half + depth, top - bottom);
+            const material = frontMaterial.clone();
+            const uv = geometry.attributes.uv;
+            for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) + side) / 2);
+            material.userData.cornerSide = side;
+            material.userData.cornerUv = [side / 2, (side + 1) / 2];
+            const panel = new THREE.Mesh(geometry, material);
+            panel.name = `CornerFrontPanel${side + 1}`;
+            panel.userData = { isFrontPanel: true, isCornerFront: true, isBrandingFront: true };
+            const y = (bottom + top) / 2;
+            panel.position.set(side === 0 ? center : depth, y, side === 0 ? depth : center);
+            if (side === 1) panel.rotation.y = Math.PI / 2;
+            wrapper.add(panel);
+        }
     }
 
     /**
@@ -487,103 +560,6 @@ export class ModelRegistry {
             const u = (pos.getX(i) - minX) / spanX;
             const v = (pos.getY(i) - minY) / spanY;
             uv.setXY(i, u, v);
-        }
-        uv.needsUpdate = true;
-    }
-
-    /**
-     * Odwraca nawinięcie trójkątów i wektory normalne lica frontu narożnika (rog.glb).
-     * W oryginalnym pliku Blender trójkąty lica były nawinięte do wnętrza szafki (w stronę barmana).
-     * Po odwróceniu lico wskazuje dokładnie w stronę gości (+Z i +X), a przy side: THREE.FrontSide
-     * jest automatycznie odcinane (culling) od strony wnętrza baru, całkowicie eliminując
-     * przenikanie grafiki brandingu na stanowisko barmana.
-     * Odwraca wyłącznie indeksy lica frontowego (max 36 indeksów / 12 trójkątów dla nowej siatki lub 24 dla legacy).
-     */
-    fixCornerFrontWinding(geometry) {
-        if (!geometry || !geometry.index) return;
-        const indices = geometry.index.array;
-        const count = (geometry.index.count === 747) ? 24 : Math.min(geometry.index.count, 36);
-        const start = (geometry.index.count === 747) ? 717 : 0;
-
-        // Zamień miejscami wierzchołek 1 i 2 w każdym trójkącie frontu, odwracając kolejność nawijania (CW <-> CCW)
-        for (let i = start; i < start + count; i += 3) {
-            const tmp = indices[i + 1];
-            indices[i + 1] = indices[i + 2];
-            indices[i + 2] = tmp;
-        }
-        geometry.index.needsUpdate = true;
-
-        // Odwróć wektory normalne wyłącznie dla wierzchołków lica frontowego, aby wskazywały na zewnątrz bryły
-        if (geometry.attributes.normal) {
-            const normals = geometry.attributes.normal;
-            const visited = new Set();
-            for (let i = start; i < start + count; i++) {
-                const idx = indices[i];
-                if (!visited.has(idx)) {
-                    visited.add(idx);
-                    normals.setXYZ(idx, -normals.getX(idx), -normals.getY(idx), -normals.getZ(idx));
-                }
-            }
-            normals.needsUpdate = true;
-        }
-    }
-
-    /**
-     * Rozwija i normalizuje współrzędne UV frontu narożnika (dwa skrzydła pod kątem 90°)
-     * wzdłuż pełnego obwodu lica (u od 0.0 na wejściu do 1.0 na wyjściu złącza).
-     * Uwzględnia wyskalowanie symetrii skrzydła X (scaleX = 0.967842).
-     */
-    normalizeCornerFrontUVs(geometry) {
-        if (!geometry || !geometry.attributes.position || !geometry.attributes.uv || !geometry.index) return;
-        const pos = geometry.attributes.position;
-        const uv = geometry.attributes.uv;
-        const indices = geometry.index.array;
-
-        // Wymiary narożnika w pliku rog.glb po wyskalowaniu symetrii ramion (scaleX = 0.967842):
-        // Skrzydło 1: od wejścia X = -0.3302 do rogu X = 0.3822 (długość fizyczna 0.7124 * 0.967842 = 0.6895m)
-        // Skrzydło 2: od rogu Z = 0.3400 do wyjścia Z = -0.3300 (długość fizyczna 0.6700m)
-        const entranceX = -0.3302;
-        const cornerX = 0.3822;
-        const cornerZ = 0.3400;
-        const exitZ = -0.3300;
-        const scaleX = 0.967842;
-
-        const L1 = (cornerX - entranceX) * scaleX; // 0.6895m
-        const L2 = cornerZ - exitZ;                 // 0.6700m
-        const totalL = L1 + L2;                     // 1.3595m
-
-        const minY = 0.09708;
-        const maxY = 1.20000;
-        const spanY = maxY - minY;
-
-        // Dla siatki legacy (747 indeksów) przednie lico to 24 indeksy (717 do 741).
-        // Dla nowej siatki z materiałem 'branding' lico frontu to 36 indeksów (12 trójkątów).
-        const startIndex = (geometry.index.count === 747) ? 717 : 0;
-        const endIndex = (geometry.index.count === 747) ? 741 : Math.min(geometry.index.count, 36);
-        const visited = new Set();
-
-        for (let i = startIndex; i < endIndex; i++) {
-            const idx = indices[i];
-            if (visited.has(idx)) continue;
-            visited.add(idx);
-
-            const px = pos.getX(idx);
-            const py = pos.getY(idx);
-            const pz = pos.getZ(idx);
-
-            let distAlong = 0;
-            if (pz >= 0.32) {
-                distAlong = Math.max(0, Math.min(L1, (px - entranceX) * scaleX));
-            } else {
-                const distZ = cornerZ - pz;
-                distAlong = L1 + Math.max(0, Math.min(L2, distZ));
-            }
-
-            // U biegnie zawsze płynnie od 0.0 na wejściu (gniazdo 'in') do 1.0 na wyjściu (gniazdo 'out')
-            const u = distAlong / totalL;
-            const v = Math.max(0, Math.min(1, (py - minY) / spanY));
-
-            uv.setXY(idx, u, v);
         }
         uv.needsUpdate = true;
     }
@@ -791,11 +767,6 @@ export class ModelRegistry {
                         polygonOffsetUnits: -4
                     });
                     child.material = cornerFrontMat;
-                    // Odwróć nawinięcie trójkątów i wektory normalne lica narożnika z pliku rog.glb,
-                    // aby lico wskazywało na zewnątrz mebla (w stronę gości),
-                    // a od strony barmana było automatycznie odcinane (culling).
-                    this.fixCornerFrontWinding(child.geometry);
-                    this.normalizeCornerFrontUVs(child.geometry);
                 } else if (hasFrontMat) {
                     child.userData.isFrontPanel = true;
                     child.receiveShadow = false;
@@ -844,8 +815,6 @@ export class ModelRegistry {
                     child.geometry.addGroup(717, 24, 1); // Grupa 1: zewnętrzne lico -> 'front'
                     child.geometry.addGroup(741, 6, 0);  // Grupa 2: wewnętrzna ścianka -> 'frame'
                     child.material = [origMat, frontMat];
-                    this.fixCornerFrontWinding(child.geometry);
-                    this.normalizeCornerFrontUVs(child.geometry);
                 }
 
                 if (child.userData.isFrontPanel) {

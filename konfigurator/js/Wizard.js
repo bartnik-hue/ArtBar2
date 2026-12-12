@@ -4,7 +4,7 @@
  * - obsługa menu "Więcej" i dropdownu "Gotowe układy",
  * - aktualizacja licznika na przycisku "Wycena".
  */
-import { t } from './i18n.js?v=163';
+import { t } from './i18n.js?v=167';
 
 export class Wizard {
     constructor(app) {

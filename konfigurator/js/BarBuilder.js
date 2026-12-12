@@ -58,6 +58,9 @@ export class BarBuilder {
 
         // Haki ustawiane przez aplikację (wygląd i LED są przypisane do numeru układu)
         this.onGroupSplit = null;      // (staryNumer, nowyNumer) – odcięta część dostaje kopię wyglądu
+        this.onGroupMerge = null;
+        this.sceneChangeDepth = 0;
+        this.sceneChangePending = false;
         this.onGroupsChanged = null;   // (zmienioneModuły) – po przenumerowaniu układów
         this.isGroupPinned = () => false;  // układ właśnie edytowany w panelu (jego numer nie może przepaść)
         this.hasOwnLook = () => false;     // czy układ ma własny wygląd/LED
@@ -214,10 +217,69 @@ export class BarBuilder {
     }
 
     notifyChange() {
+        if (this.sceneChangeDepth) {
+            this.sceneChangePending = true;
+            return;
+        }
         if (this.selectedModule) this.updateSelectionGlow();
         if (this.onSceneChanged) {
             this.onSceneChanged(this.getStats());
         }
+    }
+
+    batchSceneChanges(change) {
+        this.sceneChangeDepth++;
+        try {
+            return change();
+        } finally {
+            this.sceneChangeDepth--;
+            if (!this.sceneChangeDepth && this.sceneChangePending) {
+                this.sceneChangePending = false;
+                this.notifyChange();
+            }
+        }
+    }
+
+    // Podniesiony moduł przechowuje grafikę do zatwierdzenia lub anulowania przesunięcia.
+    getTrackedModules() {
+        return [
+            ...this.modules,
+            ...(this.pickedUpGroupOriginal?.modules || []),
+            ...(this.pickedUpOriginal ? [this.pickedUpOriginal] : [])
+        ];
+    }
+
+    captureLayout() {
+        return this.getTrackedModules().map(mod => ({
+            id: mod.id,
+            modelKey: mod.modelKey,
+            position: mod.position.toArray(),
+            rotationY: mod.rotationY,
+            groupId: mod.groupId ?? null,
+            attachedTo: mod.attachedTo ?? null
+        }));
+    }
+
+    restoreLayout(layout) {
+        this.deselectModule();
+        const kept = new Map(layout.map(mod => [mod.id, mod.modelKey]));
+        for (const mod of [...this.modules]) {
+            if (kept.get(mod.id) !== mod.modelKey) this.removeModule(mod);
+        }
+        const existing = new Map(this.modules.map(mod => [mod.id, mod]));
+        const ordered = [];
+        for (const saved of layout) {
+            const pos = new THREE.Vector3().fromArray(saved.position);
+            const mod = existing.get(saved.id) || this.addModule(saved.modelKey, pos, saved.rotationY, saved);
+            if (!mod) continue;
+            mod.position.copy(pos);
+            mod.rotationY = mod.mesh.rotation.y = saved.rotationY;
+            mod.groupId = saved.groupId;
+            mod.attachedTo = saved.attachedTo;
+            ordered.push(mod);
+        }
+        this.modules = ordered;
+        this.notifyChange();
     }
 
     disposeObjectResources(root) {
@@ -312,11 +374,7 @@ export class BarBuilder {
 
         projectData.modules.forEach(item => {
             const pos = new THREE.Vector3(item.position.x, item.position.y, item.position.z);
-            const mod = this.addModule(item.modelKey, pos, item.rotationY);
-            if (mod && item.groupId) {
-                mod.groupId = item.groupId;
-                this.nextGroupId = Math.max(this.nextGroupId, item.groupId + 1);
-            }
+            this.addModule(item.modelKey, pos, item.rotationY, { groupId: item.groupId });
         });
 
         this.notifyChange();
@@ -332,7 +390,7 @@ export class BarBuilder {
     /**
      * Stawia moduł w konkretnym punkcie i o zadanym kącie
      */
-    addModule(modelKey, position = new THREE.Vector3(), rotationY = 0) {
+    addModule(modelKey, position = new THREE.Vector3(), rotationY = 0, { id, groupId = null, attachedTo = null } = {}) {
         const mesh = this.registry.instantiate(modelKey);
         if (!mesh) return null;
 
@@ -341,13 +399,16 @@ export class BarBuilder {
         this.scene.add(mesh);
 
         const moduleData = {
-            id: 'mod_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            id: id ?? ('mod_' + Date.now() + '_' + Math.floor(Math.random() * 1000)),
             modelKey: modelKey,
             mesh: mesh,
             position: mesh.position,
-            rotationY: rotationY
+            rotationY: rotationY,
+            groupId,
+            attachedTo
         };
 
+        if (groupId) this.nextGroupId = Math.max(this.nextGroupId, groupId + 1);
         this.modules.push(moduleData);
         if (this.onModuleAdded) {
             this.onModuleAdded(moduleData);
@@ -613,11 +674,9 @@ export class BarBuilder {
             groupId: mod.groupId || null
         };
 
-        // Usuń moduł ze sceny
-        this.removeModule(mod);
-
         // Zapamiętaj dane do ewentualnego przywrócenia przy anulowaniu (ESC/PPM)
         this.pickedUpOriginal = orig;
+        this.removeModule(mod);
 
         // Jeśli to narożnik, używamy typu uniwersalnego 'BAR_CORNER', aby dopasowywał się do nowego złącza
         const ghostKey = (orig.modelKey === 'BAR_CORNER_RIGHT' || orig.modelKey === 'BAR_CORNER_LEFT')
@@ -833,6 +892,11 @@ export class BarBuilder {
                 c.forEach((n, id) => { if (n > best) { best = n; donor = id; } });
                 if (donor != null && this.onGroupSplit) this.onGroupSplit(donor, chosen);
             }
+            if (c.size > 1) {
+                const absorbed = [...c.keys()].filter(id => id !== chosen)
+                    .sort((a, b) => c.get(b) - c.get(a) || a - b);
+                this.onGroupMerge?.(chosen, absorbed);
+            }
             list.forEach(m => { m.groupId = chosen; });
         });
 
@@ -918,12 +982,13 @@ export class BarBuilder {
                 modelKey: m.modelKey,
                 relPos: relPos,
                 relRot: relRot,
+                id: m.id,
                 isAnchor: (m === anchor)
             };
         });
 
         // Usuń moduły grupy ze sceny
-        connectedModules.forEach(m => this.removeModule(m));
+        this.batchSceneChanges(() => connectedModules.forEach(m => this.removeModule(m)));
 
         // Utwórz grupę ghost
         this.ghostGroupItems = groupItems;
@@ -1226,22 +1291,24 @@ export class BarBuilder {
     /**
      * Dołącza nowy moduł do wybranego gniazda (kropki)
      */
-    attachModuleToSocket(parentModule, socketDef, newModelKey) {
-        const { targetPos, targetRot, resolvedKey } = this.computeSocketAttachment(parentModule, socketDef, newModelKey);
-        const effectiveKey = resolvedKey || newModelKey;
-
-        const newModule = this.addModule(effectiveKey, targetPos, targetRot);
-        if (newModule) {
-            newModule.attachedTo = {
-                parentModuleId: parentModule.id,
-                parentModelKey: parentModule.modelKey,
-                socketId: socketDef.id
-            };
-            newModule.groupId = this.ensureGroupId(parentModule);
-            this.selectModule(newModule, 'single');
-            this.syncGroups({ focus: newModule });
-        }
-        return newModule;
+    attachModuleToSocket(parentModule, socketDef, newModelKey, original = null) {
+        return this.batchSceneChanges(() => {
+            const { targetPos, targetRot, resolvedKey } = this.computeSocketAttachment(parentModule, socketDef, newModelKey);
+            const newModule = this.addModule(resolvedKey || newModelKey, targetPos, targetRot, {
+                id: original?.id,
+                groupId: original?.groupId || this.ensureGroupId(parentModule),
+                attachedTo: {
+                    parentModuleId: parentModule.id,
+                    parentModelKey: parentModule.modelKey,
+                    socketId: socketDef.id
+                }
+            });
+            if (newModule) {
+                this.selectModule(newModule, 'single');
+                this.syncGroups({ focus: newModule });
+            }
+            return newModule;
+        });
     }
 
     /**
@@ -1780,9 +1847,13 @@ export class BarBuilder {
 
     commitGhost() {
         if (!this.ghostModule || !this.ghostModelKey) return null;
+        return this.batchSceneChanges(() => this.commitGhostPlacement());
+    }
+
+    commitGhostPlacement() {
         const wasPreset = !!this.ghostIsPreset;
 
-        const keptSingleGroupId = this.pickedUpOriginal ? this.pickedUpOriginal.groupId : null;
+        const original = this.pickedUpOriginal;
         // Oznacz przenoszenie jako pomyślnie zakończone (nie przywracaj starego)
         this.pickedUpOriginal = null;
 
@@ -1803,8 +1874,7 @@ export class BarBuilder {
                     .applyAxisAngle(new THREE.Vector3(0, 1, 0), groupAngle)
                     .add(groupPos);
                 const worldRot = (groupAngle + item.relRot) % (2 * Math.PI);
-                const newMod = this.addModule(item.modelKey, worldPos, worldRot);
-                if (newMod) newMod.groupId = newGroupId;
+                const newMod = this.addModule(item.modelKey, worldPos, worldRot, { id: item.id, groupId: newGroupId });
                 if (item.isAnchor && newMod) {
                     anchorMod = newMod;
                 }
@@ -1828,18 +1898,18 @@ export class BarBuilder {
             const { parentModule, socketDef, resolvedKey, targetPos, targetRot } = this.ghostSnapContext;
             const keyToAttach = resolvedKey || this.ghostModelKey;
             if (targetPos && targetRot !== undefined) {
-                mod = this.addModule(keyToAttach, targetPos.clone(), targetRot);
-                if (mod) {
-                    mod.attachedTo = {
+                mod = this.addModule(keyToAttach, targetPos.clone(), targetRot, {
+                    id: original?.id,
+                    groupId: original?.groupId || this.ensureGroupId(parentModule),
+                    attachedTo: {
                         parentModuleId: parentModule.id,
                         parentModelKey: parentModule.modelKey,
                         socketId: socketDef.id
-                    };
-                    mod.groupId = this.ensureGroupId(parentModule);
-                    this.selectModule(mod);
-                }
+                    }
+                });
+                if (mod) this.selectModule(mod);
             } else {
-                mod = this.attachModuleToSocket(parentModule, socketDef, keyToAttach);
+                mod = this.attachModuleToSocket(parentModule, socketDef, keyToAttach, original);
             }
         } else {
             // Postaw swobodnie na podłodze
@@ -1848,13 +1918,14 @@ export class BarBuilder {
             const key = (this.ghostModelKey === 'BAR_CORNER')
                 ? (this.currentGhostMeshKey || 'BAR_CORNER_RIGHT')
                 : this.ghostModelKey;
-            mod = this.addModule(key, pos, rot);
-            if (mod) {
-                mod.groupId = keptSingleGroupId || this.nextGroupId++;
-                this.selectModule(mod);
-            }
+            mod = this.addModule(key, pos, rot, {
+                id: original?.id,
+                groupId: original?.groupId || this.nextGroupId++
+            });
+            if (mod) this.selectModule(mod);
         }
 
+        if (!mod) this.pickedUpOriginal = original;
         this.cancelGhost();
         // Dostawiony / postawiony element łączy się z układem, do którego pasuje (np. bar z regałem za nim)
         if (mod) this.syncGroups({ focus: mod });
@@ -1867,6 +1938,10 @@ export class BarBuilder {
     }
 
     cancelGhost() {
+        return this.batchSceneChanges(() => this.clearGhostPlacement());
+    }
+
+    clearGhostPlacement() {
         const hadGhost = !!this.ghostModule;
         this.ghostIsPreset = false;
         this.setMoveGizmoVisible(false);
@@ -1891,14 +1966,8 @@ export class BarBuilder {
             this.pickedUpGroupOriginal = null;
             let anchorMod = null;
             groupOrig.modules.forEach(orig => {
-                const restored = this.addModule(orig.modelKey, orig.position, orig.rotationY);
-                if (restored) {
-                    restored.attachedTo = orig.attachedTo;
-                    restored.groupId = orig.groupId || null;
-                    if (orig.id === groupOrig.anchorId) {
-                        anchorMod = restored;
-                    }
-                }
+                const restored = this.addModule(orig.modelKey, orig.position, orig.rotationY, orig);
+                if (restored && orig.id === groupOrig.anchorId) anchorMod = restored;
             });
             this.notifyChange();
             if (anchorMod) {
@@ -1911,12 +1980,8 @@ export class BarBuilder {
         if (this.pickedUpOriginal) {
             const orig = this.pickedUpOriginal;
             this.pickedUpOriginal = null;
-            const restored = this.addModule(orig.modelKey, orig.position, orig.rotationY);
-            if (restored) {
-                restored.attachedTo = orig.attachedTo;
-                restored.groupId = orig.groupId || null;
-                this.selectModule(restored);
-            }
+            const restored = this.addModule(orig.modelKey, orig.position, orig.rotationY, orig);
+            if (restored) this.selectModule(restored);
         }
     }
 
