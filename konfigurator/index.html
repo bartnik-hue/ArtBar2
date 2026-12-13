@@ -1,9 +1,33 @@
 ﻿<!DOCTYPE html>
-<html lang="pl">
+<html lang="pl" data-quote-endpoint="">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Artbar Solutions - Konfigurator Barów Eventowych 3D</title>
+    <link rel="icon" href="assets/logos/cropped-ArtBar-Solutions_jpg_10-32x32.jpg" sizes="32x32">
+    <link rel="apple-touch-icon" href="assets/logos/cropped-ArtBar-Solutions_jpg_10-192x192.jpg">
+    <script>
+    // Gdy przeglądarka blokuje localStorage (Safari z blokadą ciasteczek w iframe, tryb prywatny, sandbox),
+    // konfigurator działa dalej z pamięcią tymczasową zamiast zatrzymać się na ekranie ładowania.
+    (function () {
+        try {
+            var k = '__artbar_storage_test';
+            window.localStorage.setItem(k, '1');
+            window.localStorage.removeItem(k);
+        } catch (e) {
+            var m = {};
+            var mem = {
+                getItem: function (k) { return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null; },
+                setItem: function (k, v) { m[k] = String(v); },
+                removeItem: function (k) { delete m[k]; },
+                clear: function () { m = {}; },
+                key: function (i) { return Object.keys(m)[i] || null; },
+                get length() { return Object.keys(m).length; }
+            };
+            try { Object.defineProperty(window, 'localStorage', { configurable: true, get: function () { return mem; } }); } catch (_) {}
+        }
+    })();
+    </script>
     <link rel="stylesheet" href="css/style.css?v=167">
     <!-- Google Fonts: Montserrat & Cinzel dla luksusowego wyglądu -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -18,7 +42,7 @@
       }
     }
     </script>
-    <link rel="stylesheet" href="css/editor-controls.css?v=4">
+    <link rel="stylesheet" href="css/editor-controls.css?v=180">
 </head>
 <body>
 
@@ -35,12 +59,35 @@
 
     <!-- GÓRNY PASEK NAWIGACJI (LOGO + TOOLBAR GÓRNY) -->
     <div class="top-nav-bar" id="top-nav-bar">
-        <!-- PRAWY GÓRNY TOOLBAR -->
-        <div class="top-actions">
+        <div class="project-actions" role="group" aria-label="Narzędzia układu" data-i18n-aria="tool_project_actions">
             <button class="btn-tool" id="btn-undo-layout" type="button" disabled data-short="Cofnij" data-i18n-short="tool_undo" aria-label="Cofnij" data-i18n-aria="tool_undo" title="Cofnij ostatnią zmianę układu" data-i18n-title="tool_undo_title" aria-keyshortcuts="Control+z Meta+z">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6 1.4-1.4L6.8 12H15a4 4 0 0 1 4 4v2h2v-2a6 6 0 0 0-6-6H6.8l3.6-3.6L9 5z"/></svg>
                 <span class="btn-tool-txt" data-i18n="tool_undo">Cofnij</span>
             </button>
+            <button class="btn-tool" id="btn-redo-layout" type="button" disabled data-short="Ponów" data-i18n-short="tool_redo" aria-label="Ponów" data-i18n-aria="tool_redo" title="Ponów cofniętą zmianę układu" data-i18n-title="tool_redo_title" aria-keyshortcuts="Control+y Control+Shift+z Meta+Shift+z">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path transform="translate(24 0) scale(-1 1)" d="M9 5 3 11l6 6 1.4-1.4L6.8 12H15a4 4 0 0 1 4 4v2h2v-2a6 6 0 0 0-6-6H6.8l3.6-3.6L9 5z"/></svg>
+                <span class="btn-tool-txt" data-i18n="tool_redo">Ponów</span>
+            </button>
+            <button class="btn-tool" id="btn-clear-scene" type="button" aria-label="Wyczyść" data-i18n-aria="tool_clear" data-short="Wyczyść" data-i18n-short="tool_clear_short" title="Wyczyść całą scenę" data-i18n-title="tool_clear_title">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16 9v10H8V9h8m-1.5-6h-5l-1 1H5v2h14V4h-3.5l-1-1zM18 7H6v12c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7z"/></svg>
+                <span class="btn-tool-txt" data-i18n="tool_clear">Wyczyść</span>
+            </button>
+            <button class="btn-tool" id="btn-save-project" type="button" aria-label="Zapisz układ" data-i18n-aria="tool_save_layout" data-short="Zapisz" data-i18n-short="tool_save_layout_short" title="Zapisz bieżący układ i grafikę do pliku JSON" data-i18n-title="tool_save_layout_title">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/></svg>
+                <span class="btn-tool-txt" data-i18n="tool_save_layout">Zapisz Układ</span>
+            </button>
+            <button class="btn-tool" id="btn-load-project" type="button" aria-label="Wczytaj układ" data-i18n-aria="tool_load_layout" data-short="Wczytaj" data-i18n-short="tool_load_layout_short" title="Wczytaj układ z pliku JSON" data-i18n-title="tool_load_layout_title">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"/></svg>
+                <span class="btn-tool-txt" data-i18n="tool_load_layout">Wczytaj Układ</span>
+            </button>
+            <button class="btn-tool" id="btn-open-scene-settings" type="button" aria-label="Scena i światło" data-i18n-aria="tool_scene" data-short="Scena" data-i18n-short="tool_scene_short" title="Ustawienia tła i oświetlenia sceny" data-i18n-title="tool_scene_title">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41l-1.06-1.06zm1.06-10.96c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z"/></svg>
+                <span class="btn-tool-txt" data-i18n="tool_scene">Scena i światło</span>
+            </button>
+            <input type="file" id="project-file-input" accept=".json" hidden>
+        </div>
+        <!-- PRAWY GÓRNY TOOLBAR -->
+        <div class="top-actions">
             <button class="btn-tool btn-quote-cta" id="btn-open-quote" type="button" data-short="Wycena" data-i18n-short="picker_quote" title="Podsumowanie i wycena projektu" data-i18n-title="picker_quote_title">
                 <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/></svg>
                 <span class="btn-tool-txt" data-i18n="picker_quote">Wycena</span>
@@ -60,38 +107,8 @@
             <svg class="editor-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM15 3v4h4m-11 9 8-6v6H8z"/></svg>
             <span class="btn-tool-txt" data-i18n="hud_tech_drawing_short">Rysunek</span>
         </button>
-            <div class="more-menu-wrap">
-                <button class="btn-tool" id="btn-more-menu" type="button" aria-haspopup="true" aria-expanded="false" data-short="Więcej" data-i18n-short="tool_more_short" title="Więcej opcji" data-i18n-title="tool_more_title">
-                    <svg viewBox="0 0 24 24"><path d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
-                    <span class="btn-tool-txt" data-i18n="tool_more">Więcej</span>
-                </button>
-                <div class="more-menu" id="more-menu">
-            <button class="btn-tool" id="btn-open-scene-settings" data-short="Scena" data-i18n-short="tool_scene_short" title="Ustawienia tła i oświetlenia sceny" data-i18n-title="tool_scene_title">
-                <svg viewBox="0 0 24 24"><path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37c-.39-.39-1.03-.39-1.41 0s-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41l-1.06-1.06zm1.06-10.96c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36c.39-.39.39-1.03 0-1.41s-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z"/></svg>
-                <span class="btn-tool-txt" data-i18n="tool_scene">Scena i światło</span>
-            </button>
-            <button class="btn-tool" id="btn-open-calib" data-short="Admin" data-i18n-short="tool_calib_short" title="Narzędzie administracyjne kalibracji offsetów" data-i18n-title="tool_calib_title" style="display: none;">
-                <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
-                <span class="btn-tool-txt" data-i18n="tool_calib">Kalibracja Offsetu</span>
-            </button>
-
-            <button class="btn-tool" id="btn-save-project" data-short="Zapisz" data-i18n-short="tool_save_layout_short" title="Zapisz bieżący układ i grafikę do pliku JSON" data-i18n-title="tool_save_layout_title">
-                <svg viewBox="0 0 24 24"><path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/></svg>
-                <span class="btn-tool-txt" data-i18n="tool_save_layout">Zapisz Układ</span>
-            </button>
-            <button class="btn-tool" id="btn-load-project" data-short="Wczytaj" data-i18n-short="tool_load_layout_short" title="Wczytaj układ z pliku JSON" data-i18n-title="tool_load_layout_title">
-                <svg viewBox="0 0 24 24"><path d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"/></svg>
-                <span class="btn-tool-txt" data-i18n="tool_load_layout">Wczytaj Układ</span>
-            </button>
-
-            <button class="btn-tool" id="btn-clear-scene" data-short="Wyczyść" data-i18n-short="tool_clear_short" title="Wyczyść całą scenę" data-i18n-title="tool_clear_title">
-                <svg viewBox="0 0 24 24"><path d="M16 9v10H8V9h8m-1.5-6h-5l-1 1H5v2h14V4h-3.5l-1-1zM18 7H6v12c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7z"/></svg>
-                <span class="btn-tool-txt" data-i18n="tool_clear">Wyczyść</span>
-            </button>
-                </div>
-            </div>
-            <input type="file" id="project-file-input" accept=".json" style="display: none;">
         </div>
+        <button id="btn-open-calib" type="button" hidden>Kalibracja offsetu</button>
     </div>
 
     <!-- PUSTA SCENA: zaproszenie do wyboru układu -->
@@ -303,7 +320,7 @@
     <aside class="prop-inspector is-empty" id="panel-properties" aria-label="Właściwości obiektu">
         <div class="prop-header">
             <div class="prop-header-titles">
-                <span class="prop-title">Właściwości</span>
+                <span class="prop-title" data-i18n="prop_title">Właściwości</span>
                 <span class="prop-subtitle" id="prop-selection-sub">Brak zaznaczenia</span>
             </div>
             <button type="button" class="dock-toggle prop-collapse-btn" id="btn-inspector-toggle" aria-expanded="true" title="Zwiń panel Właściwości">
@@ -980,6 +997,6 @@
     <div id="toast-container"></div>
 
     <!-- GŁÓWNY SKRYPT APLIKACJI -->
-    <script type="module" src="js/app.js?v=168"></script>
+    <script type="module" src="js/app.js?v=180"></script>
 </body>
 </html>

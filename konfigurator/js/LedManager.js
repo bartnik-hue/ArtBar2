@@ -123,7 +123,7 @@ export class LedManager {
     getEffectiveCfgForScope(scope = {}) {
         const mode = scope?.mode || 'all';
         const gid = scope?.groupId;
-        if (mode === 'single' && scope.moduleData) {
+        if ((mode === 'single' || mode === 'multi') && scope.moduleData) {
             return this.cfgFor(scope.moduleData);
         }
         if (mode === 'subgroup' && gid != null && scope.subgroup) {
@@ -141,6 +141,7 @@ export class LedManager {
     hasScopeOverride(scope = {}) {
         const mode = scope?.mode || 'all';
         const gid = scope?.groupId;
+        if (mode === 'multi') return scope.targets.some(mod => this.moduleLeds.has(mod.id));
         if (mode === 'single' && scope.moduleData) return this.moduleLeds.has(scope.moduleData.id);
         if (mode === 'subgroup' && gid != null && scope.subgroup) return this.subgroupLeds.has(`${gid}:${scope.subgroup}`);
         if (mode === 'group' && gid != null) {
@@ -154,9 +155,9 @@ export class LedManager {
         const mode = scope?.mode || 'all';
         const gid = scope?.groupId;
 
-        if (mode === 'single' && scope.moduleData) {
-            const base = { ...this.cfgFor(scope.moduleData), ...patch };
-            this.moduleLeds.set(scope.moduleData.id, base);
+        if (mode === 'multi' || (mode === 'single' && scope.moduleData)) {
+            const targets = mode === 'multi' ? scope.targets : [scope.moduleData];
+            targets.forEach(mod => this.moduleLeds.set(mod.id, { ...this.cfgFor(mod), ...patch }));
             this.applyToAll();
             this.notifyChanged();
             return;
@@ -196,7 +197,9 @@ export class LedManager {
     resetScopeLed(scope = {}) {
         const mode = scope?.mode || 'all';
         const gid = scope?.groupId;
-        if (mode === 'single' && scope.moduleData) {
+        if (mode === 'multi') {
+            scope.targets.forEach(mod => this.moduleLeds.delete(mod.id));
+        } else if (mode === 'single' && scope.moduleData) {
             this.moduleLeds.delete(scope.moduleData.id);
         } else if (mode === 'subgroup' && gid != null && scope.subgroup) {
             (scope.targets || []).forEach(m => this.moduleLeds.delete(m.id));
@@ -329,7 +332,7 @@ export class LedManager {
                             mat.metalness = 0.0;
                         } else {
                             // STAN WYŁĄCZONY: Niewidoczność (przezroczystość) lub Czarny profil
-                            if (this.offAppearance === 'invisible') {
+                            if ((cfg.offAppearance ?? this.offAppearance) === 'invisible') {
                                 child.visible = false;
                                 mat.visible = false;
                                 mat.transparent = true;
@@ -744,7 +747,7 @@ export class LedManager {
             subgroupLeds: [...this.subgroupLeds.entries()].filter(([k]) => alive.has(Number(k.split(':')[0]))).map(([key, l]) => ({ key, enabled: l.isEnabled, color: l.color, intensity: l.intensity, shelfLedEnabled: l.shelfLedEnabled !== false })),
             moduleLeds: this.barBuilder.modules.map((m, moduleIndex) => {
                 const l = this.moduleLeds.get(m.id);
-                return l ? { moduleIndex, enabled: l.isEnabled, color: l.color, intensity: l.intensity, shelfLedEnabled: l.shelfLedEnabled !== false } : null;
+                return l ? { moduleIndex, enabled: l.isEnabled, color: l.color, intensity: l.intensity, shelfLedEnabled: l.shelfLedEnabled !== false, offAppearance: l.offAppearance } : null;
             }).filter(Boolean)
         };
     }
@@ -766,7 +769,7 @@ export class LedManager {
         if (Array.isArray(settings.moduleLeds)) {
             settings.moduleLeds.forEach(l => {
                 const mod = this.barBuilder.modules[l.moduleIndex];
-                if (mod) this.moduleLeds.set(mod.id, { isEnabled: !!l.enabled, color: l.color, intensity: l.intensity, shelfLedEnabled: l.shelfLedEnabled !== false });
+                if (mod) this.moduleLeds.set(mod.id, { isEnabled: !!l.enabled, color: l.color, intensity: l.intensity, shelfLedEnabled: l.shelfLedEnabled !== false, offAppearance: l.offAppearance });
             });
         }
         if (settings && settings.shelfLedEnabled !== undefined) this.shelfLedEnabled = !!settings.shelfLedEnabled;

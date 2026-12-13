@@ -2,20 +2,32 @@ import * as THREE from 'three';
 window.THREE = THREE;
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js?v=158';
 
-import { ModelRegistry } from './ModelRegistry.js?v=165';
-import { BarBuilder } from './BarBuilder.js?v=167';
-import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=166';
-import { LedManager } from './LedManager.js?v=158';
-import { Tour } from './Tour.js?v=167';
+import { ModelRegistry } from './ModelRegistry.js?v=180';
+import { BarBuilder } from './BarBuilder.js?v=180';
+import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=180';
+import { LedManager } from './LedManager.js?v=170';
+import { Tour } from './Tour.js?v=180';
 import { CalibrationTool } from './CalibrationTool.js?v=158';
-import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=167';
-import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=159';
-import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=168';
-import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=168';
+import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=180';
+import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=172';
+import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=172';
+import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=172';
 import { PRINT_LOGO_MARGIN, PRINT_LOGO_PREVIEW, PRINT_LOGO_PREVIEW_CSS, writePrintDocument } from './PrintBrand.js';
-import { Wizard } from './Wizard.js?v=167';
+import { Wizard } from './Wizard.js?v=180';
 
 const LAYOUT_HISTORY_LIMIT = 25;
+
+// Adres, na który formularz wyceny wysyła zapytanie (POST multipart/form-data: pola quote, project, graphic).
+// Pusty = brak serwera: klient dostaje gotową wiadomość e-mail do wysłania (bez fałszywego „dotarło do nas”).
+// Ustawienie: atrybut data-quote-endpoint na <html> w konfigurator/index.html albo window.ARTBAR_QUOTE_ENDPOINT.
+const QUOTE_ENDPOINT = (window.ARTBAR_QUOTE_ENDPOINT || document.documentElement.dataset.quoteEndpoint || '').trim();
+
+// Panel kalibracji tylko dla administratora: konfigurator/index.html?admin=1
+const IS_ADMIN = new URLSearchParams(window.location.search).get('admin') === '1';
+
+/** Kolor w formacie #rgb/#rrggbb – wszystko inne (np. HTML z podrzuconego pliku projektu) jest odrzucane. */
+const safeHexColor = (value, fallback = '#facb7d') =>
+    (typeof value === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value.trim())) ? value.trim() : fallback;
 
 // Natychmiastowa inicjalizacja wielojęzyczności przy ładowaniu modułu
 initI18n();
@@ -30,7 +42,9 @@ class ArtbarApp {
         this.container = document.getElementById('viewport-container');
         this.canvas = document.getElementById('three-canvas');
         this.layoutHistory = [];
+        this.layoutRedoHistory = [];
         this.undoLayoutButton = document.getElementById('btn-undo-layout');
+        this.redoLayoutButton = document.getElementById('btn-redo-layout');
 
         // Odczyt bieżącego języka i nasłuchiwanie zmian
         this.currentLang = getCurrentLang();
@@ -101,6 +115,9 @@ class ArtbarApp {
 
         this.initEvents();
         this.initUI();
+        this.dockInset = this.measureDockInset();
+        this.updateCameraProjection();
+        new MutationObserver(() => this.refreshDockInset()).observe(document.body, { attributes: true, attributeFilter: ['class'] });
         this.initFullscreen();
         this.initLeaveGuard();
 
@@ -213,13 +230,94 @@ class ArtbarApp {
     }
 
     updateOrthoFrustum() {
-        if (!this.orthoCamera) return;
-        const aspect = window.innerWidth / window.innerHeight;
-        this.orthoCamera.left = -this.orthoFrustumSize * aspect / 2;
-        this.orthoCamera.right = this.orthoFrustumSize * aspect / 2;
-        this.orthoCamera.top = this.orthoFrustumSize / 2;
-        this.orthoCamera.bottom = -this.orthoFrustumSize / 2;
-        this.orthoCamera.updateProjectionMatrix();
+        this.updateCameraProjection();
+    }
+
+    /** Szerokość prawego panelu, który zasłania scenę (0 na telefonie i po zwinięciu panelu). */
+    measureDockInset() {
+        if (this.isCompactViewport?.()) return 0;
+        const raw = getComputedStyle(document.body).getPropertyValue('--dock-w');
+        const px = parseFloat(raw);
+        return Number.isFinite(px) && px > 0 && px < window.innerWidth * 0.6 ? px : 0;
+    }
+
+    /**
+     * Rzutowanie obu kamer. Środek obrazu przesuwamy na środek widocznej części sceny (na lewo od panelu
+     * Właściwości), żeby układ nie chował się pod panelem. Raycasting i menu korzystają z tej samej macierzy.
+     */
+    updateCameraProjection() {
+        const W = window.innerWidth, H = window.innerHeight;
+        if (!W || !H || !this.perspCamera) return;
+        const d = this.dockInset || 0;
+        const fullW = W + d;
+        const aspect = fullW / H;
+        this.perspCamera.aspect = aspect;
+        if (d > 0) this.perspCamera.setViewOffset(fullW, H, d, 0, W, H);
+        else this.perspCamera.clearViewOffset();
+        this.perspCamera.updateProjectionMatrix();
+        if (this.orthoCamera) {
+            this.orthoCamera.left = -this.orthoFrustumSize * aspect / 2;
+            this.orthoCamera.right = this.orthoFrustumSize * aspect / 2;
+            this.orthoCamera.top = this.orthoFrustumSize / 2;
+            this.orthoCamera.bottom = -this.orthoFrustumSize / 2;
+            if (d > 0) this.orthoCamera.setViewOffset(fullW, H, d, 0, W, H);
+            else this.orthoCamera.clearViewOffset();
+            this.orthoCamera.updateProjectionMatrix();
+        }
+    }
+
+    refreshDockInset() {
+        const next = this.measureDockInset();
+        if (next === this.dockInset) return;
+        this.dockInset = next;
+        this.updateCameraProjection();
+        this.requestRender();
+    }
+
+    /**
+     * Kadruje kamerę na wszystkie moduły (zachowując kierunek patrzenia).
+     * Bez `force` działa tylko wtedy, gdy część układu wychodzi poza widoczny obszar.
+     */
+    fitCameraToModules({ force = false } = {}) {
+        const bb = this.barBuilder;
+        if (!bb?.modules.length) return;
+        const box = new THREE.Box3();
+        bb.modules.forEach(m => {
+            m.mesh.updateMatrixWorld(true);
+            bb._expandBoxWithoutLedRig(box, m.mesh, m.ledRig);
+        });
+        if (box.isEmpty()) return;
+
+        const W = window.innerWidth, H = window.innerHeight;
+        const dock = this.dockInset || 0;
+        if (!force) {
+            this.camera.updateMatrixWorld(true);
+            const rightEdge = 1 - (2 * dock) / W - 0.08; // prawa krawędź widocznej części (przed panelem)
+            const outside = [box.min.x, box.max.x].some(x => [box.min.y, box.max.y].some(y => [box.min.z, box.max.z].some(z => {
+                const p = new THREE.Vector3(x, y, z).project(this.camera);
+                return p.z > 1 || p.x < -0.92 || p.x > rightEdge || Math.abs(p.y) > 0.85;
+            })));
+            if (!outside) return;
+        }
+
+        const center = box.getCenter(new THREE.Vector3());
+        center.y = Math.min(center.y, 0.6);
+        const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1);
+        const aspect = Math.max(W - dock, 1) / H; // tylko część sceny niezasłonięta panelem
+        const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+        if (this.camera.isOrthographicCamera) {
+            const span = Math.min(this.orthoFrustumSize, this.orthoFrustumSize * aspect);
+            this.camera.zoom = THREE.MathUtils.clamp(span / (radius * 2.3), this.controls.minZoom, this.controls.maxZoom);
+            this.camera.updateProjectionMatrix();
+            this.animateCamera(dir.multiplyScalar(this.camera.position.distanceTo(this.controls.target)), center);
+            return;
+        }
+        const vFov = THREE.MathUtils.degToRad(this.perspCamera.fov);
+        const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+        // Margines na górny pasek i dolne przyciski
+        const fov = Math.min(vFov, hFov) * 0.82;
+        const dist = THREE.MathUtils.clamp(radius / Math.sin(fov / 2), this.controls.minDistance, this.controls.maxDistance);
+        this.animateCamera(dir.multiplyScalar(dist), center);
     }
 
     initLights() {
@@ -334,9 +432,14 @@ class ArtbarApp {
         const overlay = document.getElementById('loading-overlay');
 
         try {
-            await this.registry.loadAllModels((progress, msg) => {
+            const { failed = [] } = (await this.registry.loadAllModels((progress, msg) => {
                 if (loaderStatus) loaderStatus.textContent = t('loader_progress', { percent: Math.round(progress * 100) });
-            });
+            })) || {};
+            if (failed.length) {
+                // Bez modeli baru konfigurator nie ma sensu: zostawiamy ekran ładowania z komunikatem i ponowieniem
+                this.showModelLoadError();
+                return;
+            }
 
             // Scena startuje pusta: zachęcamy napisem do wyboru gotowego układu
             this.updateEmptyState();
@@ -345,15 +448,42 @@ class ArtbarApp {
             this.showToast(t('toast_models_loaded'));
         } catch (err) {
             console.error('Błąd podczas inicjalizacji modeli:', err);
-            this.showToast(t('toast_models_error'));
+            this.showModelLoadError();
+            return;
         } finally {
-            if (overlay) {
+            if (overlay && !this.modelLoadFailed) {
                 overlay.style.opacity = '0';
                 setTimeout(() => overlay.style.display = 'none', 400);
             }
             // Oznacz układ prosty jako domyślną sugestię
             this.wizard?.markPreset('straight');
             this.syncPropertiesUI();
+        }
+    }
+
+    /** Komunikat na ekranie ładowania, gdy nie udało się pobrać modeli 3D. */
+    showModelLoadError() {
+        this.modelLoadFailed = true;
+        const overlay = document.getElementById('loading-overlay');
+        const status = document.getElementById('loader-status');
+        if (overlay) {
+            overlay.style.display = '';
+            overlay.style.opacity = '1';
+            overlay.classList.add('is-error');
+            overlay.setAttribute('role', 'alert');
+        }
+        if (status) {
+            status.textContent = t('loader_failed');
+            if (!document.getElementById('btn-loader-retry')) {
+                const retry = document.createElement('button');
+                retry.type = 'button';
+                retry.id = 'btn-loader-retry';
+                retry.className = 'btn-tool active loader-retry';
+                retry.textContent = t('loader_retry');
+                retry.addEventListener('click', () => window.location.reload());
+                status.insertAdjacentElement('afterend', retry);
+                retry.focus();
+            }
         }
     }
 
@@ -388,26 +518,41 @@ class ArtbarApp {
 
         // Klawisze skrótów
         window.addEventListener('keydown', (e) => {
-            if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+            // Skróty edytora nie działają podczas pisania w polach formularza ani pod otwartym oknem
+            // (wcześniej Backspace w polu „Imię” usuwał zaznaczony moduł, a litera R go obracała).
+            const typing = e.target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+            if (typing && e.key !== 'Escape') return;
+            const modalOpen = document.querySelector('.modal-overlay.visible, #panel-summary.visible');
+            if (modalOpen && e.key !== 'Escape') return;
+            const key = e.key.toLowerCase();
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === 'z' || (key === 'y' && !e.shiftKey))) {
                 if (e.target.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])') ||
                     document.querySelector('.modal-overlay.visible') || this.touchDrag) return;
-                if (this.layoutHistory.length) {
+                const redo = key === 'y' || e.shiftKey;
+                if ((redo ? this.layoutRedoHistory : this.layoutHistory).length) {
                     e.preventDefault();
-                    this.undoLayoutEdit();
+                    if (redo) this.redoLayoutEdit();
+                    else this.undoLayoutEdit();
                 }
             } else if (e.key === 'Shift') {
                 this.barBuilder.setShiftModifier(true);
                 this.requestRender();
+            } else if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                this.fitCameraToModules({ force: true });
             } else if (e.key === 'r' || e.key === 'R') {
                 if (this.barBuilder.ghostModule) {
                     this.barBuilder.rotateGhost();
                 } else if (e.shiftKey) {
                     if (this.editLayout(() => this.barBuilder.rotateSelectedGroup()) > 0) {
                         this.tour?.onAction('module_rotated', { mode: this.barBuilder.selectionMode });
+                    } else if (this.barBuilder.lastRotateBlocked) {
+                        this.showToast(t('toast_rotate_blocked'));
                     }
-                } else {
+                } else if (this.barBuilder.selectedModule) {
                     if (this.editLayout(() => this.barBuilder.rotateSelected())) {
                         this.tour?.onAction('module_rotated', { mode: this.barBuilder.selectionMode });
+                    } else if (this.barBuilder.lastRotateBlocked) {
+                        this.showToast(t('toast_rotate_blocked'));
                     }
                 }
                 this.requestRender({ shadows: true, lights: true });
@@ -419,9 +564,11 @@ class ArtbarApp {
                         this.showToast(count > 1 ? t('toast_module_all_removed', { count }) : t('toast_module_removed'));
                     }
                 } else {
-                    this.editLayout(() => this.barBuilder.removeSelected());
+                    const removed = this.editLayout(() => this.barBuilder.removeSelected());
                     this.hideRadialMenu();
-                    this.showToast(t('toast_module_removed'));
+                    if (removed > 0) {
+                        this.showToast(removed > 1 ? t('toast_module_all_removed', { count: removed }) : t('toast_module_removed'));
+                    }
                 }
             } else if (e.key === 'Escape') {
                 if (document.getElementById('modal-tech-drawing').classList.contains('visible')) {
@@ -465,7 +612,7 @@ class ArtbarApp {
                 this.barBuilder.deselectModule();
                 this.hideContextMenu();
                 this.hideRadialMenu();
-            } else if ((e.key === 'k' || e.key === 'K') && (e.altKey || e.ctrlKey)) {
+            } else if (IS_ADMIN && (e.key === 'k' || e.key === 'K') && (e.altKey || e.ctrlKey)) {
                 // Ukryty skrót administratorski do kalibracji offsetów (Alt+K / Ctrl+K)
                 e.preventDefault();
                 document.getElementById('btn-open-calib')?.click();
@@ -483,9 +630,11 @@ class ArtbarApp {
         });
 
         // Globalny dostęp do otwarcia kalibracji z konsoli w razie potrzeby
-        window.toggleCalibration = () => {
-            document.getElementById('btn-open-calib')?.click();
-        };
+        if (IS_ADMIN) {
+            window.toggleCalibration = () => {
+                document.getElementById('btn-open-calib')?.click();
+            };
+        }
 
         // Bezpieczne zamykanie menu przy kliknięciu poza menu (nie zamyka przy otwieraniu!)
         window.addEventListener('pointerdown', (e) => {
@@ -768,7 +917,10 @@ class ArtbarApp {
     }
 
     commitPlacement() {
-        if (!this.editLayout(() => this.barBuilder.placeGhost())) return;
+        if (!this.editLayout(() => this.barBuilder.placeGhost())) {
+            if (this.barBuilder.lastPlaceBlocked) this.showToast(t('toast_place_blocked'));
+            return;
+        }
         const sync = this.barBuilder.lastSync;
         this.showToast(sync && sync.joined ? t('toast_layout_joined', { count: sync.joined }) : t('toast_module_placed'));
     }
@@ -864,7 +1016,8 @@ class ArtbarApp {
                         const mode = this.barBuilder.selectionMode;
                         this.barBuilder.batchSceneChanges(() => {
                             this.barBuilder.restoreLayout(drag.layoutBefore.layout);
-                            if (selected) this.barBuilder.selectModule(selected, mode);
+                            if (mode === 'multi') this.barBuilder.selectModules([...drag.startPositions.keys()]);
+                            else if (selected) this.barBuilder.selectModule(selected, mode);
                         });
                     }
                 } else if (drag?.layoutBefore) {
@@ -976,7 +1129,7 @@ class ArtbarApp {
         }
 
         // 2. Sprawdź kliknięcie w kropki połączeń (Socket Handles)
-        const socketIntersects = this.raycaster.intersectObjects(this.barBuilder.socketHandles, true);
+        const socketIntersects = e.shiftKey ? [] : this.raycaster.intersectObjects(this.barBuilder.socketHandles, true);
         if (socketIntersects.length > 0) {
             let hitGroup = socketIntersects[0].object;
             while (hitGroup.parent && !hitGroup.userData?.isSocketHandle) {
@@ -1002,6 +1155,11 @@ class ArtbarApp {
 
             const foundModule = this.barBuilder.modules.find(m => m.mesh === hit);
             if (foundModule) {
+                const selection = this.barBuilder.selectionMode;
+                if (e.shiftKey && (selection === 'single' || selection === 'multi')) {
+                    this.barBuilder.toggleModuleSelection(foundModule);
+                    return;
+                }
                 const members = this.barBuilder.getGroupMembers(foundModule);
                 const subMembers = this.barBuilder.getSubgroupMembers(foundModule);
                 const currentSel = this.barBuilder.selectedModule;
@@ -1081,9 +1239,9 @@ class ArtbarApp {
             if (mod) {
                 this.barBuilder.selectModule(mod);
                 this.activeSocketClickContext = null;
-                this.showContextMenu(e.clientX, e.clientY, `Moduł: ${this.getModuleLabel(mod.modelKey)}`, [
-                    { action: 'rotate', label: 'Obróć o 90° (R)', icon: '↻' },
-                    { action: 'delete', label: 'Usuń moduł (Del)', icon: '✕' }
+                this.showContextMenu(e.clientX, e.clientY, t('ctx_module_title', { name: this.getModuleLabel(mod.modelKey) }), [
+                    { action: 'rotate', label: t('ctx_rotate'), icon: '↻' },
+                    { action: 'delete', label: t('ctx_delete'), icon: '✕' }
                 ]);
                 return;
             }
@@ -1103,12 +1261,12 @@ class ArtbarApp {
         }
 
         this.activeSocketClickContext = null;
-        this.showContextMenu(e.clientX, e.clientY, 'Wstaw moduł na scenę', [
-            { key: 'BAR_STRAIGHT',     label: 'Moduł prosty baru (1.5m)',        icon: '▮' },
-            { key: 'BAR_CORNER',       label: 'Narożnik 90°',                    icon: '⌐' },
-            { key: 'BACK_SHELF',       label: 'Regał zaplecza (1.5m)',           icon: '☲' },
-            { key: 'BACK_FRIDGE',      label: 'Lodówka przeszklona 100 cm',   icon: '🗄' },
-            { key: 'BACK_FRIDGE_SLIM', label: 'Lodówka przeszklona 50 cm',   icon: '🗄' }
+        this.showContextMenu(e.clientX, e.clientY, t('ctx_insert_title'), [
+            { key: 'BAR_STRAIGHT',     label: t('context_straight'),     icon: '▮' },
+            { key: 'BAR_CORNER',       label: t('context_corner'),       icon: '⌐' },
+            { key: 'BACK_SHELF',       label: t('context_shelf'),        icon: '☲' },
+            { key: 'BACK_FRIDGE',      label: t('ctx_fridge_glass_100'), icon: '🗄' },
+            { key: 'BACK_FRIDGE_SLIM', label: t('ctx_fridge_glass_50'),  icon: '🗄' }
         ]);
     }
 
@@ -1119,12 +1277,12 @@ class ArtbarApp {
 
         // Filtruj opcje do dozwolonych dla tego gniazda (narożnik jest zunifikowany)
         const allOptions = [
-            { key: 'BAR_STRAIGHT',     label: 'Dostaw prosty bar (1.5m)', icon: '▮' },
-            { key: 'BAR_CORNER',       label: 'Dostaw narożnik 90°',      icon: '⌐' },
-            { key: 'BACK_SHELF',       label: isShelfParent ? 'Dostaw regał na wprost (1.5m)' : 'Dostaw regał zaplecza', icon: '☲' },
-            { key: 'BACK_SHELF_90',    label: 'Dostaw regał pod kątem 90°', icon: '⌐' },
-            { key: 'BACK_FRIDGE',      label: 'Dostaw lodówkę 100 cm', icon: '🗄' },
-            { key: 'BACK_FRIDGE_SLIM', label: 'Dostaw lodówkę 50 cm', icon: '🗄' }
+            { key: 'BAR_STRAIGHT',     label: t('ctx_attach_straight'), icon: '▮' },
+            { key: 'BAR_CORNER',       label: t('ctx_attach_corner'),   icon: '⌐' },
+            { key: 'BACK_SHELF',       label: t(isShelfParent ? 'ctx_attach_shelf_straight' : 'ctx_attach_shelf'), icon: '☲' },
+            { key: 'BACK_SHELF_90',    label: t('ctx_attach_shelf_90'), icon: '⌐' },
+            { key: 'BACK_FRIDGE',      label: t('ctx_attach_fridge_100'), icon: '🗄' },
+            { key: 'BACK_FRIDGE_SLIM', label: t('ctx_attach_fridge_50'),  icon: '🗄' }
         ];
 
         const filtered = allOptions.filter(opt => {
@@ -1139,7 +1297,7 @@ class ArtbarApp {
             return socketDef.compatible.includes(opt.key);
         });
 
-        this.showContextMenu(clientX, clientY, `Dołącz do: ${socketDef.label}`, filtered);
+        this.showContextMenu(clientX, clientY, t('ctx_attach_title', { name: socketDef.label }), filtered);
     }
 
     showContextMenu(x, y, title, items) {
@@ -1155,7 +1313,12 @@ class ArtbarApp {
             const row = document.createElement('div');
             row.className = 'popup-item';
             row.dataset.choice = item.key || item.action;
-            row.innerHTML = `<span class="popup-item-icon">${item.icon}</span><span>${item.label}</span>`;
+            const icon = document.createElement('span');
+            icon.className = 'popup-item-icon';
+            icon.textContent = item.icon;
+            const label = document.createElement('span');
+            label.textContent = item.label;
+            row.append(icon, label);
             
             row.addEventListener('pointerdown', (ev) => ev.stopPropagation());
             row.addEventListener('click', (ev) => {
@@ -1189,6 +1352,8 @@ class ArtbarApp {
         if (item.action === 'rotate') {
             if (this.editLayout(() => this.barBuilder.rotateSelected())) {
                 this.tour?.onAction('module_rotated', { mode: this.barBuilder.selectionMode });
+            } else if (this.barBuilder.lastRotateBlocked) {
+                this.showToast(t('toast_rotate_blocked'));
             }
             return;
         }
@@ -1203,8 +1368,12 @@ class ArtbarApp {
             // Dołączenie do konkretnej kropki (gniazda)
             const { parentModule, socketDef } = this.activeSocketClickContext;
             const newMod = this.editLayout(() => this.barBuilder.attachModuleToSocket(parentModule, socketDef, modelKey));
-            this.showToast(t('toast_module_snapped'));
-            if (newMod) this.tour?.onAction('single_module_placed', { via: 'socket' });
+            if (newMod) {
+                this.showToast(t('toast_module_snapped'));
+                this.tour?.onAction('single_module_placed', { via: 'socket' });
+            } else if (this.barBuilder.lastPlaceBlocked) {
+                this.showToast(t('toast_place_blocked'));
+            }
         } else {
             // Uruchomienie trybu przyklejonego do kursora z automatycznym magnetycznym przyciąganiem do gniazd
             this.barBuilder.startGhost(modelKey);
@@ -1250,8 +1419,7 @@ class ArtbarApp {
         return result;
     }
 
-    rememberLayoutEdit(before) {
-        if (!before || JSON.stringify(before.layout) === JSON.stringify(this.barBuilder.captureLayout())) return;
+    makeLayoutHistoryStep(before) {
         const styles = before.styles.flatMap(({ map, entries }) =>
             [...new Set([...entries.keys(), ...map.keys()])].flatMap(key => {
                 const previous = entries.get(key);
@@ -1259,15 +1427,35 @@ class ArtbarApp {
                 return previous === next ? [] : [{ map, key, previous, next }];
             })
         );
-        this.layoutHistory.push({ layout: before.layout, styles });
+        return { layout: before.layout, styles };
+    }
+
+    updateLayoutHistoryButtons() {
+        this.undoLayoutButton.disabled = this.layoutHistory.length === 0;
+        this.redoLayoutButton.disabled = this.layoutRedoHistory.length === 0;
+    }
+
+    rememberLayoutEdit(before) {
+        if (!before || JSON.stringify(before.layout) === JSON.stringify(this.barBuilder.captureLayout())) return;
+        this.layoutHistory.push(this.makeLayoutHistoryStep(before));
         if (this.layoutHistory.length > LAYOUT_HISTORY_LIMIT) this.layoutHistory.shift();
-        this.undoLayoutButton.disabled = false;
+        this.layoutRedoHistory.length = 0;
+        this.updateLayoutHistoryButtons();
     }
 
     undoLayoutEdit() {
+        this.restoreLayoutEdit(this.layoutHistory, this.layoutRedoHistory, 'toast_layout_undone');
+    }
+
+    redoLayoutEdit() {
+        this.restoreLayoutEdit(this.layoutRedoHistory, this.layoutHistory, 'toast_layout_redone');
+    }
+
+    restoreLayoutEdit(from, to, toast) {
         if (this.touchDrag) return;
-        const step = this.layoutHistory.pop();
+        const step = from.pop();
         if (!step) return;
+        const current = this.captureLayoutEdit();
         this.hideContextMenu();
         this.hideRadialMenu();
         this.barBuilder.batchSceneChanges(() => {
@@ -1283,8 +1471,9 @@ class ArtbarApp {
             // Ostatni zapis wyglądu mógł zostać usunięty podczas cofania połączenia.
             if (!this.brandingManager.hasFrontOverrides()) this.brandingManager.updateFrontPanoramas();
         });
-        this.undoLayoutButton.disabled = this.layoutHistory.length === 0;
-        this.showToast(t('toast_layout_undone'));
+        to.push(this.makeLayoutHistoryStep(current));
+        this.updateLayoutHistoryButtons();
+        this.showToast(t(toast));
     }
 
     projectSignature() {
@@ -1403,8 +1592,10 @@ class ArtbarApp {
             e.stopPropagation();
             if (this.editLayout(() => this.barBuilder.rotateSelected())) {
                 this.tour?.onAction('module_rotated', { mode: this.barBuilder.selectionMode });
+                this.showToast(t('toast_rotated'));
+            } else if (this.barBuilder.lastRotateBlocked) {
+                this.showToast(t('toast_rotate_blocked'));
             }
-            this.showToast(t('toast_rotated'));
         });
 
         document.getElementById('radial-btn-rotate-all')?.addEventListener('click', (e) => {
@@ -1413,6 +1604,8 @@ class ArtbarApp {
             if (count > 0) {
                 this.tour?.onAction('module_rotated', { mode: this.barBuilder.selectionMode });
                 this.showToast(t('toast_rotated_all', { count }));
+            } else if (this.barBuilder.lastRotateBlocked) {
+                this.showToast(t('toast_rotate_blocked'));
             }
         });
 
@@ -1432,9 +1625,9 @@ class ArtbarApp {
 
         document.getElementById('radial-btn-delete')?.addEventListener('click', (e) => {
             e.stopPropagation();
-            this.editLayout(() => this.barBuilder.removeSelected());
+            const removed = this.editLayout(() => this.barBuilder.removeSelected());
             this.hideRadialMenu();
-            this.showToast(t('toast_module_removed'));
+            if (removed > 0) this.showToast(t('toast_module_removed'));
         });
 
         document.getElementById('radial-btn-delete-all')?.addEventListener('click', (e) => {
@@ -1447,6 +1640,7 @@ class ArtbarApp {
         });
 
         this.undoLayoutButton.addEventListener('click', () => this.undoLayoutEdit());
+        this.redoLayoutButton.addEventListener('click', () => this.redoLayoutEdit());
 
         document.getElementById('btn-clear-scene').addEventListener('click', () => {
             if (confirm(t('confirm_clear_scene'))) {
@@ -1508,9 +1702,14 @@ class ArtbarApp {
             reader.onload = (event) => {
                 try {
                     const projectData = JSON.parse(event.target.result);
+                    // Ustawienia LED z pliku: kolor musi być kolorem (B21)
+                    if (projectData?.ledSettings && typeof projectData.ledSettings === 'object') {
+                        projectData.ledSettings.color = safeHexColor(projectData.ledSettings.color);
+                    }
                     const imported = this.barBuilder.importProject(projectData);
                     this.layoutHistory.length = 0;
-                    this.undoLayoutButton.disabled = true;
+                    this.layoutRedoHistory.length = 0;
+                    this.updateLayoutHistoryButtons();
                     const savedBitmap = (typeof imported === 'string') ? imported : imported?.brandingDataUrl;
                     const savedSettings = (typeof imported === 'object') ? imported?.brandingSettings : null;
                     const savedLedSettings = (typeof imported === 'object') ? imported?.ledSettings : null;
@@ -1565,10 +1764,11 @@ class ArtbarApp {
                         document.getElementById('branding-adjust-controls').style.display = 'none';
                     }
                     this.showToast(t('toast_layout_loaded'));
+                    this.fitCameraToModules({ force: true });
                     setTimeout(() => this.markProjectSaved(), 900);
                 } catch (err) {
                     console.error('Błąd wczytywania pliku projektu:', err);
-                    alert(t('alert_layout_load_failed'));
+                    alert(`${t('alert_layout_load_failed')}\n\n${err?.message || ''}`.trim());
                 }
             };
             reader.readAsText(file);
@@ -1592,8 +1792,6 @@ class ArtbarApp {
             presetsMenu.hidden = !open;
             presetsBtn.setAttribute('aria-expanded', String(open));
             if (open) {
-                document.getElementById('more-menu')?.classList.remove('open');
-                document.getElementById('btn-more-menu')?.setAttribute('aria-expanded', 'false');
                 presetsMenu.querySelector('[data-picker-tab][aria-pressed="true"]').focus();
             } else if (restoreFocus) {
                 presetsBtn.focus();
@@ -1634,7 +1832,7 @@ class ArtbarApp {
             summaryModal?.classList.remove('visible');
         });
 
-        // Skrót "Scena i światło" z menu Więcej otwiera i przewija akordeon w inspektorze Właściwości (a na mobile okienko sceny)
+        // Skrót sceny otwiera ustawienia w inspektorze, a na telefonie w osobnym panelu.
         document.getElementById('btn-open-scene-settings')?.addEventListener('click', () => {
             if (this.isCompactViewport()) {
                 this.openMobilePropSheet('scene');
@@ -1680,7 +1878,7 @@ class ArtbarApp {
             this.brandingManager.resetScopeLook(scope);
             this.ledManager.resetScopeLed(scope);
             this.syncPropertiesUI();
-            this.showToast('Przywrócono domyślne ustawienia zaznaczenia.');
+            this.showToast(t('toast_scope_reset'));
         });
 
         const catalogModal = document.getElementById('modal-catalog');
@@ -1757,7 +1955,7 @@ class ArtbarApp {
                 this.syncPropertiesUI();
                 this.showToast(t('toast_pano_custom_loaded'));
                 this.tour?.onAction('branding_changed', { source: 'upload' });
-            });
+            }, () => this.showToast(t('toast_pano_custom_error')));
         });
 
         // Powrót jednym kliknięciem do wcześniej wgranej grafiki (np. po zmianie na kolor jednolity)
@@ -1875,7 +2073,7 @@ class ArtbarApp {
         });
         btnAutoAspect?.addEventListener('click', () => {
             this.brandingManager.resetAspect();
-            this.showToast('Dopasowano rozmiar do oryginalnych proporcji pliku graficznego.');
+            this.showToast(t('toast_logo_aspect'));
         });
 
         // ==========================================
@@ -1884,7 +2082,7 @@ class ArtbarApp {
         const ledToggle = document.getElementById('led-enable-toggle');
         ledToggle?.addEventListener('change', (e) => {
             this.ledManager.updateScopeLed({ isEnabled: e.target.checked }, this.getActivePropertyScope());
-            this.showToast(e.target.checked ? 'Włączono podświetlenie LED.' : 'Wyłączono podświetlenie LED.');
+            this.showToast(t(e.target.checked ? 'toast_led_on' : 'toast_led_off'));
             this.tour?.onAction('led_changed');
         });
 
@@ -1912,11 +2110,11 @@ class ArtbarApp {
 
         document.getElementById('btn-led-off-invisible')?.addEventListener('click', () => {
             this.ledManager.updateScopeLed({ offAppearance: 'invisible' }, this.getActivePropertyScope());
-            this.showToast('Gdy LED wyłączony: elementy są niewidoczne.');
+            this.showToast(t('toast_led_off_invisible'));
         });
         document.getElementById('btn-led-off-black')?.addEventListener('click', () => {
             this.ledManager.updateScopeLed({ offAppearance: 'black' }, this.getActivePropertyScope());
-            this.showToast('Gdy LED wyłączony: czarny profil matowy.');
+            this.showToast(t('toast_led_off_black'));
         });
         document.getElementById('btn-led-scope-reset')?.addEventListener('click', () => {
             this.ledManager.resetScopeLed(this.getActivePropertyScope());
@@ -1995,10 +2193,7 @@ class ArtbarApp {
                 this.floorMesh.material.needsUpdate = true;
             }
             if (valFloorRoughness) {
-                let desc = '';
-                if (val < 0.25) desc = ' (Wysoki połysk)';
-                else if (val < 0.6) desc = ' (Półmat)';
-                else desc = ' (Matowa)';
+                const desc = ` (${t(val < 0.25 ? 'scene_floor_high_gloss' : (val < 0.6 ? 'scene_floor_semi_matte' : 'scene_floor_full_matte'))})`;
                 valFloorRoughness.textContent = `${val.toFixed(2)}${desc}`;
             }
             this.requestRender();
@@ -2039,7 +2234,10 @@ class ArtbarApp {
         // Pomocnik UI (prawy inspektor, dropdown, licznik Wyceny)
         this.wizard = new Wizard(this);
         this.tour = new Tour(this);
-        this.barBuilder.onPresetPlaced = () => this.tour?.onAction('preset_placed');
+        this.barBuilder.onPresetPlaced = () => {
+            this.tour?.onAction('preset_placed');
+            this.fitCameraToModules();
+        };
         this.barBuilder.onSingleModulePlaced = (mod) => this.tour?.onAction('single_module_placed', { modelKey: mod?.modelKey });
         if (Tour.autoStart()) setTimeout(() => {
             if (Tour.autoStart() && !this.tour.active && !this.barBuilder.ghostModule) this.tour.start();
@@ -2247,10 +2445,17 @@ class ArtbarApp {
             }
 
             // Podświetlenie LED (tylko kropka z kolorem bez kodu)
-            const ledColor = ledSettings?.color || '#facb7d';
+            const ledColor = safeHexColor(ledSettings?.color);
             const ledEl = document.getElementById('quote-spec-led');
             if (ledEl) {
                 ledEl.innerHTML = `<span style="display:inline-block;width:13px;height:13px;border-radius:50%;background:${ledColor};vertical-align:middle;box-shadow:0 0 8px ${ledColor};border:1px solid rgba(255,255,255,0.35);"></span>`;
+            }
+
+            // Data wydarzenia nie może być w przeszłości (B10)
+            const dateInput = document.getElementById('quote-event-date');
+            if (dateInput) {
+                const d = new Date();
+                dateInput.min = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
             }
 
             // Reset stanu formularza (pokazanie pól wejściowych, schowanie ekranu sukcesu)
@@ -2329,7 +2534,7 @@ class ArtbarApp {
         const btnDownloadPdf = document.getElementById('btn-quote-download-pdf');
         btnDownloadPdf?.addEventListener('click', () => {
             const stats = this.barBuilder.getStats();
-            const ledColor = this.ledManager.getSettings()?.color || '#facb7d';
+            const ledColor = safeHexColor(this.ledManager.getSettings()?.color);
             const views = this.cleanViews?.length ? this.cleanViews : captureCleanViews(this);
             const printSpec = computePrintSpec(this.brandingManager);
             const sheetsSvg = buildTechDrawingSVG(this.barBuilder, this.brandingManager, this.currentLang, { printSpec }) || '';
@@ -2480,8 +2685,9 @@ class ArtbarApp {
         });
 
         // Obsługa wysłania formularza kontaktowego
-        formSaveSend?.addEventListener('submit', (e) => {
+        formSaveSend?.addEventListener('submit', async (e) => {
             e.preventDefault();
+            if (this.quoteSending) return;
 
             const name = document.getElementById('quote-name')?.value.trim() || '';
             const company = document.getElementById('quote-company')?.value.trim() || '';
@@ -2500,7 +2706,7 @@ class ArtbarApp {
 
             const stats = this.barBuilder.getStats();
             const ledSettings = this.ledManager.getSettings();
-            const ledColor = ledSettings?.color || '#facb7d';
+            const ledColor = safeHexColor(ledSettings?.color);
 
             const quotePayload = {
                 client: { name, company, email, phone, eventType, guests, date, days, location, graphicsChoice, graphicsFileName, services, notes, marketingConsent },
@@ -2517,9 +2723,9 @@ class ArtbarApp {
                 timestamp: new Date().toISOString()
             };
 
-            // Zapisz kopię w pamięci przeglądarki
+            // Kopia w pamięci przeglądarki (bez grafik w data URL, które przekraczały limit localStorage)
             try {
-                localStorage.setItem('artbar_last_quote', JSON.stringify(quotePayload));
+                localStorage.setItem('artbar_last_quote', JSON.stringify({ client: quotePayload.client, spec: quotePayload.spec, timestamp: quotePayload.timestamp }));
             } catch (_) {}
 
             // Przygotowanie linku mailto (zgodnego ze wszystkimi klientami pocztowymi)
@@ -2546,17 +2752,66 @@ class ArtbarApp {
                 mailtoLink.href = mailtoHref;
             }
 
-            // Komunikacja z oknem rodzica (jeśli konfigurator jest osadzony w iframe na stronie głównej)
+            // Wysyłka na serwer (jeśli skonfigurowany). Sukces pokazujemy dopiero po odpowiedzi 2xx.
+            let sent = false;
+            let sendFailed = false;
+            if (QUOTE_ENDPOINT) {
+                const submitBtn = formSaveSend.querySelector('[type="submit"]');
+                this.quoteSending = true;
+                if (submitBtn) submitBtn.disabled = true;
+                formSaveSend.setAttribute('aria-busy', 'true');
+                try {
+                    const body = new FormData();
+                    body.append('quote', JSON.stringify({ client: quotePayload.client, spec: quotePayload.spec, lang: this.currentLang, timestamp: quotePayload.timestamp }));
+                    body.append('project', new Blob([JSON.stringify(this.currentExportedData || {})], { type: 'application/json' }), 'projekt-baru.json');
+                    const gfx = inputGfxFile?.files?.[0];
+                    if (gfx) body.append('graphic', gfx, gfx.name);
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 45000);
+                    const res = await fetch(QUOTE_ENDPOINT, { method: 'POST', body, signal: controller.signal });
+                    clearTimeout(timer);
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    sent = true;
+                } catch (err) {
+                    console.error('Nie udało się wysłać zapytania:', err);
+                    sendFailed = true;
+                } finally {
+                    this.quoteSending = false;
+                    if (submitBtn) submitBtn.disabled = false;
+                    formSaveSend.removeAttribute('aria-busy');
+                }
+            }
+
+            // Strona nadrzędna (konfigurator.html) dostaje tylko informację o wysłaniu, bez danych osobowych,
+            // i tylko gdy jest w tej samej domenie (wcześniej: pełne dane do '*', czyli do każdej strony osadzającej).
             if (window.parent && window.parent !== window) {
                 try {
-                    window.parent.postMessage({ type: 'ARTBAR_QUOTE_SUBMITTED', payload: quotePayload }, '*');
+                    window.parent.postMessage({ type: 'ARTBAR_QUOTE_SUBMITTED', sent, spec: quotePayload.spec }, window.location.origin);
                 } catch (_) {}
             }
 
-            // Przełączenie na ekran potwierdzenia sukcesu
+            // Ekran końcowy: „dotarło do nas” tylko po faktycznym wysłaniu, w innym wypadku prośba o wysłanie e-mailem
+            const titleEl = successScreen?.querySelector('.quote-success-title');
+            const descEl = successScreen?.querySelector('.quote-success-desc');
+            const mailtoLabel = mailtoLink?.querySelector('[data-i18n]');
+            const state = sent ? 'sent' : (sendFailed ? 'failed' : 'mail');
+            successScreen?.setAttribute('data-state', state);
+            const titleKey = { sent: 'quote_success_title', failed: 'quote_failed_title', mail: 'quote_mail_title' }[state];
+            const descKey = { sent: 'quote_success_desc', failed: 'quote_failed_desc', mail: 'quote_mail_desc' }[state];
+            if (titleEl) { titleEl.dataset.i18n = titleKey; titleEl.textContent = t(titleKey); }
+            if (descEl) { descEl.dataset.i18n = descKey; descEl.textContent = t(descKey); }
+            if (mailtoLabel) {
+                const ctaKey = sent ? 'quote_mailto_cta' : 'quote_mailto_send';
+                mailtoLabel.dataset.i18n = ctaKey;
+                mailtoLabel.textContent = t(ctaKey);
+            }
+            mailtoLink?.classList.toggle('is-primary', !sent);
+
             formSaveSend.style.display = 'none';
             if (successScreen) successScreen.style.display = 'flex';
-            this.showToast(t('toast_quote_submitted'));
+            if (sent) this.markProjectSaved();
+            this.showToast(t(sent ? 'toast_quote_sent' : (sendFailed ? 'toast_quote_send_error' : 'toast_quote_submitted')));
+            (sent ? document.getElementById('btn-quote-done') : mailtoLink)?.focus();
         });
     }
 
@@ -2588,7 +2843,7 @@ class ArtbarApp {
 
             this.controls.target.lerpVectors(startTarget, targetLookAt, ease);
             this.camera.position.setFromSphericalCoords(
-                start.radius,
+                THREE.MathUtils.lerp(start.radius, end.radius, ease),
                 THREE.MathUtils.lerp(start.phi, end.phi, ease),
                 start.theta + angleDelta * ease
             ).add(this.controls.target);
@@ -2649,12 +2904,13 @@ class ArtbarApp {
     renderPanoramaGraphicSpec() {
         const el = document.getElementById('panorama-graphic-spec');
         if (!el || !this.printSpec) return;
-        const mod = this.barBuilder.selectedModule;
-        el.hidden = !this.commonLook && !mod;
+        const scope = this.getActivePropertyScope();
+        el.hidden = !scope.moduleData;
         if (el.hidden) return;
-        const moduleIds = this.commonLook ? null : new Set(this.barBuilder.getGroupMembers(mod).map(m => m.id));
+        const look = this.brandingManager.getScopeState(scope);
+        const moduleIds = new Set(scope.targets.map(m => m.id));
         el.innerHTML = renderPanoramaGraphicSpecHTML(this.printSpec, this.currentLang, {
-            moduleIds, mode: this.brandingManager.backgroundMode
+            moduleIds, mode: ['single', 'multi'].includes(scope.mode) ? 'repeat' : look.backgroundMode
         });
     }
 
@@ -2728,7 +2984,7 @@ class ArtbarApp {
         const backdrop = document.getElementById('mobile-prop-backdrop');
         if (backdrop) backdrop.hidden = true;
         const titleEl = document.querySelector('#panel-properties .prop-title');
-        if (titleEl) titleEl.textContent = 'Właściwości';
+        if (titleEl) titleEl.textContent = t('prop_title');
         this.tour?.refreshSpot?.();
     }
 
@@ -2775,7 +3031,7 @@ class ArtbarApp {
         }
 
         if (ledSection) ledSection.hidden = false;
-        if (sceneSection) sceneSection.hidden = false;
+        if (sceneSection) sceneSection.hidden = scope.mode === 'multi';
 
         const members = bb.getGroupMembers(mod);
         const subType = bb.getSubgroupTypeFor(mod);
@@ -2786,22 +3042,24 @@ class ArtbarApp {
         let subText = '';
         let hintText = '';
 
-        if (scope.mode === 'group') {
-            scopeText = `Cały moduł (${members.length} elem.)`;
-            subText = hasDistinctSubgroup ? '2. kliknięcie zaznaczy podgrupę' : 'Zaznaczony układ';
+        if (scope.mode === 'multi') {
+            scopeText = t('multi_selection_count', { count: scope.targets.length });
+            subText = scopeText;
+            hintText = t('multi_selection_hint');
+        } else if (scope.mode === 'group') {
+            scopeText = t('prop_scope_group', { n: members.length });
+            subText = t(hasDistinctSubgroup ? 'prop_sub_group_next' : 'prop_sub_layout');
             hintText = hasDistinctSubgroup
-                ? `Kolejne kliknięcie zaznaczy tylko ${subType === 'bars' ? 'bary' : 'zaplecze'}.`
-                : 'Kolejne kliknięcie zaznaczy pojedynczy element.';
+                ? t(subType === 'bars' ? 'prop_hint_next_bars' : 'prop_hint_next_back')
+                : t('prop_hint_next_single');
         } else if (scope.mode === 'subgroup') {
-            scopeText = subType === 'bars'
-                ? `Tylko bary (${scope.targets.length} elem.)`
-                : `Tylko zaplecze (${scope.targets.length} elem.)`;
-            subText = '3. kliknięcie przejdzie do 1 obiektu';
-            hintText = 'Zmiany grafiki i LED dotyczą teraz tylko wybranej podgrupy.';
+            scopeText = t(subType === 'bars' ? 'prop_scope_bars' : 'prop_scope_back', { n: scope.targets.length });
+            subText = t('prop_sub_third');
+            hintText = t('prop_hint_subgroup');
         } else {
-            scopeText = `${this.getModuleLabel(mod.modelKey)} (1 elem.)`;
-            subText = members.length > 1 ? 'Pojedynczy element z modułu' : 'Pojedynczy element';
-            hintText = 'Zmiany dotyczą wyłącznie tego jednego elementu.';
+            scopeText = t('prop_scope_single', { name: this.getModuleLabel(mod.modelKey) });
+            subText = t(members.length > 1 ? 'prop_sub_single_of_group' : 'prop_sub_single');
+            hintText = bb.isBarKey(mod.modelKey) ? t('branding_module_desc') : t('prop_hint_single');
         }
 
         if (subEl) subEl.textContent = subText;
@@ -2813,8 +3071,8 @@ class ArtbarApp {
 
         // 2. Grafika i fronty
         const gState = bm.getScopeState(scope);
-        const noFrontSingle = scope.mode === 'single' && mod && !bm.canHoldModuleGraphic(mod);
-        if (gfxSection) gfxSection.hidden = !!noFrontSingle;
+        const noFront = ['single', 'multi'].includes(scope.mode) && !scope.targets.some(target => bm.canHoldModuleGraphic(target));
+        if (gfxSection) gfxSection.hidden = noFront;
         const cornerSides = document.getElementById('prop-corner-sides');
         const singleCorner = scope.mode === 'single' && mod.modelKey.startsWith('BAR_CORNER');
         const uploadGraphic = document.getElementById('btn-prop-upload-graphic');
@@ -2842,25 +3100,29 @@ class ArtbarApp {
         const labelEl = document.getElementById('prop-catalog-label');
         const presetObj = gState.presetId ? PANORAMA_PRESETS.find(p => p.id === gState.presetId) : null;
 
-        if (gState.isBackgroundEnabled && (gState.url || presetObj)) {
+        if (gState.mixed) {
+            if (thumbEl) { thumbEl.hidden = true; thumbEl.removeAttribute('src'); }
+            if (swatchEl) swatchEl.hidden = true;
+            if (labelEl) labelEl.textContent = t('multi_selection_mixed');
+        } else if (gState.isBackgroundEnabled && (gState.url || presetObj)) {
             const thumbSrc = presetObj ? `grafiki/thumbs/${presetObj.id}.webp` : gState.url;
             if (thumbEl) { thumbEl.src = thumbSrc; thumbEl.hidden = false; }
             if (swatchEl) swatchEl.hidden = true;
-            if (labelEl) labelEl.textContent = presetObj ? presetObj.name : (gState.name || 'Własna grafika');
+            if (labelEl) labelEl.textContent = presetObj ? presetObj.name : (gState.name || t('module_own_graphic_custom'));
         } else {
             if (thumbEl) { thumbEl.hidden = true; thumbEl.removeAttribute('src'); }
             if (swatchEl) {
                 swatchEl.style.background = gState.solidColor || '#141414';
                 swatchEl.hidden = false;
             }
-            if (labelEl) labelEl.textContent = gState.solidColor ? `Kolor: ${gState.solidColor.toUpperCase()}` : 'Czarny front basic (domyślny)';
+            if (labelEl) labelEl.textContent = gState.solidColor ? t('prop_color', { hex: gState.solidColor.toUpperCase() }) : t('prop_default_front');
         }
 
         // Katalog modal: podświetl aktywny wzór i pokaż cel edycji
         const catalogSub = document.getElementById('catalog-modal-sub');
-        if (catalogSub) catalogSub.textContent = `Zastosuj do: ${titleEl?.textContent || 'Wszystkie moduły'}`;
+        if (catalogSub) catalogSub.textContent = t('catalog_apply_to', { target: titleEl?.textContent || t('all_modules') });
         document.querySelectorAll('#modal-catalog .panorama-card').forEach(c => {
-            c.classList.toggle('active', !!(gState.presetId && c.dataset.preset === gState.presetId));
+            c.classList.toggle('active', !gState.mixed && !!(gState.presetId && c.dataset.preset === gState.presetId));
         });
 
         // Wgrane grafiki: zostają pod ręką także po zmianie na kolor jednolity lub wzór z katalogu
@@ -2879,7 +3141,7 @@ class ArtbarApp {
                     b.className = 'prop-uploaded-chip';
                     b.dataset.idx = String(i);
                     b.title = u.name;
-                    b.setAttribute('aria-label', 'Użyj wgranej grafiki: ' + u.name);
+                    b.setAttribute('aria-label', t('prop_use_uploaded', { name: u.name }));
                     const img = document.createElement('img');
                     img.src = u.dataUrl;
                     img.alt = '';
@@ -2888,22 +3150,22 @@ class ArtbarApp {
                 });
             }
             upList.querySelectorAll('.prop-uploaded-chip').forEach((b, i) => {
-                const isActive = !!(gState.isBackgroundEnabled && !gState.presetId && uploads[i] && gState.url === uploads[i].dataUrl);
+                const isActive = !!(!gState.mixed && gState.isBackgroundEnabled && !gState.presetId && uploads[i] && gState.url === uploads[i].dataUrl);
                 b.classList.toggle('active', isActive);
             });
         }
 
         // Kolory jednolite
-        const activeColor = (!gState.isBackgroundEnabled ? (gState.solidColor || '') : '').toLowerCase();
+        const activeColor = (gState.solidColor || '#141414').toLowerCase();
         document.querySelectorAll('#prop-solid-chips .solid-chip').forEach(chip => {
-            chip.classList.toggle('active', !gState.isBackgroundEnabled && (chip.dataset.color || '').toLowerCase() === activeColor);
+            chip.classList.toggle('active', !gState.mixed && !gState.isBackgroundEnabled && (chip.dataset.color || '#141414').toLowerCase() === activeColor);
         });
         const solidPicker = document.getElementById('prop-solid-custom');
         if (solidPicker && gState.solidColor) solidPicker.value = gState.solidColor;
 
         // Kontrola trybu panoramy (tylko poza pojedynczym elementem, gdy włączona grafika)
         const panoControls = document.getElementById('prop-pano-controls');
-        const showPanoCtrl = scope.mode !== 'single' && !!gState.isBackgroundEnabled;
+        const showPanoCtrl = !['single', 'multi'].includes(scope.mode) && !!gState.isBackgroundEnabled;
         if (panoControls) {
             panoControls.hidden = !showPanoCtrl;
             if (showPanoCtrl) {
@@ -2915,7 +3177,7 @@ class ArtbarApp {
                 const spanSlider = document.getElementById('slider-prop-span');
                 const spanVal = document.getElementById('val-prop-span');
                 if (spanSlider) spanSlider.value = gState.spanModules || 5;
-                if (spanVal) spanVal.textContent = formatBarSpan(gState.spanModules || 5);
+                if (spanVal) spanVal.textContent = gState.fitToRun ? t('branding_span_fitted') : formatBarSpan(gState.spanModules || 5);
             }
         }
         this.renderPanoramaGraphicSpec();
@@ -2950,13 +3212,14 @@ class ArtbarApp {
         const shelvesRow = document.getElementById('prop-led-shelves-row');
         const hasBackInScope = !mod || scope.mode === 'group' ||
             (scope.mode === 'subgroup' && scope.subgroup === 'back') ||
-            (scope.mode === 'single' && mod.modelKey === 'BACK_SHELF');
+            (['single', 'multi'].includes(scope.mode) && scope.targets.some(target => target.modelKey === 'BACK_SHELF'));
         if (shelvesRow) shelvesRow.hidden = !hasBackInScope;
         const shelvesChk = document.getElementById('led-shelves-toggle');
         if (shelvesChk) shelvesChk.checked = ledCfg.shelfLedEnabled !== false;
 
-        document.getElementById('btn-led-off-invisible')?.classList.toggle('active', lm.offAppearance !== 'black');
-        document.getElementById('btn-led-off-black')?.classList.toggle('active', lm.offAppearance === 'black');
+        const offAppearance = ledCfg.offAppearance ?? lm.offAppearance;
+        document.getElementById('btn-led-off-invisible')?.classList.toggle('active', offAppearance !== 'black');
+        document.getElementById('btn-led-off-black')?.classList.toggle('active', offAppearance === 'black');
         const ledResetBtn = document.getElementById('btn-led-scope-reset');
         if (ledResetBtn) ledResetBtn.hidden = !ledHasOverride;
 
@@ -3002,10 +3265,8 @@ class ArtbarApp {
     }
 
     onResize() {
-        const aspect = window.innerWidth / window.innerHeight;
-        this.perspCamera.aspect = aspect;
-        this.perspCamera.updateProjectionMatrix();
-        this.updateOrthoFrustum();
+        this.dockInset = this.measureDockInset();
+        this.updateCameraProjection();
         const isMobileOrTouch = window.innerWidth <= 900 || window.matchMedia?.('(pointer: coarse)')?.matches;
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobileOrTouch ? 1.5 : 2));
         this.renderer.setSize(window.innerWidth, window.innerHeight);

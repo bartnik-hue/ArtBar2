@@ -207,7 +207,9 @@ export function renderPanoramaGraphicSpecHTML(spec, lang = 'pl', { moduleIds, mo
     const resNote = en
         ? 'Any resolution works as long as the proportions match; a larger file prints sharper.'
         : 'Rozdzielczość dowolna, byle proporcje się zgadzały; im większy plik, tym ostrzejszy druk.';
-    const previewNote = en ? 'The pattern length slider controls the 3D preview.' : 'Suwak długości wzoru steruje podglądem 3D.';
+    const previewNote = en
+        ? 'The preview preserves image proportions. Short artwork repeats along the run. Use the full strip dimensions for artwork intended to appear once.'
+        : 'Podgląd zachowuje proporcje obrazu. Krótka grafika powtarza się wzdłuż ciągu. Jeśli ma pojawić się raz, przygotuj plik w proporcjach całego pasa.';
     return `
         <strong>${format}</strong>
         <div>${heading}</div>
@@ -229,7 +231,7 @@ export function moduleGraphicSpecText(modelKey, lang = 'pl') {
         return `${req}: JPG/PNG, ${en ? 'one image for both arms' : 'jeden obraz na oba ramiona'} ${formatRatio(w, PANEL_CM.cornerArm.h, lang)} (${f(w)} × ${f(PANEL_CM.cornerArm.h)} cm). ${en ? 'For print it is cut into 2 × 63 cm.' : 'Do druku dzielony na 2 × 63 cm.'}`;
     }
     if (modelKey === 'BACK_SHELF') {
-        return `${req}: JPG/PNG, ${formatRatio(PANEL_CM.shelf.w, PANEL_CM.shelf.h, lang)} (${f(PANEL_CM.shelf.w)} × ${f(PANEL_CM.shelf.h)} cm), ${en ? 'stretched to the shelf back panel' : 'rozciągnięta na plecy regału'}.`;
+        return `${req}: JPG/PNG, ${formatRatio(PANEL_CM.shelf.w, PANEL_CM.shelf.h, lang)} (${f(PANEL_CM.shelf.w)} × ${f(PANEL_CM.shelf.h)} cm), ${en ? 'for the shelf back panel' : 'na plecy regału'}.`;
     }
     return '';
 }

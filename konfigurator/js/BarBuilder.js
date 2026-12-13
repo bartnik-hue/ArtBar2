@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const SELECTION_GLOW_STRENGTH = { group: 0.9, subgroup: 1.05, single: 1.2 };
+const SELECTION_GLOW_STRENGTH = { group: 0.9, subgroup: 1.05, single: 1.2, multi: 1.2 };
 
 export class BarBuilder {
     constructor(scene, camera, renderer, registry, onSceneChanged) {
@@ -12,7 +12,7 @@ export class BarBuilder {
 
         this.modules = [];
         this.selectedModule = null;
-        this.selectionMode = 'single'; // 'group' (cały moduł) | 'subgroup' (bary lub zaplecze) | 'single' (1 obiekt)
+        this.selectionMode = 'single'; // grupa, podgrupa, pojedynczy obiekt lub wybór wielokrotny
         this.selectionSubgroup = null; // 'bars' | 'back' | null
         this.socketHandles = []; // Kropki połączeniowe 3D
 
@@ -37,6 +37,24 @@ export class BarBuilder {
             transparent: true,
             opacity: 0.95
         });
+        // Wspólne geometrie i materiały uchwytów złączy (tworzone raz, żeby nie wyciekała pamięć GPU)
+        this.socketHitGeom = new THREE.SphereGeometry(0.35, 8, 8);
+        this.socketHitMat = new THREE.MeshBasicMaterial({ visible: false });
+        this.socketRingGeom = new THREE.RingGeometry(0.18, 0.23, 24);
+        this.socketRingGeom.rotateX(-Math.PI / 2);
+        this.socketRingMat = new THREE.MeshBasicMaterial({
+            color: 0xFACB7D,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.6
+        });
+
+        // Wykrywanie kolizji: obrys modułu na podłodze liczony z geometrii szablonu
+        this.footprintCache = new Map();
+        this.collisionTolerance = 0.05; // do ok. 10 cm zachodzenia obrysów (styki, wewnętrzne narożniki) nie jest kolizją
+        this.ghostBlocked = false;
+        this.lastPlaceBlocked = false;
+        this._idSeq = 0;
 
         this.highlightedModules = new Set();
         this.nextGroupId = 1;
@@ -365,16 +383,51 @@ export class BarBuilder {
     /**
      * Wczytuje układ z obiektu JSON
      */
-    importProject(projectData) {
-        if (!projectData || !Array.isArray(projectData.modules)) {
+    /**
+     * Sprawdza cały plik projektu przed zmianą sceny. Zwraca listę poprawnych modułów albo rzuca błąd
+     * (wtedy scena zostaje nietknięta).
+     */
+    validateProjectModules(projectData) {
+        if (!projectData || typeof projectData !== 'object' || !Array.isArray(projectData.modules)) {
             throw new Error('Niepoprawny format pliku konfiguracji Artbar.');
         }
+        if (projectData.modules.length > 500) {
+            throw new Error('Plik zawiera zbyt wiele modułów.');
+        }
+        const known = this.registry.templates;
+        const num = (v) => {
+            const n = typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+            return Number.isFinite(n) ? n : NaN;
+        };
+        return projectData.modules.map((item, i) => {
+            const where = `moduł ${i + 1}`;
+            if (!item || typeof item !== 'object') throw new Error(`Niepoprawny ${where}.`);
+            if (typeof item.modelKey !== 'string' || !known.has(item.modelKey)) {
+                throw new Error(`Nieznany typ elementu (${where}).`);
+            }
+            const p = item.position || {};
+            const x = num(p.x), y = num(p.y ?? 0), z = num(p.z);
+            const rot = num(item.rotationY ?? 0);
+            if ([x, y, z, rot].some(Number.isNaN) || Math.abs(x) > 200 || Math.abs(z) > 200 || Math.abs(y) > 5) {
+                throw new Error(`Niepoprawna pozycja lub obrót (${where}).`);
+            }
+            const gid = num(item.groupId);
+            return {
+                modelKey: item.modelKey,
+                position: new THREE.Vector3(x, y, z),
+                rotationY: rot,
+                groupId: Number.isInteger(gid) && gid > 0 ? gid : null
+            };
+        });
+    }
+
+    importProject(projectData) {
+        const modules = this.validateProjectModules(projectData);
 
         this.clearScene();
 
-        projectData.modules.forEach(item => {
-            const pos = new THREE.Vector3(item.position.x, item.position.y, item.position.z);
-            this.addModule(item.modelKey, pos, item.rotationY, { groupId: item.groupId });
+        modules.forEach(item => {
+            this.addModule(item.modelKey, item.position, item.rotationY, { groupId: item.groupId });
         });
 
         this.notifyChange();
@@ -399,7 +452,7 @@ export class BarBuilder {
         this.scene.add(mesh);
 
         const moduleData = {
-            id: id ?? ('mod_' + Date.now() + '_' + Math.floor(Math.random() * 1000)),
+            id: id ?? this.createModuleId(),
             modelKey: modelKey,
             mesh: mesh,
             position: mesh.position,
@@ -417,6 +470,18 @@ export class BarBuilder {
         return moduleData;
     }
 
+    /** Unikalny identyfikator modułu (wcześniej Date.now() + losowa liczba 0–999 potrafiło się powtórzyć). */
+    createModuleId() {
+        const rand = (typeof crypto !== 'undefined' && crypto.randomUUID)
+            ? crypto.randomUUID().slice(0, 8)
+            : Math.random().toString(36).slice(2, 10);
+        let id;
+        do {
+            id = `mod_${Date.now().toString(36)}_${(++this._idSeq).toString(36)}_${rand}`;
+        } while (this.modules.some(m => m.id === id));
+        return id;
+    }
+
     removeModule(moduleData) {
         if (!moduleData) return;
         if (this.selectedModule === moduleData) {
@@ -432,12 +497,124 @@ export class BarBuilder {
         }
     }
 
+    /** Usuwa zaznaczenie; zwraca liczbę usuniętych modułów (0, gdy nic nie było zaznaczone). */
     removeSelected() {
-        if (this.selectedModule) {
-            this.removeModule(this.selectedModule);
-            // Usunięty element mógł łączyć dwie części układu
+        if (!this.selectedModule) return 0;
+        const targets = this.selectionMode === 'multi' ? [...this.multiSelection] : [this.selectedModule];
+        this.batchSceneChanges(() => {
+            targets.forEach(mod => this.removeModule(mod));
             this.syncGroups();
+        });
+        return targets.length;
+    }
+
+    // ==========================================
+    // KOLIZJE
+    // ==========================================
+
+    /** Prostokąt zajmowany przez moduł na podłodze, w układzie lokalnym (bez obrotu). */
+    getLocalFootprint(modelKey) {
+        const key = modelKey === 'BAR_CORNER' ? 'BAR_CORNER_RIGHT' : modelKey;
+        if (this.footprintCache.has(key)) return this.footprintCache.get(key);
+        const mesh = this.registry.instantiate(key);
+        if (!mesh) return null;
+        mesh.position.set(0, 0, 0);
+        mesh.rotation.set(0, 0, 0);
+        mesh.updateMatrixWorld(true);
+        const box = new THREE.Box3();
+        mesh.traverse(child => {
+            if (!child.isMesh || !child.geometry || child.userData?.isLedMesh || child.userData?.isLogoPlane) return;
+            if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
+            box.union(child.geometry.boundingBox.clone().applyMatrix4(child.matrixWorld));
+        });
+        this.disposeObjectResources(mesh);
+        if (box.isEmpty()) return null;
+        const fp = { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z };
+        this.footprintCache.set(key, fp);
+        return fp;
+    }
+
+    /** Obrys modułu w świecie (AABB w płaszczyźnie XZ), pomniejszony o tolerancję styku. */
+    getWorldFootprint(modelKey, position, rotationY) {
+        const local = this.getLocalFootprint(modelKey);
+        if (!local) return null;
+        const cos = Math.cos(rotationY), sin = Math.sin(rotationY);
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (const [x, z] of [[local.minX, local.minZ], [local.maxX, local.minZ], [local.maxX, local.maxZ], [local.minX, local.maxZ]]) {
+            // Obrót wokół osi Y (jak w three.js)
+            const wx = x * cos + z * sin + position.x;
+            const wz = -x * sin + z * cos + position.z;
+            minX = Math.min(minX, wx); maxX = Math.max(maxX, wx);
+            minZ = Math.min(minZ, wz); maxZ = Math.max(maxZ, wz);
         }
+        const e = this.collisionTolerance;
+        return { minX: minX + e, maxX: maxX - e, minZ: minZ + e, maxZ: maxZ - e };
+    }
+
+    footprintsOverlap(a, b) {
+        return !!a && !!b && a.minX < b.maxX && a.maxX > b.minX && a.minZ < b.maxZ && a.maxZ > b.minZ;
+    }
+
+    /** Czy element postawiony w danym miejscu nachodzi na którykolwiek moduł sceny (poza pominiętymi). */
+    collidesAt(modelKey, position, rotationY, ignore = []) {
+        const fp = this.getWorldFootprint(modelKey, position, rotationY);
+        if (!fp) return false;
+        return this.modules.some(m => !ignore.includes(m) &&
+            this.footprintsOverlap(fp, this.getWorldFootprint(m.modelKey, m.mesh.position, m.mesh.rotation.y)));
+    }
+
+    /** Lista elementów podglądu (pojedynczy element albo cały układ) z pozycjami w świecie. */
+    getGhostParts() {
+        if (!this.ghostModule) return [];
+        this.ghostModule.updateMatrixWorld(true);
+        if (this.ghostGroupItems) {
+            const parts = [];
+            const pos = new THREE.Vector3();
+            this.ghostModule.children.forEach(child => {
+                const key = child.userData?.ghostKey;
+                if (!key) return;
+                child.getWorldPosition(pos);
+                parts.push({ modelKey: key, position: pos.clone(), rotationY: this.ghostModule.rotation.y + child.rotation.y });
+            });
+            return parts;
+        }
+        return [{
+            modelKey: this.currentGhostMeshKey || this.ghostModelKey,
+            position: this.ghostModule.position.clone(),
+            rotationY: this.ghostModule.rotation.y
+        }];
+    }
+
+    /** Przelicza, czy podgląd koliduje, i barwi go na czerwono. */
+    updateGhostBlocked() {
+        const blocked = this.getGhostParts().some(p => this.collidesAt(p.modelKey, p.position, p.rotationY));
+        const changed = blocked !== this.ghostBlocked;
+        this.ghostBlocked = blocked;
+        if (!this.ghostModule) return blocked;
+        if (blocked || changed) {
+            this.ghostModule.traverse(child => {
+                if (!child.isMesh || !child.material) return;
+                (Array.isArray(child.material) ? child.material : [child.material]).forEach(m => {
+                    if (!m.emissive) return;
+                    m.userData.ghostBaseEmissive ??= m.emissive.getHex();
+                    m.userData.ghostBaseEmissiveIntensity ??= m.emissiveIntensity;
+                    if (blocked) {
+                        m.emissive.setHex(0xff2a2a);
+                        m.emissiveIntensity = 0.6;
+                    } else {
+                        m.emissive.setHex(m.userData.ghostBaseEmissive);
+                        m.emissiveIntensity = m.userData.ghostBaseEmissiveIntensity;
+                    }
+                });
+            });
+            if (!blocked) this.setGhostVisualSnap(!!this.ghostSnapContext);
+        }
+        return blocked;
+    }
+
+    /** Czy obecne położenie zaznaczonych modułów nachodzi na inne moduły. */
+    selectionCollides(targets = this.getSelectedMoveTargets()) {
+        return targets.some(m => this.collidesAt(m.modelKey, m.mesh.position, m.mesh.rotation.y, targets));
     }
 
     /**
@@ -446,6 +623,11 @@ export class BarBuilder {
     removeSelectedGroup() {
         const anchor = this.selectedModule;
         if (!anchor) return 0;
+        if (this.selectionMode === 'multi') {
+            const count = this.multiSelection.length;
+            this.removeSelected();
+            return count;
+        }
 
         const connectedModules = this.getGroupMembers(anchor);
         if (connectedModules.length === 0) {
@@ -482,15 +664,27 @@ export class BarBuilder {
     rotateSelectedGroup(deltaAngle = Math.PI / 2) {
         const anchor = this.selectedModule;
         if (!anchor) return 0;
-        const members = this.selectionMode === 'subgroup' ? this.getSelectedMoveTargets() : this.getGroupMembers(anchor);
+        const members = ['subgroup', 'multi'].includes(this.selectionMode) ? this.getSelectedMoveTargets() : this.getGroupMembers(anchor);
         const pivot = anchor.mesh.position.clone();
         const up = new THREE.Vector3(0, 1, 0);
+        const before = members.map(m => [m, m.mesh.position.clone(), m.rotationY]);
         members.forEach(m => {
             const rel = m.mesh.position.clone().sub(pivot).applyAxisAngle(up, deltaAngle);
             m.mesh.position.copy(pivot).add(rel);
             m.rotationY += deltaAngle;
             m.mesh.rotation.y = m.rotationY;
         });
+        // Obrót, po którym układ wszedłby w inny moduł, jest cofany
+        if (this.selectionCollides(members)) {
+            before.forEach(([m, pos, rot]) => {
+                m.mesh.position.copy(pos);
+                m.rotationY = rot;
+                m.mesh.rotation.y = rot;
+            });
+            this.lastRotateBlocked = true;
+            return 0;
+        }
+        this.lastRotateBlocked = false;
         if (this.selectionMode === 'single') {
             this.generateSocketHandles(anchor);
         }
@@ -502,8 +696,17 @@ export class BarBuilder {
 
     rotateSelected(deltaAngle = Math.PI / 2) {
         if (!this.selectedModule) return;
+        if (this.selectionMode === 'multi') return this.rotateSelectedGroup(deltaAngle);
+        const prevRot = this.selectedModule.rotationY;
         this.selectedModule.rotationY += deltaAngle;
         this.selectedModule.mesh.rotation.y = this.selectedModule.rotationY;
+        if (this.selectionCollides([this.selectedModule])) {
+            this.selectedModule.rotationY = prevRot;
+            this.selectedModule.mesh.rotation.y = prevRot;
+            this.lastRotateBlocked = true;
+            return false;
+        }
+        this.lastRotateBlocked = false;
         if (this.selectionMode === 'single') {
             this.generateSocketHandles(this.selectedModule);
         }
@@ -511,6 +714,7 @@ export class BarBuilder {
         this.notifyChange();
         // Po obrocie element może zacząć (lub przestać) pasować do baru
         this.syncGroups({ focus: this.selectedModule });
+        return true;
     }
 
     _expandBoxWithoutLedRig(box, obj, skipObj = null) {
@@ -542,6 +746,7 @@ export class BarBuilder {
 
     getSelectedMoveTargets() {
         if (!this.selectedModule) return [];
+        if (this.selectionMode === 'multi') return this.multiSelection;
         if (this.selectionMode === 'group') {
             const members = this.getGroupMembers(this.selectedModule);
             return members.length ? members : [this.selectedModule];
@@ -564,12 +769,16 @@ export class BarBuilder {
     moveSelectedTo(startPositions, rawDelta, { snap = 0.25, allowSocketSnap = false, nudgeFrom = null } = {}) {
         const targets = this.getSelectedMoveTargets();
         if (!targets.length || !startPositions || !rawDelta) return false;
+        // Ostatnie poprawne położenie: ruch, który wszedłby w inny moduł, zostaje zatrzymany
+        const lastValid = targets.map(m => [m, m.mesh.position.clone(), m.rotationY, m.attachedTo]);
 
         if (targets.length === 1 && allowSocketSnap) {
             const mod = targets[0];
             const startPos = startPositions.get(mod) || mod.mesh.position;
             const rawTarget = startPos.clone().add(rawDelta);
-            let snapCandidate = this.findBestSocketSnap(rawTarget, mod.modelKey, mod.rotationY, mod);
+            let snapCandidate = this.isBarKey(mod.modelKey)
+                ? this.findMovedBarSnap(mod, rawTarget)
+                : this.findBestSocketSnap(rawTarget, mod.modelKey, mod.rotationY, mod);
             if (snapCandidate && nudgeFrom) {
                 const distNew = snapCandidate.targetPos.distanceTo(rawTarget);
                 const distOld = snapCandidate.targetPos.distanceTo(nudgeFrom);
@@ -607,9 +816,20 @@ export class BarBuilder {
             });
         }
 
-        if (this.selectionMode === 'single') {
-            this.generateSocketHandles(this.selectedModule);
+        if (this.selectionCollides(targets)) {
+            lastValid.forEach(([m, pos, rot, att]) => {
+                m.mesh.position.copy(pos);
+                m.rotationY = rot;
+                m.mesh.rotation.y = rot;
+                m.attachedTo = att;
+            });
+            this.lastMoveBlocked = true;
+            return false;
         }
+        this.lastMoveBlocked = false;
+
+        // Uchwyty złączy odświeżamy dopiero po zakończeniu ruchu (finishSelectedMove)
+        this.clearSocketHandles();
         this.updateMoveGizmo(this.camera);
         return true;
     }
@@ -619,6 +839,7 @@ export class BarBuilder {
         const sel = this.selectedModule;
         const prevMode = this.selectionMode;
         this.syncGroups({ focus: sel });
+        if (this.selectionMode === 'single') this.generateSocketHandles(sel);
         const members = this.getGroupMembers(sel);
         const subMembers = this.getSubgroupMembers(sel);
         if ((prevMode === 'group' && members.length < 2) || (prevMode === 'subgroup' && subMembers.length < 2)) {
@@ -635,7 +856,7 @@ export class BarBuilder {
      */
     getSelectedModuleAnchor() {
         if (!this.selectedModule || !this.selectedModule.mesh) return null;
-        if (this.selectionMode === 'group' || this.selectionMode === 'subgroup') {
+        if (this.selectionMode !== 'single') {
             const box = this.getSelectionBounds();
             if (box) {
                 return new THREE.Vector3(
@@ -1004,6 +1225,7 @@ export class BarBuilder {
 
             mesh.position.copy(item.relPos);
             mesh.rotation.y = item.relRot;
+            mesh.userData.ghostKey = item.modelKey;
 
             this._applyGhostMaterialStyle(mesh);
 
@@ -1051,9 +1273,32 @@ export class BarBuilder {
         if (this.onSelectionChanged) this.onSelectionChanged(moduleData);
     }
 
+    toggleModuleSelection(moduleData) {
+        const targets = this.selectionMode === 'multi' ? this.multiSelection : [this.selectedModule];
+        const next = targets.includes(moduleData) ? targets.filter(m => m !== moduleData) : [...targets, moduleData];
+        this.selectModules(next.filter(Boolean));
+    }
+
+    selectModules(targets) {
+        if (targets.length < 2) {
+            this.selectModule(targets[0], 'single');
+            return;
+        }
+        this.multiSelection = targets;
+        this.selectedModule = targets[0];
+        this.selectionMode = 'multi';
+        this.selectionSubgroup = null;
+        this.clearSocketHandles();
+        this.updateSelectionGlow();
+        this.setMoveGizmoVisible(true);
+        this.updateMoveGizmo(this.camera);
+        this.onSelectionChanged?.(this.selectedModule);
+    }
+
     deselectModule() {
         const hadSelection = !!this.selectedModule;
         this.selectedModule = null;
+        this.multiSelection = [];
         this.selectionMode = 'single';
         this.selectionSubgroup = null;
         this.clearSocketHandles();
@@ -1097,21 +1342,11 @@ export class BarBuilder {
             handleGroup.add(sphere);
 
             // Niewidzialna większa sfera trafienia (ułatwia kliknięcie myszą)
-            const hitGeom = new THREE.SphereGeometry(0.35, 8, 8);
-            const hitMat = new THREE.MeshBasicMaterial({ visible: false });
-            const hitSphere = new THREE.Mesh(hitGeom, hitMat);
+            const hitSphere = new THREE.Mesh(this.socketHitGeom, this.socketHitMat);
             handleGroup.add(hitSphere);
 
-            // Pierścień poświaty wokół kropki
-            const glowRingGeom = new THREE.RingGeometry(0.18, 0.23, 24);
-            glowRingGeom.rotateX(-Math.PI / 2);
-            const glowMat = new THREE.MeshBasicMaterial({
-                color: 0xFACB7D,
-                side: THREE.DoubleSide,
-                transparent: true,
-                opacity: 0.6
-            });
-            const glow = new THREE.Mesh(glowRingGeom, glowMat);
+            // Pierścień poświaty wokół kropki (geometria i materiał współdzielone)
+            const glow = new THREE.Mesh(this.socketRingGeom, this.socketRingMat);
             handleGroup.add(glow);
 
             handleGroup.userData = {
@@ -1127,10 +1362,10 @@ export class BarBuilder {
         });
     }
 
-    isSocketOccupied(worldPos, currentModule, socketId = null) {
+    isSocketOccupied(worldPos, currentModule, socketId = null, ignoredModule = null) {
         const threshold = 0.35; // promień wykrywania zajętości
         for (const m of this.modules) {
-            if (m === currentModule) continue;
+            if (m === currentModule || m === ignoredModule) continue;
             // Sprawdź odległość środka modułu lub jego gniazd
             if (m.mesh.position.distanceTo(worldPos) < threshold) {
                 return true;
@@ -1159,7 +1394,7 @@ export class BarBuilder {
             const targetPos = parentPos.clone().add(localShift);
 
             const hasCornerShelf = this.modules.some(m => {
-                if (m === currentModule || m.modelKey !== 'BACK_SHELF') return false;
+                if (m === currentModule || m === ignoredModule || m.modelKey !== 'BACK_SHELF') return false;
                 return m.mesh.position.distanceTo(targetPos) < threshold;
             });
             if (hasCornerShelf) {
@@ -1294,6 +1529,8 @@ export class BarBuilder {
     attachModuleToSocket(parentModule, socketDef, newModelKey, original = null) {
         return this.batchSceneChanges(() => {
             const { targetPos, targetRot, resolvedKey } = this.computeSocketAttachment(parentModule, socketDef, newModelKey);
+            this.lastPlaceBlocked = this.collidesAt(resolvedKey || newModelKey, targetPos, targetRot);
+            if (this.lastPlaceBlocked) return null;
             const newModule = this.addModule(resolvedKey || newModelKey, targetPos, targetRot, {
                 id: original?.id,
                 groupId: original?.groupId || this.ensureGroupId(parentModule),
@@ -1345,6 +1582,37 @@ export class BarBuilder {
     /**
      * Wyszukuje najbliższe kompatybilne i wolne gniazdo do przyciągnięcia (Magnetic Snap)
      */
+    findMovedBarSnap(mod, rawTarget) {
+        const up = new THREE.Vector3(0, 1, 0);
+        const ports = this.getModuleWorldSockets(mod).map(({ pos, def }) => ({
+            offset: pos.sub(mod.mesh.position),
+            direction: def.direction.clone().applyAxisAngle(up, mod.rotationY)
+        }));
+        const bars = this.modules.filter(other => other !== mod && this.isBarKey(other.modelKey));
+        const sockets = bars.flatMap(parentModule => this.getModuleWorldSockets(parentModule)
+            .filter(({ pos, id }) => !this.isSocketOccupied(pos, parentModule, id, mod))
+            .map(({ pos, def }) => ({
+                parentModule, pos, socketDef: def,
+                direction: def.direction.clone().applyAxisAngle(up, parentModule.rotationY)
+            })));
+        let best = null;
+        for (const socket of sockets) {
+            for (const port of ports) {
+                if (port.direction.dot(socket.direction) > -0.95) continue;
+                const targetPos = socket.pos.clone().sub(port.offset);
+                const distance = targetPos.distanceTo(rawTarget);
+                if (distance > 0.48 || bars.some(other => other.position.distanceTo(targetPos) < 0.4)) continue;
+                const joins = ports.filter(end => sockets.some(other =>
+                    other.direction.dot(end.direction) < -0.95 &&
+                    targetPos.clone().add(end.offset).distanceToSquared(other.pos) < 0.025 ** 2)).length;
+                if (!best || joins > best.joins || (joins === best.joins && distance < best.distance)) {
+                    best = { ...socket, targetPos, targetRot: mod.rotationY, distance, joins };
+                }
+            }
+        }
+        return best;
+    }
+
     findBestSocketSnap(cursorPoint, modelKey, currentRotation = this.ghostRotation, ignoreModule = null) {
         if (!cursorPoint || !modelKey) return null;
 
@@ -1462,7 +1730,7 @@ export class BarBuilder {
                 socketWorldPos.add(m.mesh.position);
 
                 // Sprawdź czy gniazdo nie jest już zajęte
-                if (this.isSocketOccupied(socketWorldPos, m)) {
+                if (this.isSocketOccupied(socketWorldPos, m, null, ignoreModule)) {
                     continue;
                 }
 
@@ -1722,8 +1990,8 @@ export class BarBuilder {
             posAttr.setXYZ(2, maxX, 0.03, maxZ);
             posAttr.setXYZ(3, minX, 0.03, maxZ);
             posAttr.needsUpdate = true;
-            frame.material.color.setHex(this.ghostSnapContext ? 0xFFF0C2 : 0xFACB7D);
-            frame.material.opacity = this.ghostSnapContext ? 0.95 : 0.6;
+            frame.material.color.setHex(this.ghostBlocked ? 0xFF4A4A : (this.ghostSnapContext ? 0xFFF0C2 : 0xFACB7D));
+            frame.material.opacity = (this.ghostBlocked || this.ghostSnapContext) ? 0.95 : 0.6;
         }
 
         const pad = 0.20 * s;
@@ -1772,6 +2040,7 @@ export class BarBuilder {
             this.ghostModule.position.set(snappedX, 0, snappedZ);
             this.ghostModule.rotation.y = this.ghostRotation;
             this.setGhostVisualSnap(false);
+            this.updateGhostBlocked();
             return;
         }
 
@@ -1815,6 +2084,7 @@ export class BarBuilder {
             this.ghostModule.rotation.y = this.ghostRotation;
             this.setGhostVisualSnap(false);
         }
+        this.updateGhostBlocked();
     }
 
     setGhostVisualSnap(isSnapped) {
@@ -1847,6 +2117,9 @@ export class BarBuilder {
 
     commitGhost() {
         if (!this.ghostModule || !this.ghostModelKey) return null;
+        // Nie stawiamy elementu, który nachodzi na inny moduł
+        this.lastPlaceBlocked = this.updateGhostBlocked();
+        if (this.lastPlaceBlocked) return null;
         return this.batchSceneChanges(() => this.commitGhostPlacement());
     }
 
@@ -1944,6 +2217,7 @@ export class BarBuilder {
     clearGhostPlacement() {
         const hadGhost = !!this.ghostModule;
         this.ghostIsPreset = false;
+        this.ghostBlocked = false;
         this.setMoveGizmoVisible(false);
         if (this.ghostModule) {
             this.scene.remove(this.ghostModule);
@@ -2076,6 +2350,7 @@ export class BarBuilder {
             if (!mesh) return;
             mesh.position.copy(item.relPos);
             mesh.rotation.y = item.relRot;
+            mesh.userData.ghostKey = item.modelKey;
             this._applyGhostMaterialStyle(mesh);
             groupMesh.add(mesh);
         });

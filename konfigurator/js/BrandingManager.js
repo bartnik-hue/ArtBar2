@@ -1,5 +1,61 @@
 import * as THREE from 'three';
-import { PANEL_CM } from './PrintSpec.js?v=159';
+import { PANEL_CM } from './PrintSpec.js?v=172';
+
+// ── Wgrywane obrazy: zmniejszanie przed użyciem jako tekstura ──────────
+// Zdjęcie 8000 px dawało teksturę ponad limit GPU telefonów (czarny front) i wielomegabajtowy plik projektu.
+function getMaxUploadPx() {
+    const gpuMax = window.app?.renderer?.capabilities?.maxTextureSize || 4096;
+    const isMobile = window.innerWidth <= 900 || !!window.matchMedia?.('(pointer: coarse)')?.matches;
+    return Math.min(gpuMax, isMobile ? 2048 : 4096);
+}
+
+function shrinkImageDataUrl(dataUrl, type = '') {
+    return new Promise((resolve) => {
+        if (type === 'image/svg+xml' || type === 'image/gif') return resolve(dataUrl);
+        const img = new Image();
+        img.onload = () => {
+            const w = img.naturalWidth, h = img.naturalHeight;
+            const max = getMaxUploadPx();
+            if (!w || !h || Math.max(w, h) <= max) return resolve(dataUrl);
+            const scale = max / Math.max(w, h);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(w * scale);
+            canvas.height = Math.round(h * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const keepAlpha = type === 'image/png' || type === 'image/webp';
+            try {
+                resolve(keepAlpha ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.9));
+            } catch (_) {
+                resolve(dataUrl);
+            }
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+    });
+}
+
+/** Zamiennik FileReader dla obrazów: ten sam interfejs (onload/onerror/result), wynik zmniejszony. */
+class ImageFileReader {
+    constructor() {
+        this.onload = null;
+        this.onerror = null;
+        this.result = null;
+    }
+
+    readAsDataURL(file) {
+        const reader = new FileReader();
+        reader.onerror = (e) => this.onerror?.(e);
+        reader.onload = () => {
+            shrinkImageDataUrl(reader.result, file?.type).then((url) => {
+                this.result = url;
+                this.onload?.({ target: this });
+            });
+        };
+        reader.readAsDataURL(file);
+    }
+}
 
 // Ta sama geometria daje ten sam przebieg panoramy i planu cięcia po wczytaniu projektu.
 function compareModulePosition(a, b) {
@@ -48,10 +104,11 @@ export class BrandingManager {
         this.currentBackgroundUrl = null;
         this.currentBackgroundTexture = null;
         this.activePresetId = null;
+        this.backgroundFitToRun = false;
         this.backgroundMode = 'chain'; // 'chain' (ciągły pas o stałej długości) | 'repeat' (każdy moduł ma całą)
         this.backgroundSpanModules = 5; // Domyślna długość grafiki: 5 barów (7.5m)
         this.shelfSpanModules = 3;      // Domyślna długość grafiki na regałach: 3 regały (4.5m)
-        this.defaultFrontTextures = new Map(); // id modułu -> domyślna tekstura plastiku
+        this.defaultFrontTextures = new WeakMap(); // materiał panelu → wygląd fabryczny
 
         // ==========================================
         // 2. LOGO / BRANDING NAKŁADKOWY (LogoPlane)
@@ -93,6 +150,8 @@ export class BrandingManager {
         this.layoutLooks = new Map();
         this.subgroupLooks = new Map();
         this._textureCache = new Map();
+        this.graphicRevisions = new Map();
+        this.nextGraphicRevision = 0;
         this.activeLayoutId = null;   // układ, który jest teraz edytowany (jego wygląd jest w polach „na żywo”)
         this.globalLookSaved = null;  // ustawienia całego baru odłożone na czas edycji układu
         this.scopeDirty = false;
@@ -109,6 +168,7 @@ export class BrandingManager {
             currentBackgroundTexture: this.currentBackgroundTexture,
             activePresetId: this.activePresetId,
             backgroundMode: this.backgroundMode,
+            backgroundFitToRun: this.backgroundFitToRun,
             backgroundSpanModules: this.backgroundSpanModules,
             shelfSpanModules: this.shelfSpanModules,
             frontSolidColor: this.frontSolidColor,
@@ -233,15 +293,72 @@ export class BrandingManager {
         this.scopeDirty = false;
     }
 
-    _clearOverridesForTargets(targets) {
-        if (!Array.isArray(targets)) return;
+    graphicScopeKey(scope) {
+        if (scope.mode === 'single' && scope.moduleData) return `module:${scope.moduleData.id}`;
+        if (scope.groupId == null) return 'all';
+        if (scope.mode === 'subgroup') return `subgroup:${scope.groupId}:${scope.subgroup}`;
+        return `group:${scope.groupId}`;
+    }
+
+    beginGraphicChange(scope, side = null) {
+        const scopeKey = this.graphicScopeKey(scope);
+        const key = side == null ? scopeKey : `${scopeKey}:side:${side}`;
+        const revision = ++this.nextGraphicRevision;
+        this.graphicRevisions.set(key, revision);
+        return { key, revision };
+    }
+
+    isGraphicChangeCurrent(change, scope) {
+        if (this.graphicRevisions.get(change.key) !== change.revision) return false;
+        const gid = scope.groupId;
+        if ((this.graphicRevisions.get('all') || 0) > change.revision) return false;
+        if (gid == null) return true;
+        if ((this.graphicRevisions.get(`group:${gid}`) || 0) > change.revision) return false;
+        const subgroup = scope.subgroup || (scope.moduleData && this.barBuilder.getSubgroupTypeFor(scope.moduleData));
+        if ((this.graphicRevisions.get(`subgroup:${gid}:${subgroup}`) || 0) > change.revision) return false;
+        if (scope.mode === 'single' && (this.graphicRevisions.get(this.graphicScopeKey(scope)) || 0) > change.revision) return false;
+        return true;
+    }
+
+    _clearOverridesForTargets(targets, revision = Infinity) {
         targets.forEach(m => {
-            const entry = this.moduleGraphics.get(m.id);
-            if (entry && entry.texture) entry.texture.dispose();
-            this.moduleGraphics.delete(m.id);
-            this.clearCornerGraphics(m.id);
-            this.moduleColors.delete(m.id);
+            const key = `module:${m.id}`;
+            if ((this.graphicRevisions.get(key) || 0) <= revision) {
+                this.moduleGraphics.get(m.id)?.texture?.dispose();
+                this.moduleGraphics.delete(m.id);
+                this.moduleColors.delete(m.id);
+            }
+            for (const side of [0, 1]) {
+                if ((this.graphicRevisions.get(`${key}:side:${side}`) || 0) <= revision) {
+                    this.clearCornerGraphics(m.id, side);
+                }
+            }
         });
+    }
+
+    clearDescendantLooks(scope, revision) {
+        const { mode, groupId, subgroup } = scope;
+        const newer = key => (this.graphicRevisions.get(key) || 0) > revision;
+        const targets = this.barBuilder.getTrackedModules().filter(mod =>
+            mode === 'all' || (mod.groupId === groupId &&
+                (mode !== 'subgroup' || this.barBuilder.getSubgroupTypeFor(mod) === subgroup)));
+        this._clearOverridesForTargets(targets, revision);
+        if (mode === 'all') {
+            for (const id of this.layoutLooks.keys()) {
+                if (!newer(`group:${id}`)) this.layoutLooks.delete(id);
+            }
+        }
+        if (mode === 'all' || mode === 'group') {
+            for (const key of this.subgroupLooks.keys()) {
+                if ((mode === 'all' || key.startsWith(`${groupId}:`)) && !newer(`subgroup:${key}`)) {
+                    this.subgroupLooks.delete(key);
+                }
+            }
+        }
+    }
+
+    singleGraphicScope(moduleData) {
+        return { mode: 'single', groupId: moduleData.groupId, moduleData };
     }
 
     _getOrCreateScopeLook(scope) {
@@ -255,8 +372,6 @@ export class BrandingManager {
             return this.subgroupLooks.get(key);
         }
         if (mode === 'group' && gid != null) {
-            this.subgroupLooks.delete(`${gid}:bars`);
-            this.subgroupLooks.delete(`${gid}:back`);
             if (this.activeLayoutId === gid) {
                 this.scopeDirty = true;
                 return this;
@@ -283,6 +398,16 @@ export class BrandingManager {
         const gid = scope?.groupId;
         const subgroup = scope?.subgroup;
         const mod = scope?.moduleData;
+        if (mode === 'multi') {
+            const states = this.selectedGraphicTargets(scope).map(target => this.getScopeState(this.singleGraphicScope(target)));
+            const first = states[0];
+            return {
+                ...first,
+                hasOverride: states.some(state => state.hasOverride),
+                mixed: states.some(state => state.url !== first.url || state.solidColor !== first.solidColor ||
+                    state.isBackgroundEnabled !== first.isBackgroundEnabled)
+            };
+        }
 
         if (mode === 'single' && mod) {
             const ownGraphic = this.moduleGraphics.get(mod.id) || null;
@@ -295,8 +420,9 @@ export class BrandingManager {
                 hasOverride: !!(ownGraphic || c || this.cornerGraphics.get(mod.id)?.some(slot => slot?.graphic)),
                 moduleGraphic: ownGraphic,
                 moduleColor: c,
-                presetId: g ? null : (inherited.isBackgroundEnabled ? inherited.activePresetId : null),
-                solidColor: c || (!g && !inherited.isBackgroundEnabled ? inherited.frontSolidColor : null),
+                presetId: g || c ? null : (inherited.isBackgroundEnabled ? inherited.activePresetId : null),
+                solidColor: c || (!g && !inherited.isBackgroundEnabled
+                    ? (mod.modelKey === 'BACK_SHELF' ? inherited.shelfSolidColor : inherited.frontSolidColor) : null),
                 isBackgroundEnabled: !!g || (!c && !!inherited.isBackgroundEnabled),
                 backgroundMode: inherited.backgroundMode || 'chain',
                 spanModules: inherited.backgroundSpanModules || 5,
@@ -305,6 +431,9 @@ export class BrandingManager {
             };
         }
 
+        const moduleOverrides = scope.targets?.some(target =>
+            this.moduleGraphics.has(target.id) || this.moduleColors.has(target.id) ||
+            this.cornerGraphics.get(target.id)?.some(slot => slot?.graphic));
         let look = this.getGlobalLook();
         let hasOverride = !!(this.isBackgroundEnabled || this.frontSolidColor || this.shelfSolidColor);
         if (mode === 'subgroup' && gid != null && subgroup) {
@@ -317,11 +446,12 @@ export class BrandingManager {
 
         return {
             mode,
-            hasOverride,
+            hasOverride: !!(hasOverride || moduleOverrides),
             presetId: look.isBackgroundEnabled ? look.activePresetId : null,
             solidColor: look.frontSolidColor || null,
             isBackgroundEnabled: !!look.isBackgroundEnabled,
             backgroundMode: look.backgroundMode || 'chain',
+            fitToRun: !!look.backgroundFitToRun,
             spanModules: look.backgroundSpanModules || 5,
             url: look.isBackgroundEnabled ? look.currentBackgroundUrl : null
         };
@@ -332,42 +462,61 @@ export class BrandingManager {
         return this.subgroupLooks.has(`${groupId}:bars`) || this.subgroupLooks.has(`${groupId}:back`);
     }
 
+    selectedGraphicTargets(scope) {
+        return scope.targets.filter(mod => this.canHoldModuleGraphic(mod));
+    }
+
+    applyToSelectedGraphics(scope, apply, onLoaded, onError) {
+        let notified = false;
+        let failed = false;
+        for (const mod of this.selectedGraphicTargets(scope)) {
+            apply(mod, url => {
+                if (notified) return;
+                notified = true;
+                onLoaded?.(url);
+            }, () => {
+                if (failed) return;
+                failed = true;
+                onError?.();
+            });
+        }
+    }
+
     applyCatalogPresetToScope(presetId, scope = {}, onLoaded = null) {
         const preset = PANORAMA_PRESETS.find(p => p.id === presetId);
         if (!preset) return;
-        const mode = scope?.mode || 'all';
-        if (mode === 'single' && scope.moduleData) {
+        if (scope.mode === 'multi') {
+            this.applyToSelectedGraphics(scope, (mod, done) => this.setModuleGraphicFromPreset(mod, presetId, done, true), onLoaded);
+            return;
+        }
+        if (scope.mode === 'single' && scope.moduleData) {
             this.setModuleGraphicFromPreset(scope.moduleData, presetId, onLoaded);
             return;
         }
-        const targets = scope?.targets || [];
-        if (mode === 'subgroup' || mode === 'group') {
-            this._clearOverridesForTargets(targets);
-        } else if (mode === 'all') {
-            this.layoutLooks.clear();
-            this.subgroupLooks.clear();
-            this.clearAllModuleGraphics();
-        }
+        this.applyScopePanorama(preset.file, presetId, scope, onLoaded);
+    }
 
-        this.loadBackgroundTexture(preset.file, (texture) => {
-            if (mode === 'all' || scope?.groupId == null) {
-                this.activePresetId = presetId;
-                this.currentBackgroundUrl = preset.file;
-                this.currentBackgroundTexture = texture;
-                this.isBackgroundEnabled = true;
-            } else {
-                const targetLook = this._getOrCreateScopeLook(this.resolveGraphicScope(scope));
-                if (targetLook) {
-                    targetLook.activePresetId = presetId;
-                    targetLook.currentBackgroundUrl = preset.file;
-                    targetLook.currentBackgroundTexture = texture;
-                    targetLook.isBackgroundEnabled = true;
-                }
+    applyScopePanorama(url, presetId, scope, onLoaded, change = this.beginGraphicChange(scope), onError) {
+        this.loadBackgroundTexture(url, texture => {
+            const resolved = this.resolveGraphicScope(scope);
+            if (!resolved || !this.isGraphicChangeCurrent(change, resolved)) {
+                if (url.startsWith('data:')) texture.dispose();
+                return;
             }
+            const target = resolved.groupId == null ? this : this._getOrCreateScopeLook(resolved);
+            if (!target) return;
+            this.clearDescendantLooks(resolved.groupId == null ? { mode: 'all' } : resolved, change.revision);
+            target.activePresetId = presetId;
+            target.currentBackgroundUrl = url;
+            target.currentBackgroundTexture = texture;
+            target.backgroundFitToRun = !target.isBackgroundEnabled || target.backgroundFitToRun !== false;
+            target.isBackgroundEnabled = true;
+            target.frontSolidColor = null;
+            target.shelfSolidColor = null;
             this.updateFrontPanoramas();
             this.notifyBackgroundChanged();
-            if (onLoaded) onLoaded(preset.file);
-        });
+            onLoaded?.(url);
+        }, onError);
     }
 
     /** Zapamiętuje wgraną grafikę, żeby można było do niej wrócić jednym kliknięciem. */
@@ -378,113 +527,112 @@ export class BrandingManager {
         if (this.uploadedGraphics.length > 6) this.uploadedGraphics.length = 6;
     }
 
-    applyUploadedFileToScope(file, scope = {}, onLoaded = null) {
-        if (!file || !file.type.startsWith('image/')) return;
-        const reader = new FileReader();
+    applyUploadedFileToScope(file, scope = {}, onLoaded = null, onError = null) {
+        if (!file || !file.type.startsWith('image/')) {
+            onError?.();
+            return;
+        }
+        const change = scope.mode === 'multi' ? null : this.beginGraphicChange(scope);
+        const selected = scope.mode === 'multi' ? this.selectedGraphicTargets(scope).map(mod =>
+            [mod, this.beginGraphicChange(this.singleGraphicScope(mod))]) : null;
+        const reader = new ImageFileReader();
         reader.onload = (e) => {
-            this.rememberUploadedGraphic(e.target.result, file.name);
-            this.applyUploadedDataUrlToScope(e.target.result, file.name, scope, onLoaded);
+            const dataUrl = e.target.result;
+            const loaded = () => {
+                this.rememberUploadedGraphic(dataUrl, file.name);
+                onLoaded?.(dataUrl);
+            };
+            if (selected) {
+                const revisions = new Map(selected);
+                this.applyToSelectedGraphics(scope, (mod, done, fail) =>
+                    this.setModuleGraphicFromDataUrl(mod, dataUrl, file.name, done, false, revisions.get(mod), fail, true),
+                loaded, onError);
+            } else {
+                this.applyUploadedDataUrlToScope(dataUrl, file.name, scope, loaded, change, onError);
+            }
         };
+        reader.onerror = onError;
         reader.readAsDataURL(file);
     }
 
     /** Nakłada wgraną (lub zapamiętaną) grafikę na wskazany zakres: moduł, podgrupę, układ albo cały bar. */
-    applyUploadedDataUrlToScope(dataUrl, name = '', scope = {}, onLoaded = null) {
+    applyUploadedDataUrlToScope(dataUrl, name = '', scope = {}, onLoaded = null, change = null, onError = null) {
         if (!dataUrl) return;
-        const mode = scope?.mode || 'all';
-        if (mode === 'single' && scope.moduleData) {
-            this.setModuleGraphicFromDataUrl(scope.moduleData, dataUrl, name, onLoaded);
+        if (scope.mode === 'multi') {
+            this.applyToSelectedGraphics(scope, (mod, done, fail) =>
+                this.setModuleGraphicFromDataUrl(mod, dataUrl, name, done, false, null, fail, true), onLoaded, onError);
             return;
         }
-        const targets = scope?.targets || [];
-        if (mode === 'subgroup' || mode === 'group') {
-            this._clearOverridesForTargets(targets);
-        } else if (mode === 'all') {
-            this.layoutLooks.clear();
-            this.subgroupLooks.clear();
+        change ??= this.beginGraphicChange(scope);
+        if (scope.mode === 'single' && scope.moduleData) {
+            this.setModuleGraphicFromDataUrl(scope.moduleData, dataUrl, name, onLoaded, false, change, onError);
+            return;
         }
-        this.loadBackgroundTexture(dataUrl, (texture) => {
-            if (mode === 'all' || scope?.groupId == null) {
-                this.activePresetId = null;
-                this.currentBackgroundUrl = dataUrl;
-                this.currentBackgroundTexture = texture;
-                this.isBackgroundEnabled = true;
-            } else {
-                const targetLook = this._getOrCreateScopeLook(this.resolveGraphicScope(scope));
-                if (targetLook) {
-                    targetLook.activePresetId = null;
-                    targetLook.currentBackgroundUrl = dataUrl;
-                    targetLook.currentBackgroundTexture = texture;
-                    targetLook.isBackgroundEnabled = true;
-                }
-            }
-            this.updateFrontPanoramas();
-            this.notifyBackgroundChanged();
-            if (onLoaded) onLoaded(dataUrl);
-        });
+        this.applyScopePanorama(dataUrl, null, scope, onLoaded, change, onError);
     }
 
     applySolidColorToScope(hex, scope = {}) {
-        const mode = scope?.mode || 'all';
-        const color = hex || null;
-        if (mode === 'single' && scope.moduleData) {
+        const color = hex || '#141414';
+        if (scope.mode === 'multi') {
+            this.selectedGraphicTargets(scope).forEach(mod => this.setModuleColor(mod, color));
+            return;
+        }
+        if (scope.mode === 'single' && scope.moduleData) {
             this.setModuleColor(scope.moduleData, color);
             return;
         }
-        if (mode === 'subgroup' || mode === 'group') {
-            this._clearOverridesForTargets(scope.targets || []);
-            const targetLook = this._getOrCreateScopeLook(scope);
-            if (targetLook) {
-                targetLook.isBackgroundEnabled = false;
-                targetLook.frontSolidColor = color;
-                targetLook.shelfSolidColor = color;
-            }
-            this.updateFrontPanoramas();
-            this.notifyBackgroundChanged();
-            return;
-        }
-        this.layoutLooks.clear();
-        this.subgroupLooks.clear();
-        this.isBackgroundEnabled = false;
-        this.setFrontSolidColor(color);
+        const { revision } = this.beginGraphicChange(scope);
+        const target = scope.groupId == null ? this : this._getOrCreateScopeLook(scope);
+        if (!target) return;
+        this.clearDescendantLooks(scope.groupId == null ? { mode: 'all' } : scope, revision);
+        target.isBackgroundEnabled = false;
+        target.currentBackgroundUrl = null;
+        target.currentBackgroundTexture = null;
+        target.activePresetId = null;
+        target.frontSolidColor = color;
+        target.shelfSolidColor = color;
+        this.updateFrontPanoramas();
+        this.notifyBackgroundChanged();
     }
 
     setPanoramaModeForScope(bgMode, scope = {}) {
-        const modeVal = (bgMode === 'repeat') ? 'repeat' : 'chain';
-        const mode = scope?.mode || 'all';
-        if (mode === 'subgroup' || mode === 'group') {
-            const targetLook = this._getOrCreateScopeLook(scope);
-            if (targetLook) targetLook.backgroundMode = modeVal;
-            this.updateFrontPanoramas();
-            this.notifyBackgroundChanged();
-            return;
-        }
-        this.setBackgroundMode(modeVal);
+        this.setPanoramaProperties(scope, { backgroundMode: bgMode === 'repeat' ? 'repeat' : 'chain' });
     }
 
     setPanoramaSpanForScope(spanCount, scope = {}) {
         const span = Math.max(1, Math.min(20, parseInt(spanCount, 10) || 5));
-        const mode = scope?.mode || 'all';
-        if (mode === 'subgroup' || mode === 'group') {
-            const targetLook = this._getOrCreateScopeLook(scope);
-            if (targetLook) {
-                targetLook.backgroundSpanModules = span;
-                targetLook.shelfSpanModules = span;
-            }
-            this.updateFrontPanoramas();
-            this.notifyBackgroundChanged();
-            return;
+        this.setPanoramaProperties(scope, { backgroundFitToRun: false, backgroundSpanModules: span, shelfSpanModules: span });
+    }
+
+    setPanoramaProperties(scope, properties) {
+        const { mode, groupId } = scope;
+        const target = groupId == null ? this : this._getOrCreateScopeLook(scope);
+        if (!target) return;
+        Object.assign(target, properties);
+        if (groupId == null) {
+            for (const look of this.layoutLooks.values()) Object.assign(look, properties);
         }
-        this.setBackgroundSpan(span);
+        if (groupId == null || mode === 'group') {
+            for (const [key, look] of this.subgroupLooks) {
+                if (groupId == null || key.startsWith(`${groupId}:`)) Object.assign(look, properties);
+            }
+        }
+        this.updateFrontPanoramas();
+        this.notifyBackgroundChanged();
     }
 
     resetScopeLook(scope = {}) {
+        if (scope.mode === 'multi') {
+            this.selectedGraphicTargets(scope).forEach(mod => this.clearModuleGraphic(mod));
+            return;
+        }
         const mode = scope?.mode || 'all';
         const gid = scope?.groupId;
         if (mode === 'single' && scope.moduleData) {
             this.clearModuleGraphic(scope.moduleData);
             return;
         }
+        this.beginGraphicChange(scope);
         if (mode === 'subgroup' && gid != null && scope.subgroup) {
             this._clearOverridesForTargets(scope.targets || []);
             this.subgroupLooks.delete(`${gid}:${scope.subgroup}`);
@@ -545,8 +693,9 @@ export class BrandingManager {
     /** Wgrywa grafikę tylko na wskazany moduł (bar, narożnik lub regał). */
     setModuleGraphicFromFile(moduleData, file, onLoaded = null) {
         if (!this.canHoldModuleGraphic(moduleData) || !file || !file.type.startsWith('image/')) return;
-        const reader = new FileReader();
-        reader.onload = (e) => this.setModuleGraphicFromDataUrl(moduleData, e.target.result, file.name, onLoaded);
+        const change = this.beginGraphicChange(this.singleGraphicScope(moduleData));
+        const reader = new ImageFileReader();
+        reader.onload = (e) => this.setModuleGraphicFromDataUrl(moduleData, e.target.result, file.name, onLoaded, false, change);
         reader.readAsDataURL(file);
     }
 
@@ -573,13 +722,12 @@ export class BrandingManager {
         }, undefined, onError);
     }
 
-    setModuleGraphicFromDataUrl(moduleData, dataUrl, name = '', onLoaded = null, keepCornerSides = false) {
+    setModuleGraphicFromDataUrl(moduleData, dataUrl, name = '', onLoaded = null, keepCornerSides = false, change = null, onError = null, localOnly = false) {
         if (!this.canHoldModuleGraphic(moduleData) || !dataUrl) return;
-        const cornerSnapshot = keepCornerSides ? null : this.cornerGraphics.get(moduleData.id)?.map(
-            slot => slot && { ...slot }
-        );
+        change ??= this.beginGraphicChange(this.singleGraphicScope(moduleData));
         this.loadModuleGraphicTexture(dataUrl, (texture) => {
-            if (!this.barBuilder.getTrackedModules().some(mod => mod.id === moduleData.id)) {
+            const current = this.barBuilder.getTrackedModules().find(mod => mod.id === moduleData.id);
+            if (!current || !this.isGraphicChangeCurrent(change, this.singleGraphicScope(current))) {
                 texture.dispose();
                 return;
             }
@@ -587,18 +735,19 @@ export class BrandingManager {
             if (prevEntry && prevEntry.texture && prevEntry.texture !== texture) {
                 prevEntry.texture.dispose();
             }
-            cornerSnapshot?.forEach((previous, side) => {
-                const current = this.cornerGraphics.get(moduleData.id)?.[side];
-                if (previous && current && previous.graphic === current.graphic && previous.request === current.request) {
-                    this.clearCornerGraphics(moduleData.id, side);
+            if (!keepCornerSides) {
+                for (const side of [0, 1]) {
+                    if ((this.graphicRevisions.get(`module:${moduleData.id}:side:${side}`) || 0) <= change.revision) {
+                        this.clearCornerGraphics(moduleData.id, side);
+                    }
                 }
-            });
+            }
             this.moduleColors.delete(moduleData.id);
-            this.moduleGraphics.set(moduleData.id, { dataUrl, name, texture });
+            this.moduleGraphics.set(moduleData.id, { dataUrl, name, texture, localOnly });
             this.updateFrontPanoramas();
             this.notifyBackgroundChanged();
             if (onLoaded) onLoaded(dataUrl);
-        });
+        }, onError);
     }
 
     setCornerSideGraphic(moduleData, side, { file, dataUrl, name = '' }, onLoaded, onError) {
@@ -611,11 +760,16 @@ export class BrandingManager {
         const id = moduleData.id;
         const sides = this.cornerGraphics.get(id) || [];
         const slot = sides[side] || {};
-        const request = Symbol();
+        const change = this.beginGraphicChange(this.singleGraphicScope(moduleData), side);
+        const request = change.revision;
         slot.request = request;
         sides[side] = slot;
         this.cornerGraphics.set(id, sides);
-        const isCurrent = () => this.cornerGraphics.get(id)?.[side]?.request === request;
+        const isCurrent = () => {
+            if (this.cornerGraphics.get(id)?.[side]?.request !== request) return false;
+            const current = this.barBuilder.getTrackedModules().find(mod => mod.id === id);
+            return current && this.isGraphicChangeCurrent(change, this.singleGraphicScope(current));
+        };
         const fail = () => {
             if (!isCurrent()) return;
             delete slot.request;
@@ -632,14 +786,13 @@ export class BrandingManager {
                 delete slot.request;
                 slot.graphic?.texture.dispose();
                 slot.graphic = { dataUrl: url, name: filename, texture };
-                this.moduleColors.delete(id);
                 this.updateFrontPanoramas();
                 this.notifyBackgroundChanged();
                 onLoaded?.();
             }, fail);
         };
         if (file) {
-            const reader = new FileReader();
+            const reader = new ImageFileReader();
             reader.onload = () => load(reader.result, file.name);
             reader.onerror = fail;
             reader.readAsDataURL(file);
@@ -662,6 +815,7 @@ export class BrandingManager {
     }
 
     resetCornerSideGraphic(moduleData, side) {
+        this.beginGraphicChange(this.singleGraphicScope(moduleData), side);
         this.clearCornerGraphics(moduleData.id, side);
         this.updateFrontPanoramas();
         this.notifyBackgroundChanged();
@@ -678,39 +832,16 @@ export class BrandingManager {
         return { source: 'default', graphic: null };
     }
 
-    /** Proporcje frontu pojedynczego modułu (szer./wys.) według wymiarów paneli do druku. */
-    moduleGraphicAspect(modelKey) {
-        if (modelKey === 'BACK_SHELF') return 149 / 131.2;
-        if (modelKey && modelKey.startsWith('BAR_CORNER')) return (63 * 2) / 107.1;
-        return 149 / 107.1;
-    }
-
-    /**
-     * Ustawia na jednym module wzór z katalogu grafiki/. Obraz jest przycinany do proporcji frontu
-     * tego modułu (środek kadru), żeby się nie rozciągał.
-     */
-    setModuleGraphicFromPreset(moduleData, presetId, onLoaded = null) {
+    setModuleGraphicFromPreset(moduleData, presetId, onLoaded = null, localOnly = false) {
         const preset = PANORAMA_PRESETS.find(p => p.id === presetId);
         if (!preset || !this.canHoldModuleGraphic(moduleData)) return;
-        const img = new Image();
-        img.onload = () => {
-            const aspect = this.moduleGraphicAspect(moduleData.modelKey);
-            const iw = img.naturalWidth, ih = img.naturalHeight;
-            let sw = iw, sh = ih;
-            if (iw / ih > aspect) sw = Math.round(ih * aspect); else sh = Math.round(iw / aspect);
-            const sx = Math.round((iw - sw) / 2), sy = Math.round((ih - sh) / 2);
-            const out = document.createElement('canvas');
-            out.width = Math.min(1500, sw);
-            out.height = Math.round(out.width / aspect);
-            out.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, out.width, out.height);
-            this.setModuleGraphicFromDataUrl(moduleData, out.toDataURL('image/jpeg', 0.9), preset.name, onLoaded);
-        };
-        img.src = preset.file;
+        this.setModuleGraphicFromDataUrl(moduleData, preset.file, preset.name, onLoaded, false, null, null, localOnly);
     }
 
     /** Jednolity kolor frontu tylko dla wskazanego modułu (null = bez własnego koloru). */
     setModuleColor(moduleData, hex) {
         if (!this.canHoldModuleGraphic(moduleData)) return;
+        this.beginGraphicChange(this.singleGraphicScope(moduleData));
         if (!hex) {
             this.moduleColors.delete(moduleData.id);
         } else {
@@ -726,6 +857,7 @@ export class BrandingManager {
 
     clearModuleGraphic(moduleData) {
         if (!moduleData) return;
+        this.beginGraphicChange(this.singleGraphicScope(moduleData));
         const entry = this.moduleGraphics.get(moduleData.id);
         if (entry && entry.texture) entry.texture.dispose();
         this.moduleGraphics.delete(moduleData.id);
@@ -772,48 +904,16 @@ export class BrandingManager {
      * Ustawia gotowy preset tła z katalogu grafiki/
      */
     setBackgroundPreset(presetId, onLoaded = null) {
-        const preset = PANORAMA_PRESETS.find(p => p.id === presetId);
-        if (!preset) return;
-
-        this.activePresetId = presetId;
-        this.currentBackgroundUrl = preset.file;
-        this.loadBackgroundTexture(preset.file, (texture) => {
-            this.isBackgroundEnabled = true;
-            this.updateFrontPanoramas();
-            this.notifyBackgroundChanged();
-            if (onLoaded) onLoaded(preset.file);
-        });
+        this.applyCatalogPresetToScope(presetId, { mode: 'all' }, onLoaded);
     }
 
-    /**
-     * Wczytuje własny plik graficzny jako tło frontów
-     */
     loadBackgroundFromFile(file, onLoaded = null) {
-        if (!file || !file.type.startsWith('image/')) {
-            console.warn('Wybrany plik nie jest obrazem.');
-            return;
-        }
-
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            const dataUrl = e.target.result;
-            this.activePresetId = null;
-            this.currentBackgroundUrl = dataUrl;
-            this.loadBackgroundTexture(dataUrl, (texture) => {
-                this.isBackgroundEnabled = true;
-                this.updateFrontPanoramas();
-                this.notifyBackgroundChanged();
-                if (onLoaded) onLoaded(dataUrl);
-            });
-        };
-        reader.readAsDataURL(file);
+        this.applyUploadedFileToScope(file, { mode: 'all' }, onLoaded);
     }
 
-
-    loadBackgroundTexture(url, onReady = null) {
+    loadBackgroundTexture(url, onReady = null, onError = null) {
         const cached = this._textureCache.get(url);
         if (cached) {
-            this.currentBackgroundTexture = cached;
             if (onReady) onReady(cached);
             return;
         }
@@ -826,12 +926,12 @@ export class BrandingManager {
             if (url && !url.startsWith('data:')) {
                 this._textureCache.set(url, texture);
             }
-            this.currentBackgroundTexture = texture;
             if (onReady) onReady(texture);
-        });
+        }, undefined, onError);
     }
 
     setBackgroundSpan(modulesCount) {
+        this.backgroundFitToRun = false;
         this.backgroundSpanModules = Math.max(1, Math.min(20, parseInt(modulesCount, 10) || 5));
         this.updateFrontPanoramas();
         this.notifyBackgroundChanged();
@@ -862,6 +962,7 @@ export class BrandingManager {
         this.currentBackgroundUrl = null;
         this.currentBackgroundTexture = null;
         this.activePresetId = null;
+        this.backgroundFitToRun = false;
         this.updateFrontPanoramas();
         this.notifyBackgroundChanged();
     }
@@ -871,382 +972,179 @@ export class BrandingManager {
      * łącząc je wzdłuż fizycznych styków złączy w przestrzeni 3D
      */
     detectBarChains() {
-        const frontModules = this.barBuilder.modules.filter(m => 
-            m.modelKey === 'BAR_STRAIGHT' ||
-            m.modelKey === 'BAR_CORNER_RIGHT' ||
-            m.modelKey === 'BAR_CORNER_LEFT' ||
-            m.modelKey === 'BAR_CORNER'
-        );
-        if (frontModules.length === 0) return [];
-
-        const threshold = 0.28; // promień tolerancji styków złączy
-
-        const getFrontInfo = (m) => {
-            const rot = m.mesh.rotation.y;
-            const pos = m.mesh.position;
-            let frontLength = 1.50;
-            let localIn = new THREE.Vector3(0, 0.5, 0);
-            let localOut = new THREE.Vector3(0, 0.5, 0);
-
-            if (m.modelKey === 'BAR_STRAIGHT') {
-                frontLength = 1.50;
-                localIn.set(-0.75, 0.5, 0);
-                localOut.set(0.75, 0.5, 0);
-            } else if (m.modelKey === 'BAR_CORNER_RIGHT' || m.modelKey === 'BAR_CORNER') {
-                frontLength = 1.36;
-                localIn.set(-0.475, 0.5, 0);
-                localOut.set(0, 0.5, -0.475);
-            } else if (m.modelKey === 'BAR_CORNER_LEFT') {
-                frontLength = 1.36;
-                localIn.set(0.475, 0.5, 0);
-                localOut.set(0, 0.5, -0.475);
-            }
-
-            const worldIn = localIn.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), rot).add(pos);
-            const worldOut = localOut.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), rot).add(pos);
-
-            return {
-                id: m.id,
-                module: m,
-                modelKey: m.modelKey,
-                frontLength,
-                worldIn,
-                worldOut,
-                connections: []
-            };
-        };
-
-        const frontInfos = new Map();
-        frontModules.forEach(m => {
-            frontInfos.set(m.id, getFrontInfo(m));
-        });
-
-        // Wykryj wzajemne połączenia portów wejścia / wyjścia w przestrzeni świata
-        const infoList = [...frontInfos.values()].sort(compareModulePosition);
-        for (let i = 0; i < infoList.length; i++) {
-            for (let j = i + 1; j < infoList.length; j++) {
-                const a = infoList[i];
-                const b = infoList[j];
-
-                const dOutIn = a.worldOut.distanceTo(b.worldIn);
-                const dInOut = a.worldIn.distanceTo(b.worldOut);
-                const dOutOut = a.worldOut.distanceTo(b.worldOut);
-                const dInIn = a.worldIn.distanceTo(b.worldIn);
-
-                if (dOutIn < threshold) {
-                    a.connections.push({ otherId: b.id, myPort: 'out', otherPort: 'in' });
-                    b.connections.push({ otherId: a.id, myPort: 'in', otherPort: 'out' });
-                } else if (dInOut < threshold) {
-                    a.connections.push({ otherId: b.id, myPort: 'in', otherPort: 'out' });
-                    b.connections.push({ otherId: a.id, myPort: 'out', otherPort: 'in' });
-                } else if (dOutOut < threshold) {
-                    a.connections.push({ otherId: b.id, myPort: 'out', otherPort: 'out' });
-                    b.connections.push({ otherId: a.id, myPort: 'out', otherPort: 'out' });
-                } else if (dInIn < threshold) {
-                    a.connections.push({ otherId: b.id, myPort: 'in', otherPort: 'in' });
-                    b.connections.push({ otherId: a.id, myPort: 'in', otherPort: 'in' });
-                }
-            }
-        }
-
-        const visited = new Set();
-        const chains = [];
-        const chainItem = (info, isReversed) => ({
-            module: info.module,
-            frontLength: info.frontLength,
-            isReversed
-        });
-
-        // 1. Rozpocznij od końców ciągów (moduły ze stopniem połączeń <= 1)
-        const endpoints = infoList.filter(info => info.connections.length <= 1);
-        endpoints.forEach(startInfo => {
-            if (visited.has(startInfo.id)) return;
-
-            const chain = [];
-            let curr = startInfo;
-            let prevId = null;
-            let enterViaPort = (curr.connections.length === 1)
-                ? (curr.connections[0].myPort === 'out' ? 'in' : 'out')
-                : 'in';
-
-            while (curr && !visited.has(curr.id)) {
-                visited.add(curr.id);
-
-                const isReversed = (enterViaPort === 'out');
-                chain.push(chainItem(curr, isReversed));
-
-                const exitPort = isReversed ? 'in' : 'out';
-                const nextConn = curr.connections.find(c => c.otherId !== prevId && c.myPort === exitPort) ||
-                                 curr.connections.find(c => c.otherId !== prevId);
-
-                if (nextConn) {
-                    prevId = curr.id;
-                    enterViaPort = nextConn.otherPort;
-                    curr = frontInfos.get(nextConn.otherId);
-                } else {
-                    curr = null;
-                }
-            }
-
-            if (chain.length > 0) chains.push(chain);
-        });
-
-        // 2. Obsłuż pozostałe moduły (np. zapętlenia, wyspy lub zamknięte bary)
-        infoList.forEach(info => {
-            if (!visited.has(info.id)) {
-                const chain = [];
-                let curr = info;
-                let prevId = null;
-                let enterViaPort = 'in';
-
-                while (curr && !visited.has(curr.id)) {
-                    visited.add(curr.id);
-                    const isReversed = (enterViaPort === 'out');
-                    chain.push(chainItem(curr, isReversed));
-
-                    const exitPort = isReversed ? 'in' : 'out';
-                    const nextConn = curr.connections.find(c => c.otherId !== prevId && c.myPort === exitPort) ||
-                                     curr.connections.find(c => c.otherId !== prevId);
-
-                    if (nextConn) {
-                        prevId = curr.id;
-                        enterViaPort = nextConn.otherPort;
-                        curr = frontInfos.get(nextConn.otherId);
-                    } else {
-                        curr = null;
-                    }
-                }
-
-                if (chain.length > 0) chains.push(chain);
-            }
-        });
-
-        return chains;
+        return this.detectFrontChains(this.barBuilder.modules.filter(mod =>
+            mod.modelKey === 'BAR_STRAIGHT' || mod.modelKey.startsWith('BAR_CORNER')));
     }
 
-    /**
-     * Wykrywa ciągi modułów regałów zaplecza (BACK_SHELF) wraz z łączącymi je lodówkami (BACK_FRIDGE, BACK_FRIDGE_SLIM),
-     * zapewniając ciągłość panoramy na regałach nawet gdy są rozdzielone lodówkami w przestrzeni 3D.
-     */
     detectShelfChains() {
-        const backBarKeys = new Set(['BACK_SHELF', 'BACK_FRIDGE', 'BACK_FRIDGE_SLIM']);
-        const backBarModules = this.barBuilder.modules.filter(m => backBarKeys.has(m.modelKey));
-        if (backBarModules.length === 0) return [];
+        return this.detectFrontChains(this.barBuilder.modules.filter(mod =>
+            ['BACK_SHELF', 'BACK_FRIDGE', 'BACK_FRIDGE_SLIM'].includes(mod.modelKey)), true);
+    }
 
-        const threshold = 0.28; // promień tolerancji styków złączy regałów i lodówek
-
-        const getBackBarInfo = (m) => {
-            const rot = m.mesh.rotation.y;
-            const pos = m.mesh.position;
-            let width = 1.50;
-            if (m.modelKey === 'BACK_FRIDGE') width = 1.00;
-            else if (m.modelKey === 'BACK_FRIDGE_SLIM') width = 0.50;
-            const halfW = width / 2;
-
-            // W lokalnych współrzędnych modułu: wejście to lewa strona (X = -halfW), wyjście to prawa strona (X = +halfW)
-            const localIn = new THREE.Vector3(-halfW, 0.9, 0);
-            const localOut = new THREE.Vector3(halfW, 0.9, 0);
-
-            const worldIn = localIn.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), rot).add(pos);
-            const worldOut = localOut.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), rot).add(pos);
-
+    detectFrontChains(modules, back = false) {
+        const up = new THREE.Vector3(0, 1, 0);
+        const infos = modules.map(module => {
+            const ports = this.barBuilder.getModuleWorldSockets(module).map(({ def, pos }, index) => ({
+                side: index,
+                pos,
+                edge: !back ? this.frontEdge(module, index) : null,
+                direction: def.direction.clone().applyAxisAngle(up, module.mesh.rotation.y),
+                connection: null
+            }));
             return {
-                id: m.id,
-                module: m,
-                modelKey: m.modelKey,
-                isShelf: (m.modelKey === 'BACK_SHELF'),
-                frontLength: 1.50, // standardowa długość płyty regału
-                physicalWidth: width,
-                worldIn,
-                worldOut,
-                connections: []
+                module, modelKey: module.modelKey, ports,
+                frontLength: this.panelSize(module).width
             };
-        };
-
-        const shelfInfos = new Map();
-        backBarModules.forEach(m => {
-            shelfInfos.set(m.id, getBackBarInfo(m));
         });
 
-        // Wykryj wzajemne połączenia portów lewego i prawego boku regałów / lodówek
-        const infoList = [...shelfInfos.values()].sort(compareModulePosition);
-        for (let i = 0; i < infoList.length; i++) {
-            for (let j = i + 1; j < infoList.length; j++) {
-                const a = infoList[i];
-                const b = infoList[j];
-
-                const dOutIn = a.worldOut.distanceTo(b.worldIn);
-                const dInOut = a.worldIn.distanceTo(b.worldOut);
-                const dOutOut = a.worldOut.distanceTo(b.worldOut);
-                const dInIn = a.worldIn.distanceTo(b.worldIn);
-
-                if (dOutIn < threshold) {
-                    a.connections.push({ otherId: b.id, myPort: 'out', otherPort: 'in' });
-                    b.connections.push({ otherId: a.id, myPort: 'in', otherPort: 'out' });
-                } else if (dInOut < threshold) {
-                    a.connections.push({ otherId: b.id, myPort: 'in', otherPort: 'out' });
-                    b.connections.push({ otherId: a.id, myPort: 'out', otherPort: 'in' });
-                } else if (dOutOut < threshold) {
-                    a.connections.push({ otherId: b.id, myPort: 'out', otherPort: 'out' });
-                    b.connections.push({ otherId: a.id, myPort: 'out', otherPort: 'out' });
-                } else if (dInIn < threshold) {
-                    a.connections.push({ otherId: b.id, myPort: 'in', otherPort: 'in' });
-                    b.connections.push({ otherId: a.id, myPort: 'in', otherPort: 'in' });
+        // Jeden port może mieć tylko jednego sąsiada. Najbliższe, naprzeciwległe pary mają pierwszeństwo.
+        const connections = [];
+        for (const [i, info] of infos.entries()) {
+            for (let j = i + 1; j < infos.length; j++) {
+                const other = infos[j];
+                if (info.module.groupId !== other.module.groupId) continue;
+                if (back && !this.barBuilder.isSameRotation(info.module.rotationY, other.module.rotationY)) continue;
+                for (const port of info.ports) {
+                    for (const opposite of other.ports) {
+                        if (port.direction.dot(opposite.direction) > -0.95) continue;
+                        const distance = port.pos.distanceToSquared(opposite.pos);
+                        if (distance > 0.025 ** 2) continue;
+                        if (port.edge && opposite.edge && port.edge.distanceToSquared(opposite.edge) > 0.035 ** 2) continue;
+                        connections.push({ distance, info, port, other, opposite });
+                    }
                 }
             }
         }
+        connections.sort((a, b) => a.distance - b.distance);
+        for (const { info, port, other, opposite } of connections) {
+            if (port.connection || opposite.connection) continue;
+            port.connection = { info: other, entry: opposite.side };
+            opposite.connection = { info, entry: port.side };
+        }
 
-        const visited = new Set();
         const chains = [];
-
-        // 1. Rozpocznij od końców ciągów (moduły ze stopniem połączeń <= 1),
-        // preferując moduły z wolnym lewym portem 'in' (początek ciągu od lewej)
-        const endpoints = infoList.filter(info => info.connections.length <= 1);
-        endpoints.sort((a, b) => {
-            const aOpenIn = (a.connections.length === 0 || a.connections[0].myPort === 'out') ? 1 : 0;
-            const bOpenIn = (b.connections.length === 0 || b.connections[0].myPort === 'out') ? 1 : 0;
-            return bOpenIn - aOpenIn;
-        });
-
-        endpoints.forEach(startInfo => {
-            if (visited.has(startInfo.id)) return;
-
+        const visited = new Set();
+        const trace = (start, startPort) => {
+            if (visited.has(start)) return;
             const chain = [];
-            let curr = startInfo;
-            let prevId = null;
-            let enterViaPort = (curr.connections.length === 1)
-                ? (curr.connections[0].myPort === 'out' ? 'in' : 'out')
-                : 'in';
-
-            while (curr && !visited.has(curr.id)) {
-                visited.add(curr.id);
-
-                const isReversed = (enterViaPort === 'out');
-                chain.push({
-                    module: curr.module,
-                    modelKey: curr.modelKey,
-                    isShelf: curr.isShelf,
-                    frontLength: curr.frontLength,
-                    isReversed: isReversed
-                });
-
-                const exitPort = isReversed ? 'in' : 'out';
-                const nextConn = curr.connections.find(c => c.otherId !== prevId && c.myPort === exitPort) ||
-                                 curr.connections.find(c => c.otherId !== prevId);
-
-                if (nextConn) {
-                    prevId = curr.id;
-                    enterViaPort = nextConn.otherPort;
-                    curr = shelfInfos.get(nextConn.otherId);
-                } else {
-                    curr = null;
-                }
+            let info = start, entry = startPort;
+            while (info && !visited.has(info)) {
+                visited.add(info);
+                const isReversed = entry === 1;
+                chain.push({ module: info.module, frontLength: info.frontLength, isReversed, isShelf: info.modelKey === 'BACK_SHELF' });
+                const next = info.ports[1 - entry].connection;
+                info = next?.info;
+                entry = next?.entry;
             }
-
-            if (chain.length > 0) chains.push(chain);
-        });
-
-        // 2. Obsłuż ewentualne pozostałe moduły
-        infoList.forEach(info => {
-            if (!visited.has(info.id)) {
-                const chain = [];
-                let curr = info;
-                let prevId = null;
-                let enterViaPort = 'in';
-
-                while (curr && !visited.has(curr.id)) {
-                    visited.add(curr.id);
-                    const isReversed = (enterViaPort === 'out');
-                    chain.push({
-                        module: curr.module,
-                        modelKey: curr.modelKey,
-                        isShelf: curr.isShelf,
-                        frontLength: curr.frontLength,
-                        isReversed: isReversed
-                    });
-
-                    const exitPort = isReversed ? 'in' : 'out';
-                    const nextConn = curr.connections.find(c => c.otherId !== prevId && c.myPort === exitPort) ||
-                                     curr.connections.find(c => c.otherId !== prevId);
-
-                    if (nextConn) {
-                        prevId = curr.id;
-                        enterViaPort = nextConn.otherPort;
-                        curr = shelfInfos.get(nextConn.otherId);
-                    } else {
-                        curr = null;
-                    }
-                }
-
-                if (chain.length > 0) chains.push(chain);
-            }
-        });
-
+            chain.closed = info === start && entry === startPort;
+            chains.push(chain);
+        };
+        infos.filter(info => info.ports.some(port => !port.connection))
+            .sort((a, b) => (back ? Number(!!a.ports[0].connection) - Number(!!b.ports[0].connection) : 0)
+                || compareModulePosition(a, b))
+            .forEach(info => trace(info, info.ports.findIndex(port => !port.connection)));
+        // Zamknięty obwód startuje od tego samego modułu także po obrocie całego układu.
+        for (const info of infos) trace(info, 0);
         return chains;
     }
 
     /** Rozkłada każdą grafikę raz, na całej przylegającej do niej części frontu. */
-    mapBarArtwork(chain) {
-        if (chain.length < 2) return;
+    mapBarArtwork(chain, base) {
         const panels = [];
-        let distance = 0;
-        chain.forEach(({ module, frontLength, isReversed }) => {
+        let circumference = 0;
+        for (const { module, frontLength, isReversed } of chain) {
             const corner = module.modelKey.startsWith('BAR_CORNER');
             const sides = corner ? (isReversed ? [1, 0] : [0, 1]) : [0];
             const panelWidth = frontLength / sides.length;
-            const whole = this.moduleGraphics.get(module.id);
+            const entry = this.moduleGraphics.get(module.id);
+            const whole = !entry?.localOnly && entry?.dataUrl === base?.currentBackgroundUrl ? null : entry;
             const ownSides = this.cornerGraphics.get(module.id);
-            const localZero = distance + (isReversed ? frontLength : 0);
             for (const [index, side] of sides.entries()) {
-                const start = distance + index * panelWidth;
+                const start = circumference + index * panelWidth;
+                const end = start + panelWidth;
                 const blocked = this.moduleColors.has(module.id) || !!ownSides?.[side]?.graphic;
+                const own = blocked ? null : whole;
                 panels.push({
-                    module, side, localZero, du: isReversed ? -frontLength : frontLength,
-                    start, end: start + panelWidth, blocked,
-                    own: blocked ? null : whole, anchor: null
+                    module, side, corner, start, end, blocked, own,
+                    anchor: null, du: isReversed ? -frontLength : frontLength,
+                    localOffset: (isReversed ? circumference + frontLength : circumference) - start,
+                    outwardStep: index === 0 ? -1 : 1
                 });
             }
-            distance += frontLength;
-        });
-
-        // Między różnymi wzorami granica wypada na styku paneli, nigdy w środku ścianki.
-        let nearest = null;
-        for (const panel of panels) {
-            if (panel.own) nearest = panel;
-            if (!panel.blocked) panel.anchor = nearest;
+            circumference += frontLength;
         }
-        nearest = null;
-        for (let i = panels.length - 1; i >= 0; i--) {
-            const panel = panels[i];
-            if (panel.own) nearest = panel;
-            if (!panel.blocked && nearest && !panel.own) {
-                const center = (panel.start + panel.end) / 2;
-                if (!panel.anchor || nearest.start - center < center - panel.anchor.end) {
-                    panel.anchor = nearest;
+
+        const anchors = panels.filter(panel => panel.own && !panel.own.localOnly);
+        const graphics = panel => panel.anchor?.own?.dataUrl;
+        // Każdy automatyczny bok narożnika może przejąć grafikę z bezpośrednio przylegającego baru.
+        // Grafiki z zaznaczenia wielokrotnego nie rozchodzą się dalej po pustych modułach.
+        panels.forEach((panel, index) => {
+            if (panel.own) {
+                panel.anchor = panel;
+            } else if (panel.corner && !panel.blocked) {
+                const adjacent = index + panel.outwardStep;
+                const neighbor = panels[chain.closed ? (adjacent + panels.length) % panels.length : adjacent];
+                if (neighbor?.own && neighbor.module !== panel.module) panel.anchor = neighbor;
+            }
+        });
+        if (!base && anchors.length) {
+            // Bez wspólnego tła działa dziedziczenie od najbliższej własnej grafiki, także przez domknięcie wyspy.
+            let previous = chain.closed ? anchors.at(-1) : null;
+            let nextIndex = 0;
+            for (const panel of panels) {
+                if (panel.own) {
+                    panel.anchor = panel;
+                    if (!panel.own.localOnly) {
+                        previous = panel;
+                        nextIndex++;
+                    }
+                    continue;
                 }
+                if (panel.blocked || panel.anchor) continue;
+                const next = anchors[nextIndex] || (chain.closed ? anchors[0] : null);
+                const distanceBack = previous ? panel.start - previous.end : Infinity;
+                const distanceAhead = next ? next.start - panel.end : Infinity;
+                const back = distanceBack < -1e-8 ? distanceBack + circumference : distanceBack;
+                const ahead = distanceAhead < -1e-8 ? distanceAhead + circumference : distanceAhead;
+                panel.anchor = back <= ahead ? previous : next;
             }
         }
 
-        for (let start = 0; start < panels.length;) {
-            const first = panels[start];
-            const graphic = first.anchor?.own;
+        // Strefa o jednej grafice może przechodzić przez punkt startowy obwodu.
+        const boundary = chain.closed ? panels.findIndex((panel, i) =>
+            graphics(panel) !== graphics(panels[(i + panels.length - 1) % panels.length])) : 0;
+        const ordered = boundary > 0 ? panels.slice(boundary).concat(panels.slice(0, boundary)) : panels;
+        for (let start = 0; start < ordered.length;) {
+            const first = ordered[start];
+            const anchor = first.anchor;
+            const graphic = anchor?.own;
             let end = start + 1;
             if (graphic) {
-                while (end < panels.length && panels[end].anchor?.own?.dataUrl === graphic.dataUrl) end++;
-                const width = panels[end - 1].end - first.start;
-                const anchor = first.anchor;
+                while (end < ordered.length && graphics(ordered[end]) === graphics(first)) end++;
+                const run = ordered.slice(start, end);
+                const width = run.reduce((sum, panel) => sum + panel.end - panel.start, 0);
                 const tuning = this.getTextureTuning(anchor.module.modelKey);
-                const flip = (anchor.du < 0) !== ((anchor.module.modelKey === 'BAR_CORNER_LEFT') !== !!tuning.flipU);
-                for (let i = start; i < end; i++) {
-                    const panel = panels[i];
-                    const offset = (panel.localZero - first.start) / width;
+                const mirroredCorner = anchor.module.modelKey === 'BAR_CORNER_LEFT';
+                const flip = (anchor.du < 0) !== (mirroredCorner !== !!tuning.flipU);
+                const ownModule = run.every(panel => panel.module === anchor.module && panel.own);
+                const height = this.panelSize(anchor.module).height;
+                const projection = ownModule
+                    ? this.coverProjection(graphic.texture, Math.abs(anchor.du), height)
+                    : this.stripProjection(graphic.texture, width, height, chain.closed && run.length === panels.length);
+                if (projection.wrapS === THREE.RepeatWrapping) {
+                    const anchorOffset = anchor.start - first.start;
+                    const anchorDistance = chain.closed && anchorOffset < 0 ? anchorOffset + circumference : anchorOffset;
+                    const center = anchorDistance + (anchor.end - anchor.start) / 2;
+                    projection.offsetU = 0.5 - center * projection.uPerMeter;
+                }
+
+                let travelled = 0;
+                for (const panel of run) {
+                    const origin = ownModule ? (panel.du < 0 ? -panel.du : 0) : travelled + panel.localOffset;
                     const bySide = this.frontArtwork.get(panel.module.id) || [];
-                    bySide[panel.side] = {
-                        graphic,
-                        repeat: (flip ? -1 : 1) * panel.du / width,
-                        offset: flip ? 1 - offset : offset
-                    };
+                    bySide[panel.side] = { graphic, mapping: this.projectPanel(projection, origin, panel.du, flip) };
                     this.frontArtwork.set(panel.module.id, bySide);
+                    travelled += panel.end - panel.start;
                 }
             }
             start = end;
@@ -1261,94 +1159,139 @@ export class BrandingManager {
         const barChains = this.detectBarChains();
         const shelfChains = this.detectShelfChains();
         this.frontArtwork.clear();
-        const processedModuleIds = new Set();
-        // Każdy ciąg dostaje wygląd swojej podgrupy (bary / zaplecze), układu albo całego baru
-        const lookOfChain = (chain, subgroupType) => {
-            const gid = chain[0] && chain[0].module ? chain[0].module.groupId : null;
-            const l = this.getLookForSubgroup(gid, subgroupType);
-            return { ...l, shelfSpanModules: l.backgroundSpanModules };
-        };
-        const TWO_PI = Math.PI * 2;
-        const normRot = r => ((r % TWO_PI) + TWO_PI) % TWO_PI;
-        const barAnchors = []; // proste bary: gdzie na pasie grafiki leży ich środek
-
-        // 1. Zastosuj panoramę na fronty barów i narożników
-        barChains.forEach(chain => {
-            this.mapBarArtwork(chain);
-            this.withLook(lookOfChain(chain, 'bars'), () => {
-                let accumMeters = 0;
-                chain.forEach(item => {
-                    processedModuleIds.add(item.module.id);
-                    if (item.module.modelKey === 'BAR_STRAIGHT') {
-                        barAnchors.push({
-                            groupId: item.module.groupId,
-                            rot: normRot(item.module.rotationY),
-                            pos: item.module.mesh.position.clone(),
-                            center: accumMeters + item.frontLength / 2,
-                            isReversed: item.isReversed
-                        });
-                    }
-                    this.applyPanoramaToModule(
-                        item.module,
-                        this.currentBackgroundTexture,
-                        accumMeters,
-                        item.frontLength,
-                        item.isReversed
-                    );
-                    accumMeters += item.frontLength;
-                });
-            });
-        });
-
-        // Regał leży na pasie grafiki tam, gdzie fizycznie stoi względem baru tego samego układu
-        // (a nie od początku własnego ciągu), dzięki czemu bar i regały pokazują jeden obraz.
-        const alignedShelfStart = (item) => {
-            const m = item.module;
-            const rot = normRot(m.rotationY);
-            let best = null, bestAbs = Infinity, bestProj = 0;
-            barAnchors.forEach(a => {
-                if (a.groupId !== m.groupId || a.isReversed !== item.isReversed) return;
-                const dr = Math.abs(a.rot - rot);
-                if (Math.min(dr, TWO_PI - dr) > 0.05) return;
-                const dx = Math.cos(rot), dz = -Math.sin(rot);
-                const proj = (m.mesh.position.x - a.pos.x) * dx + (m.mesh.position.z - a.pos.z) * dz;
-                if (Math.abs(proj) < bestAbs) { best = a; bestAbs = Math.abs(proj); bestProj = proj; }
-            });
-            if (!best) return null;
-            const center = best.center + (best.isReversed ? -bestProj : bestProj);
-            return center - item.frontLength / 2;
-        };
-
-        // 2. Zastosuj panoramę na fronty (plecy za półkami) regałów zaplecza
-        shelfChains.forEach(chain => {
-            this.withLook(lookOfChain(chain, 'back'), () => {
-                let accumMeters = 0;
-                chain.forEach(item => {
-                    processedModuleIds.add(item.module.id);
+        for (const chain of barChains) {
+            const look = this.getLookForSubgroup(chain[0].module.groupId, 'bars');
+            this.mapBarArtwork(chain, look.isBackgroundEnabled || look.frontSolidColor ? look : null);
+            this.withLook(look, () => this.paintFrontStrip(chain, chain.closed));
+        }
+        for (const chain of shelfChains) {
+            const look = this.getLookForSubgroup(chain[0].module.groupId, 'back');
+            this.withLook(look, () => {
+                let shelves = [];
+                for (const item of chain) {
                     if (item.isShelf) {
-                        const aligned = alignedShelfStart(item);
-                        this.applyPanoramaToModule(
-                            item.module,
-                            this.currentBackgroundTexture,
-                            aligned !== null ? aligned : accumMeters,
-                            item.frontLength,
-                            item.isReversed
-                        );
-                        accumMeters += item.frontLength;
+                        shelves.push(item);
+                    } else if (shelves.length) {
+                        this.paintFrontStrip(shelves);
+                        shelves = [];
                     }
-                });
+                }
+                if (shelves.length) this.paintFrontStrip(shelves);
             });
-        });
-
-        // 3. Zresetuj moduły, które nie są częścią frontu baru ani regału (np. lodówki)
-        this.barBuilder.modules.forEach(m => {
-            if (!processedModuleIds.has(m.id)) {
-                this.restoreDefaultFrontMaterial(m);
-            }
-        });
+        }
     }
 
-    applyPanoramaToModule(moduleData, sharedTex, accumMeters = 0, frontLengthMeters = 1.50, isReversed = false) {
+    frontPanel(moduleData, side = 0) {
+        const name = moduleData.modelKey.startsWith('BAR_CORNER') ? `CornerFrontPanel${side + 1}`
+            : moduleData.modelKey === 'BACK_SHELF' ? 'ShelfFrontPanel' : 'BarFrontPanel';
+        return moduleData.mesh.getObjectByName(name);
+    }
+
+    frontEdge(moduleData, port) {
+        const panel = this.frontPanel(moduleData, port);
+        const width = panel?.geometry?.parameters?.width;
+        return width ? panel.localToWorld(new THREE.Vector3((port === 0 ? -1 : 1) * width / 2, 0, 0)) : null;
+    }
+
+    panelSize(moduleData, side = null) {
+        const corner = moduleData.modelKey.startsWith('BAR_CORNER');
+        const shelf = moduleData.modelKey === 'BACK_SHELF';
+        const panel = this.frontPanel(moduleData, side ?? 0);
+        const dimensions = panel?.geometry?.parameters;
+        const nominal = PANEL_CM[corner ? 'cornerArm' : shelf ? 'shelf' : 'bar'];
+        return {
+            width: (dimensions?.width ?? nominal.w / 100) * (corner && side == null ? 2 : 1),
+            height: dimensions?.height ?? nominal.h / 100
+        };
+    }
+
+    imageAspect(texture) {
+        const image = texture.image;
+        return (image.naturalWidth || image.width) / (image.naturalHeight || image.height);
+    }
+
+    coverProjection(texture, width, height) {
+        const aspect = this.imageAspect(texture);
+        const u = Math.min(1, width / (height * aspect));
+        const v = Math.min(1, height * aspect / width);
+        return {
+            offsetU: (1 - u) / 2, uPerMeter: u / width, repeatV: v, offsetV: (1 - v) / 2,
+            wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping
+        };
+    }
+
+    stripProjection(texture, length, height, closed, preferredSpan = null) {
+        const nativeWidth = this.imageAspect(texture) * height;
+        // Drobna różnica między wymiarem produkcyjnym a modelem nie powinna rozpoczynać drugiej kopii obrazu.
+        if (preferredSpan == null && nativeWidth >= length * 0.95) return this.coverProjection(texture, length, height);
+
+        const span = closed
+            ? length / Math.max(1, preferredSpan == null
+                ? Math.floor(length / nativeWidth + 1e-8)
+                : Math.round(length / preferredSpan))
+            : (preferredSpan ?? nativeWidth);
+        const v = nativeWidth / span;
+        return {
+            offsetU: 0, uPerMeter: 1 / span, repeatV: v, offsetV: (1 - v) / 2,
+            wrapS: THREE.RepeatWrapping, wrapT: v > 1 ? THREE.MirroredRepeatWrapping : THREE.ClampToEdgeWrapping
+        };
+    }
+
+    projectPanel(projection, origin, signedWidth, flip = false) {
+        const { offsetU, uPerMeter, repeatV, offsetV, wrapS, wrapT } = projection;
+        const u = offsetU + origin * uPerMeter;
+        return {
+            repeatU: (flip ? -1 : 1) * signedWidth * uPerMeter,
+            offsetU: flip ? 1 - u : u, repeatV, offsetV, wrapS, wrapT
+        };
+    }
+
+    tunePanelMapping(mapping, tuning) {
+        const { offsetU, offsetV, repeatU } = tuning;
+        if (offsetU || offsetV || repeatU !== 1) {
+            mapping.offsetU += offsetU;
+            mapping.offsetV += offsetV;
+            mapping.repeatU *= repeatU;
+            mapping.wrapS = THREE.RepeatWrapping;
+        }
+        return mapping;
+    }
+
+    paintFrontStrip(chain, closed = false) {
+        const texture = this.isBackgroundEnabled && this.currentBackgroundTexture;
+        const length = chain.reduce((sum, item) => sum + item.frontLength, 0);
+        const span = chain[0].module.modelKey === 'BACK_SHELF' ? this.shelfSpanModules : this.backgroundSpanModules;
+        const projection = texture && this.backgroundMode === 'chain'
+            ? this.stripProjection(texture, length, this.panelSize(chain[0].module).height, closed,
+                this.backgroundFitToRun ? null : (span || 5) * 1.5)
+            : null;
+        let travelled = 0;
+        for (const { module, frontLength, isReversed } of chain) {
+            const mapping = projection && this.projectPanel(projection,
+                travelled + (isReversed ? frontLength : 0), isReversed ? -frontLength : frontLength);
+            this.applyPanoramaToModule(module, texture, mapping);
+            travelled += frontLength;
+        }
+    }
+
+    applyFrontTexture(material, source, mapping) {
+        let texture = material.map;
+        if (!texture?.userData.isFrontClone || texture.image !== source.image) {
+            texture = source.clone();
+            texture.anisotropy = this._getAnisotropy();
+            texture.userData = { ...texture.userData, isFrontClone: true };
+            this._assignFrontMap(material, texture);
+        }
+        if (texture.wrapS !== mapping.wrapS || texture.wrapT !== mapping.wrapT) {
+            texture.wrapS = mapping.wrapS;
+            texture.wrapT = mapping.wrapT;
+            texture.needsUpdate = true;
+        }
+        texture.repeat.set(mapping.repeatU, mapping.repeatV);
+        texture.offset.set(mapping.offsetU, mapping.offsetV);
+    }
+
+    applyPanoramaToModule(moduleData, sharedTex, panoramaMapping) {
         if (!moduleData || !moduleData.mesh) return;
 
         moduleData.mesh.traverse(child => {
@@ -1369,10 +1312,17 @@ export class BrandingManager {
                         mat.polygonOffsetUnits = -4;
 
                         // Zapisz oryginalną fabryczną teksturę i kolor
-                        if (!this.defaultFrontTextures.has(moduleData.id)) {
-                            this.defaultFrontTextures.set(moduleData.id, {
+                        if (!this.defaultFrontTextures.has(mat)) {
+                            this.defaultFrontTextures.set(mat, {
                                 map: mat.map || null,
-                                color: mat.color ? mat.color.clone() : new THREE.Color('#141414')
+                                color: mat.color.clone(),
+                                roughness: mat.roughness,
+                                metalness: mat.metalness,
+                                normalMap: mat.normalMap,
+                                roughnessMap: mat.roughnessMap,
+                                metalnessMap: mat.metalnessMap,
+                                emissive: mat.emissive?.clone(),
+                                emissiveIntensity: mat.emissiveIntensity
                             });
                         }
 
@@ -1380,49 +1330,27 @@ export class BrandingManager {
                         const sideState = cornerUv && this.getCornerSideState(moduleData, mat.userData.cornerSide);
                         const separateSide = sideState?.source === 'own';
                         const artwork = this.frontArtwork.get(moduleData.id)?.[mat.userData.cornerSide ?? 0];
-                        const customGraphic = artwork?.graphic
-                            || (sideState ? sideState.graphic : this.moduleGraphics.get(moduleData.id));
+                        const entry = artwork?.graphic || (sideState ? sideState.graphic : this.moduleGraphics.get(moduleData.id));
+                        const customGraphic = sharedTex && !separateSide && !entry?.localOnly &&
+                            entry?.dataUrl === this.currentBackgroundUrl ? null : entry;
                         const moduleColor = this.moduleColors.get(moduleData.id) || null;
                         const isShelfModule = (moduleData.modelKey === 'BACK_SHELF');
                         const solidColor = isShelfModule ? this.shelfSolidColor : this.frontSolidColor;
 
-                        if (customGraphic && customGraphic.texture) {
-                            // Własne grafiki modułu lub osobna grafika na boku narożnika.
-                            const tuning = this.getTextureTuning(moduleData.modelKey);
-                            const flip = !!tuning.flipU;
-                            let texClone = mat.map;
-                            if (!texClone || !texClone.isTexture || texClone.image !== customGraphic.texture.image) {
-                                texClone = customGraphic.texture.clone();
-                                texClone.wrapS = THREE.RepeatWrapping;
-                                texClone.wrapT = THREE.ClampToEdgeWrapping;
-                                texClone.anisotropy = this._getAnisotropy();
-                                texClone.userData = { ...(texClone.userData || {}), isFrontClone: true };
-                                this._assignFrontMap(mat, texClone);
+                        if (customGraphic?.texture) {
+                            const texture = customGraphic.texture;
+                            let mapping = artwork?.mapping;
+                            if (!mapping) {
+                                const { width, height } = this.panelSize(moduleData, separateSide ? mat.userData.cornerSide : null);
+                                const projection = this.coverProjection(texture, width, height);
+                                const [start, end] = separateSide ? cornerUv : [0, 1];
+                                const tuning = this.getTextureTuning(moduleData.modelKey);
+                                const flip = (moduleData.modelKey === 'BAR_CORNER_LEFT') !== !!tuning.flipU;
+                                const uvWidth = width / (end - start);
+                                mapping = this.projectPanel(projection, -start * uvWidth, uvWidth, flip);
+                                if (!separateSide) this.tunePanelMapping(mapping, tuning);
                             }
-                            const wrapS = artwork || separateSide ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
-                            if (texClone.wrapS !== wrapS) {
-                                texClone.wrapS = wrapS;
-                                texClone.needsUpdate = true;
-                            }
-                            if (artwork) {
-                                texClone.repeat.set(artwork.repeat, 1);
-                                texClone.offset.set(artwork.offset, 0);
-                            } else if (separateSide) {
-                                const { w, h } = PANEL_CM.cornerArm;
-                                const image = customGraphic.texture.image;
-                                const aspect = image.width / image.height;
-                                const cropWidth = Math.min(1, (w / h) / aspect);
-                                const cropHeight = Math.min(1, aspect / (w / h));
-                                const [start, end] = cornerUv;
-                                const uScale = cropWidth / (end - start);
-                                // Lewy model jest lustrzanym odbiciem, ale grafika ma pozostać czytelna.
-                                const mirrored = (moduleData.modelKey === 'BAR_CORNER_LEFT') !== flip;
-                                texClone.repeat.set(mirrored ? -uScale : uScale, cropHeight);
-                                texClone.offset.set((1 - cropWidth) / 2 + (mirrored ? end : -start) * uScale, (1 - cropHeight) / 2);
-                            } else {
-                                texClone.repeat.set(flip ? -1 : 1, 1);
-                                texClone.offset.set((Number(tuning.offsetU) || 0) % 1.0, Number(tuning.offsetV) || 0);
-                            }
+                            this.applyFrontTexture(mat, texture, mapping);
                             mat.color.set(0xffffff);
                             mat.roughness = 0.5;
                             mat.metalness = 0.05;
@@ -1448,49 +1376,17 @@ export class BrandingManager {
                                 mat.emissiveIntensity = 0.0;
                             }
                             mat.needsUpdate = true;
-                        } else if (this.isBackgroundEnabled && sharedTex) {
-                            // Pobierz parametry kalibracji (offset, skala, flip) dla tego typu modułu
-                            const tuning = this.getTextureTuning(moduleData.modelKey);
-                            const isShelf = (moduleData.modelKey === 'BACK_SHELF');
-                            const span = isShelf ? (this.shelfSpanModules || 3) : (this.backgroundSpanModules || 5);
-                            const spanMeters = span * 1.50; // np. 5 barów po 1.5m = 7.5m, 3 regały po 1.5m = 4.5m
-
-                            // Wykorzystaj istniejący klon tekstury lub stwórz nowy jeśli trzeba
-                            let texClone = mat.map;
-                            if (!texClone || !texClone.isTexture || texClone.image !== sharedTex.image) {
-                                texClone = sharedTex.clone();
-                                texClone.wrapS = THREE.RepeatWrapping;
-                                texClone.wrapT = THREE.ClampToEdgeWrapping;
-                                texClone.anisotropy = this._getAnisotropy();
-                                texClone.userData = { ...(texClone.userData || {}), isFrontClone: true };
-                                this._assignFrontMap(mat, texClone);
+                        } else if (sharedTex) {
+                            let mapping = panoramaMapping;
+                            if (!mapping) {
+                                const { width, height } = this.panelSize(moduleData);
+                                const projection = this.coverProjection(sharedTex, width, height);
+                                const tuning = this.getTextureTuning(moduleData.modelKey);
+                                const flip = (moduleData.modelKey === 'BAR_CORNER_LEFT') !== !!tuning.flipU;
+                                mapping = this.projectPanel(projection, 0, width, flip);
+                                this.tunePanelMapping(mapping, tuning);
                             }
-                            if (texClone.wrapS !== THREE.RepeatWrapping) {
-                                texClone.wrapS = THREE.RepeatWrapping;
-                                texClone.needsUpdate = true;
-                            }
-
-                            const repeatFactor = (tuning.repeatU !== undefined && tuning.repeatU !== null) ? Number(tuning.repeatU) : 1.0;
-                            const flip = !!tuning.flipU;
-                            const offU = Number(tuning.offsetU) || 0.0;
-                            const offV = Number(tuning.offsetV) || 0.0;
-
-                            if (this.backgroundMode === 'chain') {
-                                const fracWidth = (frontLengthMeters / spanMeters) * repeatFactor;
-                                const shouldReverse = flip ? !isReversed : isReversed;
-
-                                if (shouldReverse) {
-                                    texClone.repeat.set(-fracWidth, 1);
-                                    texClone.offset.set((((accumMeters + frontLengthMeters) / spanMeters) + offU) % 1.0, offV);
-                                } else {
-                                    texClone.repeat.set(fracWidth, 1);
-                                    texClone.offset.set(((accumMeters / spanMeters) + offU) % 1.0, offV);
-                                }
-                            } else {
-                                const repeatX = repeatFactor * (flip ? -1 : 1);
-                                texClone.repeat.set(repeatX, 1);
-                                texClone.offset.set(offU % 1.0, offV);
-                            }
+                            this.applyFrontTexture(mat, sharedTex, mapping);
                             mat.color.set(0xffffff);
                             mat.roughness = 0.5;
                             mat.metalness = 0.05;
@@ -1518,23 +1414,7 @@ export class BrandingManager {
                             mat.needsUpdate = true;
                         } else {
                             // Przywróć fabryczną teksturę i kolor
-                            const def = this.defaultFrontTextures.get(moduleData.id);
-                            this._assignFrontMap(mat, def ? (def.map || null) : null);
-                            if (def && def.color) {
-                                mat.color.copy(def.color);
-                            } else {
-                                mat.color.set('#141414');
-                            }
-                            mat.roughness = 0.5;
-                            mat.metalness = 0.05;
-                            mat.normalMap = null;
-                            mat.roughnessMap = null;
-                            mat.metalnessMap = null;
-                            if (mat.emissive) {
-                                mat.emissive.set(0x000000);
-                                mat.emissiveIntensity = 0.0;
-                            }
-                            mat.needsUpdate = true;
+                            this.restorePanelMaterial(mat);
                         }
                     }
                 });
@@ -1542,50 +1422,16 @@ export class BrandingManager {
         });
     }
 
-    restoreDefaultFrontMaterial(moduleData) {
-        if (!moduleData || !moduleData.mesh) return;
-        moduleData.mesh.traverse(child => {
-            if (child.isMesh && child.material) {
-                const mats = Array.isArray(child.material) ? child.material : [child.material];
-                mats.forEach(mat => {
-                    const isFrontMat = mat && (
-                        mat.name === 'front' ||
-                        (mat.name && mat.name.toLowerCase().includes('branding')) ||
-                        (!Array.isArray(child.material) && (child.userData.isFrontPanel || child.userData.isCornerFront))
-                    );
-                    if (isFrontMat) {
-                        child.receiveShadow = false;
-                        child.castShadow = false;
-                        mat.side = THREE.FrontSide;
-                        mat.polygonOffset = true;
-                        mat.polygonOffsetFactor = -2;
-                        mat.polygonOffsetUnits = -4;
-                        const def = this.defaultFrontTextures.get(moduleData.id);
-                        this._assignFrontMap(mat, def ? (def.map || null) : null);
-                        if (def && def.color) {
-                            mat.color.copy(def.color);
-                        } else {
-                            mat.color.set('#141414');
-                        }
-                        mat.roughness = 0.5;
-                        mat.metalness = 0.05;
-                        mat.normalMap = null;
-                        mat.roughnessMap = null;
-                        mat.metalnessMap = null;
-                        if (mat.emissive) {
-                            mat.emissive.set(0x000000);
-                            mat.emissiveIntensity = 0.0;
-                        }
-                        mat.needsUpdate = true;
-                    }
-                });
-            }
-        });
+    restorePanelMaterial(mat) {
+        const defaults = this.defaultFrontTextures.get(mat);
+        if (!defaults) return;
+        const { map, color, emissive, ...properties } = defaults;
+        this._assignFrontMap(mat, map);
+        mat.color.copy(color);
+        if (emissive) mat.emissive.copy(emissive);
+        Object.assign(mat, properties);
+        mat.needsUpdate = true;
     }
-
-    // ==========================================
-    // METODY KALIBRACJI TEKSTURY (OFFSET / SKALA)
-    // ==========================================
 
     getDefaultTextureTuning() {
         return {
@@ -1671,7 +1517,7 @@ export class BrandingManager {
             return;
         }
 
-        const reader = new FileReader();
+        const reader = new ImageFileReader();
         reader.onload = (e) => {
             this.loadGraphicFromDataUrl(e.target.result, onLoaded);
         };
@@ -1880,6 +1726,7 @@ export class BrandingManager {
                 url: look.currentBackgroundUrl,
                 presetId: look.activePresetId,
                 mode: look.backgroundMode,
+                fitToRun: !!look.backgroundFitToRun,
                 spanModules: look.backgroundSpanModules,
                 shelfSpanModules: look.shelfSpanModules,
             },
@@ -1901,7 +1748,7 @@ export class BrandingManager {
             moduleGraphics: this.barBuilder.modules
                 .map((m, index) => {
                     const g = this.moduleGraphics.get(m.id);
-                    return g ? { moduleIndex: index, dataUrl: g.dataUrl, name: g.name || '' } : null;
+                    return g ? { moduleIndex: index, dataUrl: g.dataUrl, name: g.name || '', localOnly: g.localOnly || undefined } : null;
                 })
                 .filter(Boolean),
             cornerGraphics: this.barBuilder.modules.flatMap((m, moduleIndex) =>
@@ -1929,6 +1776,7 @@ export class BrandingManager {
 
     applySettings(settings) {
         if (!settings) return;
+        this.graphicRevisions.clear();
         this.exitLayoutScope(false);
         this.layoutLooks.clear();
         this.subgroupLooks.clear();
@@ -1946,13 +1794,19 @@ export class BrandingManager {
         if (settings.background) {
             const bg = settings.background;
             this.backgroundMode = bg.mode || 'chain';
+            this.backgroundFitToRun = !!bg.fitToRun;
             this.activePresetId = bg.presetId || null;
             if (bg.spanModules !== undefined) this.backgroundSpanModules = bg.spanModules;
             if (bg.shelfSpanModules !== undefined) this.shelfSpanModules = bg.shelfSpanModules;
             if (bg.url) {
                 if (String(bg.url).startsWith('data:')) this.rememberUploadedGraphic(bg.url, 'Własna grafika');
                 this.currentBackgroundUrl = bg.url;
+                this.currentBackgroundTexture = null;
+                this.isBackgroundEnabled = false;
+                const change = this.beginGraphicChange({ mode: 'all' });
                 this.loadBackgroundTexture(bg.url, (tex) => {
+                    if (!this.isGraphicChangeCurrent(change, { mode: 'all' })) return;
+                    this.currentBackgroundTexture = tex;
                     this.isBackgroundEnabled = !!bg.enabled;
                     this.updateFrontPanoramas();
                     this.notifyBackgroundChanged();
@@ -1975,7 +1829,7 @@ export class BrandingManager {
         if (Array.isArray(settings.moduleGraphics)) {
             settings.moduleGraphics.forEach(g => {
                 const mod = this.barBuilder.modules[g.moduleIndex];
-                if (mod && g.dataUrl) this.setModuleGraphicFromDataUrl(mod, g.dataUrl, g.name || '', null, true);
+                if (mod && g.dataUrl) this.setModuleGraphicFromDataUrl(mod, g.dataUrl, g.name || '', null, true, null, null, !!g.localOnly);
             });
         }
         if (Array.isArray(settings.cornerGraphics)) {
@@ -1990,62 +1844,8 @@ export class BrandingManager {
                 if (mod && c.color) this.moduleColors.set(mod.id, c.color);
             });
         }
-        // Własny wygląd poszczególnych układów
-        if (Array.isArray(settings.layoutLooks)) {
-            settings.layoutLooks.forEach(l => {
-                if (l.groupId == null) return;
-                const bg = l.background || {};
-                const look = {
-                    isBackgroundEnabled: !!bg.enabled,
-                    currentBackgroundUrl: bg.url || null,
-                    currentBackgroundTexture: null,
-                    activePresetId: bg.presetId || null,
-                    backgroundMode: bg.mode || 'chain',
-                    backgroundSpanModules: bg.spanModules !== undefined ? bg.spanModules : 5,
-                    shelfSpanModules: bg.shelfSpanModules !== undefined ? bg.shelfSpanModules : 3,
-                    frontSolidColor: (l.solidColors && l.solidColors.front) || null,
-                    shelfSolidColor: (l.solidColors && l.solidColors.shelf) || null,
-                };
-                this.layoutLooks.set(l.groupId, look);
-                if (bg.url) {
-                    this.textureLoader.load(bg.url, (texture) => {
-                        texture.colorSpace = THREE.SRGBColorSpace;
-                        texture.wrapS = THREE.RepeatWrapping;
-                        texture.wrapT = THREE.ClampToEdgeWrapping;
-                        texture.flipY = true;
-                        texture.anisotropy = this._getAnisotropy();
-                        look.currentBackgroundTexture = texture;
-                        this.updateFrontPanoramas();
-                        this.notifyBackgroundChanged();
-                    });
-                }
-            });
-        }
-        if (Array.isArray(settings.subgroupLooks)) {
-            settings.subgroupLooks.forEach(l => {
-                if (!l.key) return;
-                const bg = l.background || {};
-                const look = {
-                    isBackgroundEnabled: !!bg.enabled,
-                    currentBackgroundUrl: bg.url || null,
-                    currentBackgroundTexture: null,
-                    activePresetId: bg.presetId || null,
-                    backgroundMode: bg.mode || 'chain',
-                    backgroundSpanModules: bg.spanModules !== undefined ? bg.spanModules : 5,
-                    shelfSpanModules: bg.shelfSpanModules !== undefined ? bg.shelfSpanModules : 3,
-                    frontSolidColor: (l.solidColors && l.solidColors.front) || null,
-                    shelfSolidColor: (l.solidColors && l.solidColors.shelf) || null,
-                };
-                this.subgroupLooks.set(l.key, look);
-                if (bg.url) {
-                    this.loadBackgroundTexture(bg.url, (texture) => {
-                        look.currentBackgroundTexture = texture;
-                        this.updateFrontPanoramas();
-                        this.notifyBackgroundChanged();
-                    });
-                }
-            });
-        }
+        this.restoreScopedLooks(this.layoutLooks, settings.layoutLooks, 'groupId');
+        this.restoreScopedLooks(this.subgroupLooks, settings.subgroupLooks, 'key');
         this.updateFrontPanoramas();
 
         // Logo
@@ -2060,6 +1860,39 @@ export class BrandingManager {
 
         this.updateLogoPlanes();
         this.notifyDimensionsChanged();
+    }
+
+    restoreScopedLooks(map, entries, keyField) {
+        if (!Array.isArray(entries)) return;
+        for (const entry of entries) {
+            const key = entry[keyField];
+            if (key == null) continue;
+            const bg = entry.background || {};
+            const look = {
+                isBackgroundEnabled: !!bg.enabled,
+                currentBackgroundUrl: bg.url || null,
+                currentBackgroundTexture: null,
+                activePresetId: bg.presetId || null,
+                backgroundMode: bg.mode || 'chain',
+                backgroundFitToRun: !!bg.fitToRun,
+                backgroundSpanModules: bg.spanModules ?? 5,
+                shelfSpanModules: bg.shelfSpanModules ?? 3,
+                frontSolidColor: entry.solidColors?.front || null,
+                shelfSolidColor: entry.solidColors?.shelf || null
+            };
+            map.set(key, look);
+            if (!bg.url || !bg.enabled) continue;
+            this.loadBackgroundTexture(bg.url, texture => {
+                // Przesunięcie może skopiować zapisany wygląd, zanim obraz zostanie wczytany.
+                for (const scoped of map.values()) {
+                    if (scoped.currentBackgroundUrl === bg.url && !scoped.currentBackgroundTexture) {
+                        scoped.currentBackgroundTexture = texture;
+                    }
+                }
+                this.updateFrontPanoramas();
+                this.notifyBackgroundChanged();
+            });
+        }
     }
 
     resetBranding() {

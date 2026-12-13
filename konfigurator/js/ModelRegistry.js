@@ -134,7 +134,8 @@ export class ModelRegistry {
             localStorage.removeItem('artbar_calibration_v9');
             localStorage.removeItem('artbar_calibration_v8');
         } catch (e) {}
-        const saved = localStorage.getItem('artbar_calibration_v10');
+        let saved = null;
+        try { saved = localStorage.getItem('artbar_calibration_v10'); } catch (e) {}
         if (saved) {
             try {
                 const parsed = JSON.parse(saved);
@@ -147,7 +148,11 @@ export class ModelRegistry {
     }
 
     saveCalibration() {
-        localStorage.setItem('artbar_calibration_v10', JSON.stringify(this.calibration));
+        try {
+            localStorage.setItem('artbar_calibration_v10', JSON.stringify(this.calibration));
+        } catch (e) {
+            console.warn('Nie udało się zapisać kalibracji:', e);
+        }
     }
 
     resetCalibration() {
@@ -163,6 +168,7 @@ export class ModelRegistry {
         ];
 
         let loadedCount = 0;
+        const failed = [];
         const total = modelsToLoad.length + 2; // +1 dla lustrzanego rogu, +1 dla lodówki
 
         // Pobieranie wszystkich plików GLB równolegle (szybszy start), przetwarzanie po kolei
@@ -206,6 +212,7 @@ export class ModelRegistry {
                 if (onProgress) onProgress(loadedCount / total, `Wczytano ${m.label}`);
             } catch (err) {
                 console.error(`Błąd wczytywania modelu ${m.key} z ${m.url}:`, err);
+                failed.push(m.key);
             }
         }
 
@@ -220,6 +227,7 @@ export class ModelRegistry {
 
         loadedCount += 2;
         if (onProgress) onProgress(1.0, 'Wszystkie modele gotowe');
+        return { failed };
     }
 
     loadGLB(url) {
@@ -308,6 +316,7 @@ export class ModelRegistry {
         // X jest wycentrowany w pliku GLB (-0.75m do +0.75m), Y spoczywa na podłodze, Z zoptymalizowany pod styk (-0.145m)
         rootObject.position.set(0, -box.min.y, -0.145);
         wrapper.add(rootObject);
+        this.recessBarFrame(rootObject, wrapper, false);
 
         return wrapper;
     }
@@ -377,29 +386,7 @@ export class ModelRegistry {
 
         const half = this.defaultCalibration.barCornerRight.width / 2;
         const { depth, bottom, top } = BAR_FRONT;
-        // Krawędź korpusu przy drugim gnieździe nie może wystawać przed wyrównany front.
-        wrapper.updateMatrixWorld(true);
-        const vertex = new THREE.Vector3();
-        const inverse = new THREE.Matrix4();
-        root.traverse(mesh => {
-            if (!mesh.isMesh) return;
-            inverse.copy(mesh.matrixWorld).invert();
-            const pos = mesh.geometry.attributes.position;
-            let changed = false;
-            for (let i = 0; i < pos.count; i++) {
-                vertex.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
-                if (Math.abs(vertex.z + half) > 0.0002 || vertex.x <= depth || vertex.y < bottom || vertex.y > top) continue;
-                vertex.x = depth;
-                vertex.applyMatrix4(inverse);
-                pos.setXYZ(i, vertex.x, vertex.y, vertex.z);
-                changed = true;
-            }
-            if (changed) {
-                pos.needsUpdate = true;
-                mesh.geometry.computeBoundingBox();
-                mesh.geometry.computeBoundingSphere();
-            }
-        });
+        this.recessBarFrame(root, wrapper, true);
 
         const center = (depth - half) / 2;
         for (const side of [0, 1]) {
@@ -417,6 +404,44 @@ export class ModelRegistry {
             if (side === 1) panel.rotation.y = Math.PI / 2;
             wrapper.add(panel);
         }
+    }
+
+    /** Chowa ramę za płaszczyznami lica i zachowuje płaski spód blatu przy obu złączach. */
+    recessBarFrame(root, wrapper, corner) {
+        const { depth, bottom } = BAR_FRONT;
+        const countertopUnderside = 1.1862;
+        const maxFrameLip = depth + 0.02;
+        const behindFront = depth - 0.0005;
+        wrapper.updateMatrixWorld(true);
+        const point = new THREE.Vector3();
+        const inverse = new THREE.Matrix4();
+
+        root.traverse(mesh => {
+            if (!mesh.isMesh || mesh.userData.isLedMesh || mesh.userData.isFrontPanel) return;
+            inverse.copy(mesh.matrixWorld).invert();
+            const positions = mesh.geometry.attributes.position;
+            let changed = false;
+            for (let i = 0; i < positions.count; i++) {
+                point.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrixWorld);
+                if (point.y < bottom) continue;
+                // Wierzchołki blatu tworzą nadwieszenie poza wąskim profilem ramy.
+                const belowTop = point.y < countertopUnderside - 0.0001;
+                const x = corner && point.x > behindFront && (belowTop || point.x <= maxFrameLip)
+                    ? behindFront : point.x;
+                const z = point.z > behindFront && (belowTop || point.z <= maxFrameLip)
+                    ? behindFront : point.z;
+                if (x === point.x && z === point.z) continue;
+                point.set(x, point.y, z).applyMatrix4(inverse);
+                positions.setXYZ(i, point.x, point.y, point.z);
+                changed = true;
+            }
+            if (changed) {
+                positions.needsUpdate = true;
+                mesh.geometry.computeVertexNormals();
+                mesh.geometry.computeBoundingBox();
+                mesh.geometry.computeBoundingSphere();
+            }
+        });
     }
 
     /**

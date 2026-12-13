@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { computePrintSpec, formatCm } from './PrintSpec.js?v=159';
+import { computePrintSpec, formatCm } from './PrintSpec.js?v=172';
 import { drawingLogo, writePrintDocument } from './PrintBrand.js';
 
 /**

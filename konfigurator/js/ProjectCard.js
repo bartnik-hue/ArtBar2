@@ -3,9 +3,9 @@
  * Zawiera: widoki 3D baru (bez siatki, uchwytów i podglądu), zestawienie, wymiary grafik i rysunek techniczny.
  */
 import * as THREE from 'three';
-import { buildTechDrawingSVG } from './TechDrawing.js?v=168';
+import { buildTechDrawingSVG } from './TechDrawing.js?v=172';
 import { PRINT_LOGO_MARGIN, PRINT_LOGO_PREVIEW, PRINT_LOGO_PREVIEW_CSS, writePrintDocument } from './PrintBrand.js';
-import { computePrintSpec, renderPrintSpecHTML } from './PrintSpec.js?v=159';
+import { computePrintSpec, renderPrintSpecHTML } from './PrintSpec.js?v=172';
 
 const VIEW_DIRS = [
     { dir: [-0.8, 0.62, 1], pl: 'Widok 3D z lewej strony', en: '3D view from the left' },

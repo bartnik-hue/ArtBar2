@@ -65,7 +65,7 @@
     font-weight: 700;
 }
 .editor-add[aria-expanded="true"] .editor-icon { transform: rotate(45deg); }
-.editor-dock button:focus-visible, .editor-picker button:focus-visible, .top-actions button:focus-visible {
+.editor-dock button:focus-visible, .editor-picker button:focus-visible, .top-actions button:focus-visible, .project-actions button:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: -4px;
 }
@@ -152,6 +152,61 @@
 .top-actions .btn-tool { text-transform: none; letter-spacing: 0; }
 html.host-fullscreen .top-actions { right: calc(var(--dock-w) + 64px) !important; }
 
+.project-actions {
+    position: fixed;
+    pointer-events: auto;
+    z-index: 465;
+    top: max(10px, env(safe-area-inset-top, 0px));
+    left: max(8px, env(safe-area-inset-left, 0px));
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    padding: 3px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    background: rgba(12, 12, 14, 0.8);
+}
+.project-actions .btn-tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 7px;
+    margin: 0;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--editor-ink);
+    white-space: nowrap;
+    font-size: 0.75rem;
+}
+.project-actions .btn-tool svg { width: 18px; height: 18px; margin: 0; flex: none; }
+.project-actions .btn-tool:disabled { opacity: 0.44; cursor: default; }
+.project-actions .btn-tool:enabled:hover { background: rgba(250, 203, 125, 0.1); }
+.project-actions .btn-tool-txt {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+.project-actions .btn-tool::after { content: attr(data-short); }
+
+@media (max-width: 1340px) {
+    .project-actions .btn-tool {
+        flex-direction: column;
+        gap: 2px;
+        width: 44px;
+        padding: 2px;
+    }
+    .project-actions .btn-tool::after {
+        font-size: 9px;
+        line-height: 1;
+    }
+}
+
 @media (max-width: 768px), (pointer: coarse) and (max-height: 520px) {
     :root { --editor-gap: 8px; --editor-dock-height: 54px; --editor-tool-width: 56px; }
     .top-actions {
@@ -209,6 +264,20 @@ html.host-fullscreen .top-actions { right: calc(var(--dock-w) + 64px) !important
     .presets-dropdown-menu.editor-picker {
         width: min(420px, calc(100% - max(8px, env(safe-area-inset-left)) - var(--editor-right)));
     }
+}
+
+@media (max-width: 768px), (pointer: coarse) and (max-height: 520px) {
+    .top-actions { top: max(64px, calc(env(safe-area-inset-top, 0px) + 58px)) !important; }
+    html.host-fullscreen .top-actions { right: 8px !important; }
+}
+
+@media (min-width: 769px) and (max-width: 1160px) {
+    .top-actions { top: 65px !important; }
+}
+
+@media (max-width: 359px) {
+    html.host-fullscreen .project-actions { max-width: calc(100vw - 72px); flex-wrap: wrap; }
+    html.host-fullscreen .top-actions { top: max(112px, calc(env(safe-area-inset-top, 0px) + 106px)) !important; }
 }
 
 @media (max-height: 500px) {
@@ -289,3 +358,22 @@ html.host-fullscreen .top-actions { right: calc(var(--dock-w) + 64px) !important
 .top-actions > .editor-drawing .editor-icon { fill: none; }
 
 .top-actions .btn-quote-cta:hover { background: rgba(255, 255, 255, 0.08) !important; color: var(--editor-ink) !important; border-color: rgba(250, 203, 125, 0.35) !important; }
+
+
+/* ── QA 12.2026 ─────────────────────────────────────────────── */
+/* Błąd wczytywania modeli: komunikat i przycisk ponowienia na ekranie ładowania */
+#loading-overlay.is-error .loader-spinner,
+#loading-overlay.is-error .spinner { display: none; }
+#loading-overlay.is-error #loader-status { max-width: 34ch; text-align: center; line-height: 1.5; color: #f3e6cf; }
+.loader-retry { margin-top: 16px; padding: 10px 20px; justify-content: center; }
+
+/* Ekran po wysłaniu formularza: gdy zapytanie nie poszło na serwer, wysyłka e-mailem jest głównym przyciskiem */
+#quote-mailto-link.is-primary {
+    background: #facb7d;
+    color: #141414;
+    border-color: #facb7d;
+    font-weight: 700;
+}
+#quote-mailto-link.is-primary svg { fill: currentColor; }
+.quote-success-screen[data-state="mail"] .quote-success-icon,
+.quote-success-screen[data-state="failed"] .quote-success-icon { display: none; }

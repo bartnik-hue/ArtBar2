@@ -4,7 +4,7 @@
  * - obsługa menu "Więcej" i dropdownu "Gotowe układy",
  * - aktualizacja licznika na przycisku "Wycena".
  */
-import { t } from './i18n.js?v=167';
+import { t } from './i18n.js?v=180';
 
 export class Wizard {
     constructor(app) {
@@ -54,39 +54,7 @@ export class Wizard {
             this.toggleDock(true);
         }
 
-        // Menu "Więcej"
-        const moreBtn = document.getElementById('btn-more-menu');
-        const moreMenu = document.getElementById('more-menu');
-        if (moreBtn && moreMenu) {
-            const close = () => {
-                moreMenu.classList.remove('open');
-                moreBtn.setAttribute('aria-expanded', 'false');
-            };
-            moreBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                this.hidePanels();
-                this.app?.tour?.refreshSpot?.();
-                const willOpen = !moreMenu.classList.contains('open');
-                if (willOpen) {
-                    const r = moreBtn.getBoundingClientRect();
-                    moreMenu.style.top = `${Math.round(r.bottom + 6)}px`;
-                    moreMenu.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
-                }
-                moreMenu.classList.toggle('open', willOpen);
-                moreBtn.setAttribute('aria-expanded', String(willOpen));
-            });
-            moreMenu.addEventListener('click', () => close());
-            document.addEventListener('click', (e) => {
-                if (!moreMenu.contains(e.target) && e.target !== moreBtn) close();
-            });
-            document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape' && moreMenu.classList.contains('open')) {
-                    close();
-                    moreBtn.focus();
-                }
-            });
-            window.addEventListener('resize', close);
-        }
+
     }
 
     updateStats(stats) {
