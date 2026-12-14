@@ -463,19 +463,46 @@
   background: var(--panel);
 }
 
+.event-scope li {
+  transition: border-color .35s ease, box-shadow .35s ease;
+}
+
+.event-scope li:hover {
+  border-color: #f0953c8c;
+  box-shadow: 0 0 0 1px #f0953c26, 0 0 24px #f0953c1a;
+}
+
 .event-scope h3 {
   display: flex;
-  gap: .75rem;
+  gap: clamp(.5rem, 1.2vw, 1rem);
   align-items: center;
-  color: var(--gold);
-  font: 700 .88rem/1.35 Montserrat, Arial, sans-serif;
-  text-transform: uppercase;
+  color: #facb7d;
+  font: 700 clamp(1.15rem, 1.7vw, 1.6rem)/1.2 Montserrat, Arial, sans-serif;
   letter-spacing: .09em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  transition: color .35s ease;
+}
+
+.event-scope li:hover h3 {
+  color: #f0953c;
 }
 
 .event-scope h3 svg {
-  width: 1.8rem;
-  height: 1.8rem;
+  flex: none;
+  width: 6.5rem;
+  height: 6.5rem;
+  margin: -.6rem 0 -.6rem -.9rem;
+  overflow: visible;
+}
+
+.event-scope h3 svg .cls-1 {
+  fill: #facb7d;
+  transition: fill .35s ease;
+}
+
+.event-scope li:hover h3 svg .cls-1 {
+  fill: #f0953c;
 }
 
 .event-scope p {

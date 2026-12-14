@@ -35,15 +35,6 @@ export function formatRatio(width, height, lang = 'pl') {
     return `${lang === 'en' ? txt : txt.replace('.', ',')} : 1`;
 }
 
-function partFor(item) {
-    const { id: moduleId, modelKey } = item.module;
-    const isReversed = !!item.isReversed;
-    if (modelKey === 'BAR_STRAIGHT') return { type: 'bar', moduleId, isReversed };
-    if (modelKey?.startsWith('BAR_CORNER')) return { type: 'corner', moduleId, isReversed };
-    if (modelKey === 'BACK_SHELF') return { type: 'shelf', moduleId, isReversed };
-    return null;
-}
-
 /**
  * Zwraca listę ciągów baru i ciągów regałów w kolejności, w jakiej grafika przechodzi przez moduły.
  */
@@ -52,42 +43,45 @@ export function computePrintSpec(brandingManager) {
     if (!brandingManager) return result;
 
     let panelNumber = 0;
-    const finishRun = (parts, height) => {
-        const panels = parts.flatMap(part => {
-            const corner = part.type === 'corner';
-            const sides = corner ? [0, 1] : [0];
-            if (part.isReversed) sides.reverse();
-            const { w: width } = PANEL_CM[corner ? 'cornerArm' : part.type];
-            return sides.map(side => ({
-                moduleId: part.moduleId, side, isReversed: part.isReversed, width,
-                label: `P${String(++panelNumber).padStart(2, '0')}`
-            }));
+    // Ciąg do druku = ścianki o jednej grafice. Bok z własną grafiką (albo połączone boki) to osobny ciąg.
+    const finishRun = (panels, height) => {
+        const parts = [];
+        panels.forEach(panel => {
+            const type = panel.corner ? 'corner' : panel.module.modelKey === 'BACK_SHELF' ? 'shelf' : 'bar';
+            const last = parts[parts.length - 1];
+            if (!last || last.moduleId !== panel.module.id) parts.push({ type, moduleId: panel.module.id, isReversed: panel.isReversed });
         });
-        const total = panels.reduce((sum, panel) => sum + panel.width, 0);
-        return { parts, panels, total, height };
+        const out = panels.map(panel => ({
+            moduleId: panel.module.id, side: panel.side, isReversed: panel.isReversed, width: panel.printWidth,
+            label: `P${String(++panelNumber).padStart(2, '0')}`
+        }));
+        const sides = [...new Set(panels.map(panel => panel.sideRef?.letter).filter(Boolean))];
+        const total = out.reduce((sum, panel) => sum + panel.width, 0);
+        return { parts, panels: out, total, height, sides };
     };
+    const zoneOf = panel => panel.sideRef?.zone ? panel.sideRef.zone.head : null;
 
-    const barChains = brandingManager.detectBarChains() || [];
-    barChains.forEach(chain => {
-        const parts = chain.map(partFor).filter(Boolean);
-        if (parts.length) result.bars.push(finishRun(parts, PANEL_CM.bar.h));
-    });
-
-    const shelfChains = brandingManager.detectShelfChains() || [];
-    shelfChains.forEach(chain => {
-        // Lodówka przerywa ciąg grafiki regałów - dzielimy na osobne odcinki
-        let current = [];
-        chain.forEach(item => {
-            const part = item.isShelf ? partFor(item) : null;
-            if (part) {
-                current.push(part);
-            } else if (current.length) {
-                result.shelves.push(finishRun(current, PANEL_CM.shelf.h));
-                current = [];
+    const layout = brandingManager.computeFrontLayout();
+    layout.barFrames.forEach(frame => {
+        let panels = frame.panels;
+        if (!panels.length) return;
+        if (frame.chain.closed) {
+            // Ciąg do druku nie przechodzi przez punkt startowy obwodu, gdy obwód ma kilka stref.
+            const boundary = panels.findIndex((panel, i) => zoneOf(panel) !== zoneOf(panels[(i + panels.length - 1) % panels.length]));
+            if (boundary > 0) panels = panels.slice(boundary).concat(panels.slice(0, boundary));
+        }
+        let run = [];
+        panels.forEach(panel => {
+            if (run.length && zoneOf(run[0]) !== zoneOf(panel)) {
+                result.bars.push(finishRun(run, PANEL_CM.bar.h));
+                run = [];
             }
+            run.push(panel);
         });
-        if (current.length) result.shelves.push(finishRun(current, PANEL_CM.shelf.h));
+        if (run.length) result.bars.push(finishRun(run, PANEL_CM.bar.h));
     });
+    // Lodówka przerywa ciąg grafiki regałów: każdy ciąg regałów to osobny bok.
+    layout.shelfFrames.forEach(frame => result.shelves.push(finishRun(frame.panels, PANEL_CM.shelf.h)));
 
     return result;
 }
@@ -141,6 +135,7 @@ export function renderPrintSpecHTML(spec, lang = 'pl') {
             <li><strong>${en ? 'Back shelf (above the counter)' : 'Regał (od blatu w górę)'}:</strong> ${f(PANEL_CM.shelf.w)} × ${f(PANEL_CM.shelf.h)} cm <span class="print-spec-px">(${cmToPx(PANEL_CM.shelf.w)} × ${cmToPx(PANEL_CM.shelf.h)} px)</span></li>
         </ul>`;
 
+    const sidesText = run => !run.sides?.length ? '' : ` · ${en ? (run.sides.length > 1 ? 'sides' : 'side') : (run.sides.length > 1 ? 'boki' : 'bok')} ${run.sides.join(', ')}`;
     const runHtml = (run, idx, label) => {
         const count = run.panels.length;
         const first = run.panels[0].label;
@@ -149,7 +144,7 @@ export function renderPrintSpecHTML(spec, lang = 'pl') {
         const panels = run.panels.map(panel => `<li data-print-panel="${panel.label}"><strong>${panel.label}</strong> ${f(panel.width)} cm</li>`).join('');
         return `
         <div class="print-spec-run">
-            <div class="print-spec-run-title">${esc(label)} ${idx + 1}: ${esc(describeSequence(run.parts, lang))}</div>
+            <div class="print-spec-run-title">${esc(label)} ${idx + 1}${sidesText(run)}: ${esc(describeSequence(run.parts, lang))}</div>
             <div class="print-spec-direction">${en ? 'Start and cutting direction' : 'Początek i kierunek cięcia'}: <strong>${order}</strong></div>
             <ol class="print-spec-order" role="list">${panels}</ol>
             <div>${en ? 'Whole strip' : 'Cały pas'}: <strong>${f(run.total)} × ${f(run.height)} cm</strong></div>
@@ -175,7 +170,8 @@ export function renderPanoramaGraphicSpecHTML(spec, lang = 'pl', { moduleIds, mo
     const runSizes = (runs, name) => runs.flatMap((run, index) => {
         const panels = run.panels.filter(inScope);
         if (!panels.length) return [];
-        return [{ name: `${name} ${index + 1}`, width: panels.reduce((sum, p) => sum + p.width, 0), height: run.height }];
+        const sides = run.sides?.length ? ` (${run.sides.join(', ')})` : '';
+        return [{ name: `${name} ${index + 1}${sides}`, width: panels.reduce((sum, p) => sum + p.width, 0), height: run.height }];
     });
 
     let sizes;

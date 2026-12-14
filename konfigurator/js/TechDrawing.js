@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { computePrintSpec, formatCm } from './PrintSpec.js?v=172';
-import { drawingLogo, writePrintDocument } from './PrintBrand.js';
+import { computePrintSpec, formatCm } from './PrintSpec.js?v=184';
+import { drawingLogo, writePrintDocument } from './PrintBrand.js?v=181';
 
 /**
  * Rysunek techniczny strefy barowej (A4 poziomo, jednostki SVG = mm):
@@ -10,12 +10,136 @@ import { drawingLogo, writePrintDocument } from './PrintBrand.js';
  * Pomijane są światła LED, poświaty, logo i elementy pomocnicze.
  */
 
+// ── Stylistyka arkusza ──────────────────────────────────────────────────
+// Monochromatyczna kreska na białym papierze. Typy modułów różnią się tylko walorem szarości
+// (ciepły dla baru, chłodny dla lodówek), złoto marki wyłącznie na numerach arkuszy i oznaczeniach układów,
+// granat tylko dla warstwy paneli do druku (ten sam kolor co w zestawieniu grafik karty projektu).
+const INK = '#1c1c1c';      // kreska główna i tekst
+const INK2 = '#5c5c5c';     // tekst drugorzędny (6,7:1)
+const SOFT = '#6b6b6b';     // małe etykiety (5,3:1)
+const LINE2 = '#8f8f8f';    // linie pomocnicze (nie tekst)
+const HAIR = '#cfcfcf';     // podziały arkusza
+const RULE = '#e4e4e4';     // linie tabel
+const ACCENT = '#7a6340';   // złoto marki przyciemnione do druku (5,7:1)
+
 const TYPE_STYLE = {
-    bar:    { fill: '#fbf3e2', stroke: '#8a6a2c', label: { pl: 'B', en: 'B' } },
-    corner: { fill: '#f6e7c8', stroke: '#8a6a2c', label: { pl: 'N', en: 'C' } },
-    shelf:  { fill: '#eceff3', stroke: '#4a5562', label: { pl: 'R', en: 'S' } },
-    fridge: { fill: '#e3f0fb', stroke: '#2f6690', label: { pl: 'L', en: 'F' } }
+    bar:    { fill: '#f0ebe3', stroke: INK, label: { pl: 'B', en: 'B' } },
+    corner: { fill: '#e0d8cb', stroke: INK, label: { pl: 'N', en: 'C' } },
+    shelf:  { fill: '#ececeb', stroke: INK, label: { pl: 'R', en: 'S' } },
+    fridge: { fill: '#dde4ea', stroke: INK, label: { pl: 'L', en: 'F' } }
 };
+
+const fx = n => (+n).toFixed(2);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/** Tekst SVG z domyślną typografią arkusza. */
+function txt(x, y, s, { size = 2.5, weight = 400, fill = INK, anchor = 'start', track = 0, extra = '' } = {}) {
+    return `<text x="${fx(x)}" y="${fx(y)}" font-size="${size}"${weight !== 400 ? ` font-weight="${weight}"` : ''} fill="${fill}"${anchor !== 'start' ? ` text-anchor="${anchor}"` : ''}${track ? ` letter-spacing="${track}"` : ''}${extra ? ` ${extra}` : ''}>${s}</text>`;
+}
+/** Mała etykieta wersalikami (nagłówki sekcji, pola tabliczki). */
+const cap = (x, y, s, o = {}) => txt(x, y, esc(s).toUpperCase(), { size: 1.85, weight: 600, fill: SOFT, track: 0.32, ...o });
+
+const SHEET_FRAME = { x0: 8, y0: 8, x1: 289, y1: 202 };
+const COL = { x: 222, r: 285, rule: 216 };
+// Najbliższa skala rzutu 1:10 (1 mm na cm): pojedynczy moduł nie rozlewa się na cały arkusz.
+const MAX_PLAN_SCALE = 1;
+
+/** Rama arkusza, podział na pole rysunku i kolumnę informacji, nagłówek arkusza. */
+function sheetChrome(num, title, subtitle) {
+    const F = SHEET_FRAME;
+    return `<rect width="${SHEET_W}" height="${SHEET_H}" fill="#fff"/>
+        <rect x="${F.x0}" y="${F.y0}" width="${F.x1 - F.x0}" height="${F.y1 - F.y0}" fill="none" stroke="${INK}" stroke-width="0.25"/>
+        <line x1="${COL.rule}" y1="${F.y0}" x2="${COL.rule}" y2="${F.y1}" stroke="${HAIR}" stroke-width="0.2"/>
+        ${txt(14, 17.2, String(num).padStart(2, '0'), { size: 3.4, weight: 700, fill: ACCENT })}
+        ${txt(22.5, 17.2, esc(title).toUpperCase(), { size: 3.4, weight: 700, track: 0.28 })}
+        ${txt(22.5, 21.9, esc(subtitle), { size: 2.2, fill: INK2 })}`;
+}
+
+/** Tabliczka rysunkowa w prawym dolnym rogu. */
+function titleBlock({ en, title, sheet, total, scaleTxt, date }) {
+    const x = COL.x, r = COL.r, y = 158, mid = x + (r - x) / 2;
+    const cell = (cx, cy, k, v) => cap(cx, cy + 2.6, k, { size: 1.6 }) + txt(cx, cy + 6.3, v, { size: 2.45, weight: 600 });
+    return `<line x1="${COL.rule}" y1="${y}" x2="${SHEET_FRAME.x1}" y2="${y}" stroke="${HAIR}" stroke-width="0.2"/>
+        ${drawingLogo(x, y + 4.5, 11)}
+        ${txt(x + 11.5, y + 9.2, 'Art Bar Solutions', { size: 2.8, weight: 700 })}
+        ${txt(x + 11.5, y + 12.9, 'artbar.com.pl · eventy@artbar.com.pl', { size: 1.75, fill: INK2 })}
+        ${txt(x, y + 21, esc(title).toUpperCase(), { size: 2.1, weight: 700, track: 0.22 })}
+        <line x1="${x}" y1="${y + 23.5}" x2="${r}" y2="${y + 23.5}" stroke="${RULE}" stroke-width="0.2"/>
+        <line x1="${x}" y1="${y + 32.3}" x2="${r}" y2="${y + 32.3}" stroke="${RULE}" stroke-width="0.2"/>
+        <line x1="${mid - 2}" y1="${y + 23.5}" x2="${mid - 2}" y2="${y + 41.5}" stroke="${RULE}" stroke-width="0.2"/>
+        ${cell(x, y + 23.5, en ? 'Plan scale' : 'Skala rzutu', scaleTxt)}
+        ${cell(mid, y + 23.5, en ? 'Units' : 'Jednostki', 'cm')}
+        ${cell(x, y + 32.3, en ? 'Date' : 'Data', date)}
+        ${cell(mid, y + 32.3, en ? 'Sheet' : 'Arkusz', `${sheet} / ${total}`)}`;
+}
+
+/** Kolumna informacji: nagłówki sekcji i wiersze etykieta / wartość wyrównana do prawej. */
+function infoColumn(startY) {
+    let y = startY, out = '';
+    return {
+        get y() { return y; },
+        set y(v) { y = v; },
+        section(title) {
+            out += cap(COL.x, y, title);
+            out += `<line x1="${COL.x}" y1="${fx(y + 1.6)}" x2="${COL.r}" y2="${fx(y + 1.6)}" stroke="${INK}" stroke-width="0.18"/>`;
+            y += 5.6;
+        },
+        row(label, value, strong = false) {
+            out += txt(COL.x, y, esc(label), { size: 2.35, fill: strong ? INK : INK2, weight: strong ? 600 : 400 });
+            out += txt(COL.r, y, value, { size: 2.35, weight: strong ? 700 : 600, anchor: 'end' });
+            out += `<line x1="${COL.x}" y1="${fx(y + 1.5)}" x2="${COL.r}" y2="${fx(y + 1.5)}" stroke="${RULE}" stroke-width="0.15"/>`;
+            y += 4.3;
+        },
+        raw(svg, h) { out += svg; y += h; },
+        gap(h = 3.4) { y += h; },
+        get svg() { return out; }
+    };
+}
+
+/** Linia wymiarowa w stylu architektonicznym: kreski 45°, linie pomocnicze z odstępem od obiektu. */
+function dimLine(axis, a, b, at, edge, text, { color = INK, size = 2.7, weight = 600 } = {}) {
+    const dir = at < edge ? -1 : 1;
+    const tick = (px, py) => `M${fx(px - 0.9)} ${fx(py + 0.9)}L${fx(px + 0.9)} ${fx(py - 0.9)}`;
+    let d, ext, t;
+    if (axis === 'x') {
+        ext = `M${fx(a)} ${fx(edge + dir * 1.4)}L${fx(a)} ${fx(at + dir * 1.6)}M${fx(b)} ${fx(edge + dir * 1.4)}L${fx(b)} ${fx(at + dir * 1.6)}`;
+        d = `M${fx(a - 1.6)} ${fx(at)}L${fx(b + 1.6)} ${fx(at)}`;
+        t = txt((a + b) / 2, at - 1.2, text, { size, weight, fill: color, anchor: 'middle' });
+        d += tick(a, at) + tick(b, at);
+    } else {
+        ext = `M${fx(edge + dir * 1.4)} ${fx(a)}L${fx(at + dir * 1.6)} ${fx(a)}M${fx(edge + dir * 1.4)} ${fx(b)}L${fx(at + dir * 1.6)} ${fx(b)}`;
+        d = `M${fx(at)} ${fx(a - 1.6)}L${fx(at)} ${fx(b + 1.6)}`;
+        const tx = at - 1.2, ty = (a + b) / 2;
+        t = txt(tx, ty, text, { size, weight, fill: color, anchor: 'middle', extra: `transform="rotate(-90 ${fx(tx)} ${fx(ty)})"` });
+        d += tick(at, a) + tick(at, b);
+    }
+    return `<path d="${ext}" stroke="${LINE2}" stroke-width="0.13" fill="none"/>`
+        + `<path d="${d}" stroke="${color}" stroke-width="0.22" fill="none" stroke-linecap="square"/>` + t;
+}
+
+/** Podziałka liniowa (rzut jest w skali, więc można z niej odczytać wymiary).
+ *  Krok dobierany tak, by odcinek miał 9,5–24 mm: cała podziałka (3 odcinki) mieści się pod rzutem w każdej skali. */
+function scaleBar(x, y, mmPerM, lang) {
+    const STEPS = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20, 50, 100];
+    const step = STEPS.find(s => s * mmPerM >= 9.5) || STEPS[STEPS.length - 1];
+    const seg = step * mmPerM;
+    const num = v => { const t = String(+v.toFixed(2)); return lang === 'en' ? t : t.replace('.', ','); };
+    let out = '';
+    for (let i = 0; i < 3; i++) {
+        out += `<rect x="${fx(x + i * seg)}" y="${fx(y)}" width="${fx(seg)}" height="1.1" fill="${i % 2 ? '#fff' : INK}" stroke="${INK}" stroke-width="0.15"/>`;
+        out += txt(x + i * seg, y + 3.6, num(i * step), { size: 1.75, fill: INK2, anchor: 'middle' });
+    }
+    out += txt(x + 3 * seg, y + 3.6, `${num(3 * step)} m`, { size: 1.75, fill: INK2, anchor: 'middle' });
+    return out;
+}
+
+/** Podpis widoku przestrzennego nad kadrem. */
+function viewCaption(frame, num, title, note) {
+    const lead = num == null ? 0 : 5;
+    return (num == null ? '' : txt(frame.x, frame.y - 2.2, String(num).padStart(2, '0'), { size: 2.2, weight: 700, fill: ACCENT }))
+        + txt(frame.x + lead, frame.y - 2.2, esc(title).toUpperCase(), { size: 2.05, weight: 700, track: 0.22 })
+        + cap(frame.x + frame.w, frame.y - 2.2, note, { anchor: 'end', size: 1.7 });
+}
 
 function typeOf(modelKey) {
     if (modelKey === 'BAR_STRAIGHT') return 'bar';
@@ -128,22 +252,24 @@ function planModule(ex, X, Y, type, id) {
             if (Math.min(e[i + 1], e[i + 4]) >= top * 0.75) hi += d; else lo += d;
         }
     });
+    // Obrys bryły: kontur wypełnienia (gruba kreska pod wypełnieniem daje ok. 0,22 mm na zewnątrz).
     return `<defs><path id="${id}" d="${tri}"/></defs>`
-        + `<use href="#${id}" fill="${st.stroke}" stroke="${st.stroke}" stroke-width="0.6" stroke-linejoin="miter"/>`
+        + `<use href="#${id}" fill="${st.stroke}" stroke="${st.stroke}" stroke-width="0.45" stroke-linejoin="round"/>`
         + `<use href="#${id}" fill="${st.fill}" stroke="${st.fill}" stroke-width="0.08"/>`
-        + `<path d="${lo}" fill="none" stroke="#9a9a9a" stroke-width="0.12" stroke-dasharray="0.8 0.6"/>`
-        + `<path d="${hi}" fill="none" stroke="#1a1a1a" stroke-width="0.2"/>`;
+        + `<path d="${lo}" fill="none" stroke="#a6a6a6" stroke-width="0.1" stroke-dasharray="0.7 0.5"/>`
+        + `<path d="${hi}" fill="none" stroke="#3a3a3a" stroke-width="0.13" stroke-linecap="round"/>`;
 }
 
 function cutMarker(id) {
     return `<marker id="${id}" viewBox="0 0 6 6" refX="5.6" refY="3" markerWidth="2.1" markerHeight="2.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L6 3L0 6Z" fill="${CUT_COLOR}"/></marker>`;
 }
 
+/** Legenda warstwy paneli: dwa wiersze, wysokość 8,6 mm. */
 function cutLegend(x, y, marker, en) {
-    return `<circle cx="${x + 1}" cy="${y - 1}" r="0.8" fill="${CUT_COLOR}"/>
-        <text x="${x + 8}" y="${y}" font-size="2.8">${en ? 'Start of run' : 'Początek ciągu'}</text>
-        <line x1="${x}" y1="${y + 3.6}" x2="${x + 6}" y2="${y + 3.6}" stroke="${CUT_COLOR}" stroke-width="0.45" marker-end="url(#${marker})"/>
-        <text x="${x + 8}" y="${y + 4.6}" font-size="2.8">${en ? 'Cutting direction' : 'Kierunek cięcia'}</text>`;
+    return `<circle cx="${x + 0.9}" cy="${y - 0.8}" r="0.75" fill="${CUT_COLOR}"/>
+        ${txt(x + 8.5, y, en ? 'Start of run' : 'Początek ciągu', { size: 2.3, fill: INK2 })}
+        <line x1="${x}" y1="${y + 3.5}" x2="${x + 6}" y2="${y + 3.5}" stroke="${CUT_COLOR}" stroke-width="0.4" marker-end="url(#${marker})"/>
+        ${txt(x + 8.5, y + 4.3, en ? 'Cutting direction' : 'Kierunek cięcia', { size: 2.3, fill: INK2 })}`;
 }
 
 function planPanelMarks(item, panels, X, Y, marker) {
@@ -172,13 +298,13 @@ function planPanelMarks(item, panels, X, Y, marker) {
         const nx = -dy / length, ny = dx / length;
         const towardCenter = Math.sign((center.x - mx) * nx + (center.y - my) * ny);
         const labelSide = type === 'corner' ? -towardCenter : towardCenter;
-        const size = Math.max(1.6, Math.min(3.2, length / 3.5));
+        const size = Math.max(1.5, Math.min(2.5, length / 4));
         const line = `x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"`;
         return `<g data-print-panel="${panel.label}"${panel.isStart ? ' data-print-start="true"' : ''}>
-            <line ${line} stroke="#fff" stroke-width="1.05" stroke-linecap="round"/>
-            <line ${line} stroke="${CUT_COLOR}" stroke-width="0.48" marker-end="url(#${marker})"/>
+            <line ${line} stroke="#fff" stroke-width="0.9" stroke-linecap="round"/>
+            <line ${line} stroke="${CUT_COLOR}" stroke-width="0.36" marker-end="url(#${marker})"/>
             ${panel.isStart ? `<circle cx="${x1}" cy="${y1}" r="0.82" fill="${CUT_COLOR}" stroke="#fff" stroke-width="0.28"/>` : ''}
-            <text x="${fmt(mx + nx * inset * labelSide)}" y="${fmt(my + ny * inset * labelSide)}" dominant-baseline="central" text-anchor="middle" font-size="${fmt(size)}" font-weight="700" fill="${CUT_COLOR}" paint-order="stroke" stroke="#fff" stroke-width="0.8" stroke-linejoin="round">${panel.label}</text>
+            <text x="${fmt(mx + nx * inset * labelSide)}" y="${fmt(my + ny * inset * labelSide)}" dominant-baseline="central" text-anchor="middle" font-size="${fmt(size)}" font-weight="600" fill="${CUT_COLOR}" paint-order="stroke" stroke="#fff" stroke-width="0.7" stroke-linejoin="round">${panel.label}</text>
         </g>`;
     }).join('');
 }
@@ -190,7 +316,7 @@ function shadeColor(hex, tone) {
     return `#${ch(16)}${ch(8)}${ch(0)}`;
 }
 
-function renderAxonView(items, azDeg, elDeg, frame, caption) {
+function renderAxonView(items, azDeg, elDeg, frame, clipId) {
     const A = azDeg * Math.PI / 180, E = elDeg * Math.PI / 180;
     const c = new THREE.Vector3(Math.sin(A) * Math.cos(E), Math.sin(E), Math.cos(A) * Math.cos(E)); // do kamery
     const r = new THREE.Vector3(c.z, 0, -c.x).normalize();
@@ -209,7 +335,7 @@ function renderAxonView(items, azDeg, elDeg, frame, caption) {
         }
     }));
     if (!isFinite(x0)) return '';
-    const pad = 0.05, capH = 6;
+    const pad = 0.04, capH = 0;
     const availW = frame.w * (1 - 2 * pad), availH = (frame.h - capH) * (1 - 2 * pad);
     const s = Math.min(availW / Math.max(x1 - x0, 1e-6), availH / Math.max(y1 - y0, 1e-6)); // mm na metr
     const ox = frame.x + frame.w / 2 - ((x0 + x1) / 2) * s;
@@ -326,11 +452,47 @@ function renderAxonView(items, azDeg, elDeg, frame, caption) {
         }
     }));
 
-    const cid = `clip${Math.round(azDeg)}`;
+    const cid = clipId || `clip${Math.round(azDeg)}`;
     return `<clipPath id="${cid}"><rect x="${frame.x}" y="${frame.y}" width="${frame.w}" height="${frame.h}"/></clipPath>`
-        + `<rect x="${frame.x}" y="${frame.y}" width="${frame.w}" height="${frame.h}" fill="#fff" stroke="#bdbdbd" stroke-width="0.25"/>`
-        + `<g clip-path="url(#${cid})">${fills}<path d="${lines}" fill="none" stroke="#1a1a1a" stroke-width="0.15" stroke-linecap="round"/></g>`
-        + `<text x="${frame.x + 2}" y="${frame.y + 4}" font-size="2.6" font-weight="700" fill="#8a6a2c">${caption}</text>`;
+        + `<g clip-path="url(#${cid})">${fills}<path d="${lines}" fill="none" stroke="${INK}" stroke-width="0.13" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+}
+
+/** Rzut modułów z oznaczeniami (panele do druku albo symbol modułu). */
+function drawPlan(items, X, Y, idPrefix, cutId, panelsByModule, en) {
+    const counters = { bar: 0, corner: 0, shelf: 0, fridge: 0 };
+    let shapes = '', labels = '';
+    items.forEach((it, i) => {
+        counters[it.type]++;
+        const tag = `${TYPE_STYLE[it.type].label[en ? 'en' : 'pl']}${counters[it.type]}`;
+        shapes += planModule(it.ex, X, Y, it.type, `${idPrefix}${i}`);
+        const panels = panelsByModule.get(it.m.id);
+        if (panels) {
+            labels += planPanelMarks(it, panels, X, Y, cutId);
+            return;
+        }
+        const cx = (X(it.x0 / 100) + X(it.x1 / 100)) / 2, cy = (Y(it.z0 / 100) + Y(it.z1 / 100)) / 2;
+        const pw = Math.abs(X(it.x1 / 100) - X(it.x0 / 100)), ph = Math.abs(Y(it.z1 / 100) - Y(it.z0 / 100));
+        const fs = Math.max(1.5, Math.min(2.4, Math.min(pw, ph) / 4.5));
+        labels += txt(cx, cy, tag, { size: fx(fs), weight: 600, anchor: 'middle',
+            extra: 'dominant-baseline="central" paint-order="stroke" stroke="#fff" stroke-width="0.6" stroke-linejoin="round"' });
+    });
+    return shapes + labels;
+}
+
+const scaleRatioOf = mmPerCm => Math.round(10 / mmPerCm / 5) * 5 || Math.round(10 / mmPerCm);
+
+/** Wiersze legendy typów modułów i rodzajów krawędzi. */
+function legendRows(info, en) {
+    const legend = [['bar', en ? 'B – straight bar' : 'B – bar prosty'], ['corner', en ? 'C – corner' : 'N – narożnik'],
+        ['shelf', en ? 'S – back shelf' : 'R – regał zaplecza'], ['fridge', en ? 'F – fridge' : 'L – lodówka']];
+    legend.forEach(([k, label]) => {
+        info.raw(`<rect x="${COL.x}" y="${fx(info.y - 2.2)}" width="4.2" height="2.7" fill="${TYPE_STYLE[k].fill}" stroke="${INK}" stroke-width="0.18"/>`
+            + txt(COL.x + 7, info.y, label, { size: 2.3, fill: INK2 }), 3.9);
+    });
+    info.raw(`<line x1="${COL.x}" y1="${fx(info.y - 0.8)}" x2="${COL.x + 4.2}" y2="${fx(info.y - 0.8)}" stroke="#3a3a3a" stroke-width="0.2"/>`
+        + txt(COL.x + 7, info.y, en ? 'Edges visible from above' : 'Krawędzie widoczne z góry', { size: 2.3, fill: INK2 }), 3.9);
+    info.raw(`<line x1="${COL.x}" y1="${fx(info.y - 0.8)}" x2="${COL.x + 4.2}" y2="${fx(info.y - 0.8)}" stroke="#a6a6a6" stroke-width="0.2" stroke-dasharray="0.9 0.6"/>`
+        + txt(COL.x + 7, info.y, en ? 'Lower or hidden edges' : 'Krawędzie niższe, ukryte', { size: 2.3, fill: INK2 }), 3.9);
 }
 
 // ── Arkusze układów (wymiary całości; bez wymiarów poszczególnych modułów) ──
@@ -350,76 +512,60 @@ function groupLayouts(items) {
     }).sort((a, b) => a.x0 - b.x0 || a.z0 - b.z0 || a.x1 - b.x1 || a.z1 - b.z1);
 }
 
-function layoutSheets(groups, pageStart, totalPages, lang, panelsByModule) {
+function layoutSheets(groups, pageStart, totalPages, lang, panelsByModule, date) {
     const en = lang === 'en';
     const cmTxt = v => formatCm(r1(v), lang);
-    const title = en ? 'LAYOUT DIMENSIONS' : 'WYMIARY UKŁADU';
     let sheets = '';
     groups.forEach((grp, gi) => {
-        const mk = `ly-arr-${gi}`;
         const cut = `ly-cut-${gi}`;
-        const area = { x: 36, y: 36, w: 158, h: 112 };
-        const sc = Math.min(area.w / Math.max(grp.W, 1), area.h / Math.max(grp.D, 1));
+        const area = { x: 36, y: 38, w: 166, h: 132 };
+        const sc = Math.min(MAX_PLAN_SCALE, area.w / Math.max(grp.W, 1), area.h / Math.max(grp.D, 1)); // mm na cm
         const ox = area.x + (area.w - grp.W * sc) / 2, oy = area.y + (area.h - grp.D * sc) / 2;
         const X = x => ox + (x * 100 - grp.x0) * sc;
         const Y = z => oy + (z * 100 - grp.z0) * sc;
         const gx0 = ox, gx1 = ox + grp.W * sc, gy0 = oy, gy1 = oy + grp.D * sc;
 
-        const counters = { bar: 0, corner: 0, shelf: 0, fridge: 0 };
-        let shapes = '', labels = '';
-        grp.items.forEach((it, i) => {
-            counters[it.type]++;
-            const st = TYPE_STYLE[it.type];
-            const tag = `${st.label[en ? 'en' : 'pl']}${counters[it.type]}`;
-            shapes += planModule(it.ex, X, Y, it.type, `ly${gi}m${i}`);
-            const panels = panelsByModule.get(it.m.id);
-            if (panels) {
-                labels += planPanelMarks(it, panels, X, Y, cut);
-                return;
-            }
-            const cx = ox + ((it.x0 + it.x1) / 2 - grp.x0) * sc, cy = oy + ((it.z0 + it.z1) / 2 - grp.z0) * sc;
-            const fs = Math.max(1.6, Math.min(3.2, Math.min((it.x1 - it.x0), (it.z1 - it.z0)) * sc / 4.2));
-            labels += `<text x="${cx.toFixed(2)}" y="${cy.toFixed(2)}" dominant-baseline="central" font-size="${fs.toFixed(2)}" font-weight="700" text-anchor="middle" fill="#222" paint-order="stroke" stroke="#fff" stroke-width="0.7" stroke-linejoin="round">${tag}</text>`;
-        });
+        const plan = drawPlan(grp.items, X, Y, `ly${gi}m`, cut, panelsByModule, en);
+        let dims = dimLine('x', gx0, gx1, gy1 + 9, gy1, `${cmTxt(grp.W)}`);
+        dims += dimLine('y', gy0, gy1, gx0 - 9, gx0, `${cmTxt(grp.D)}`);
 
-        const line = (x1, y1, x2, y2) => `<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="#111" stroke-width="0.3" marker-start="url(#${mk})" marker-end="url(#${mk})"/>`;
-        const ext = (x1, y1, x2, y2) => `<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="#777" stroke-width="0.2" stroke-dasharray="1 0.8"/>`;
-        const px = v => ox + (v - grp.x0) * sc, pz = v => oy + (v - grp.z0) * sc;
-        const dimX = (lo, hi, rowY, edgeY, txt, bold) => ext(px(lo), rowY + (rowY > edgeY ? 1.5 : -1.5), px(lo), edgeY)
-            + ext(px(hi), rowY + (rowY > edgeY ? 1.5 : -1.5), px(hi), edgeY)
-            + line(px(lo), rowY, px(hi), rowY)
-            + `<text x="${((px(lo) + px(hi)) / 2).toFixed(2)}" y="${(rowY - 1.1).toFixed(2)}" font-size="${bold ? 3.2 : 2.6}" ${bold ? 'font-weight="700"' : ''} text-anchor="middle">${txt}</text>`;
-        const dimZ = (lo, hi, rowX, edgeX, txt, bold) => {
-            const my = ((pz(lo) + pz(hi)) / 2).toFixed(2), tx0 = (rowX - 1.1).toFixed(2);
-            return ext(rowX + (rowX > edgeX ? 1.5 : -1.5), pz(lo), edgeX, pz(lo))
-                + ext(rowX + (rowX > edgeX ? 1.5 : -1.5), pz(hi), edgeX, pz(hi))
-                + line(rowX, pz(lo), rowX, pz(hi))
-                + `<text x="${tx0}" y="${my}" font-size="${bold ? 3.2 : 2.6}" ${bold ? 'font-weight="700"' : ''} text-anchor="middle" transform="rotate(-90 ${tx0} ${my})">${txt}</text>`;
-        };
+        const info = infoColumn(17.2);
+        info.section(`${en ? 'Layout' : 'Układ'} ${gi + 1}`);
+        info.row(en ? 'Width' : 'Szerokość', `${cmTxt(grp.W)} cm`);
+        info.row(en ? 'Depth' : 'Głębokość', `${cmTxt(grp.D)} cm`);
+        info.row(en ? 'Height' : 'Wysokość', `${cmTxt(grp.H)} cm`);
+        info.row(en ? 'Items' : 'Elementy', `${grp.items.length}`, true);
+        info.gap();
+        const count = t => grp.items.filter(i => i.type === t).length;
+        const names = { bar: en ? 'Straight bars' : 'Bary proste', corner: en ? 'Corners 90°' : 'Narożniki 90°',
+            shelf: en ? 'Back shelves' : 'Regały zaplecza', fridge: en ? 'Fridges' : 'Lodówki' };
+        info.section(en ? 'Modules' : 'Moduły');
+        Object.keys(names).forEach(k => { if (count(k)) info.row(names[k], `${count(k)}`); });
+        info.gap();
+        if (grp.items.some(it => panelsByModule.has(it.m.id))) {
+            info.section(en ? 'Print panels' : 'Panele do druku');
+            info.raw(cutLegend(COL.x, info.y, cut, en), 9.6);
+        }
 
-        // Tylko wymiary całego układu (szerokość i głębokość) – bez wymiarów poszczególnych modułów
-        let dims = '';
-        dims += dimX(grp.x0, grp.x1, gy1 + 8, gy1, cmTxt(grp.W), true);
-        dims += dimZ(grp.z0, grp.z1, gx0 - 8, gx0, cmTxt(grp.D), true);
+        // Widok poglądowy układu w wolnej części kolumny
+        let mini = '';
+        const top = info.y + 5, bottom = 152;
+        if (bottom - top >= 26) {
+            const frame = { x: COL.x, y: top, w: COL.r - COL.x, h: bottom - top };
+            const g = guestDirection(grp.items.map(i => i.m));
+            const az = Math.atan2(g.x, g.z) * 180 / Math.PI;
+            mini = viewCaption(frame, null, en ? 'Guest side view' : 'Widok od gości', en ? 'Not to scale' : 'Bez skali')
+                + renderAxonView(grp.items, az + 35, 30, frame, `ly-clip-${gi}`);
+        }
 
-        const tx = 222;
-        let ty = 30;
-        const tl = (txt, opts = '') => { const o = `<text x="${tx}" y="${ty}" font-size="2.8" ${opts}>${txt}</text>`; ty += 4.3; return o; };
-        let table = tl(`${en ? 'LAYOUT' : 'UKŁAD'} ${gi + 1} (${grp.items.length} ${en ? 'items' : 'el.'})`, 'font-weight="700" fill="#8a6a2c"');
-        table += tl(`${en ? 'Size (W × D × H)' : 'Gabaryt (szer. × gł. × wys.)'}:`);
-        table += tl(`${cmTxt(grp.W)} × ${cmTxt(grp.D)} × ${cmTxt(grp.H)} cm`, 'font-weight="700"');
-        if (grp.items.some(it => panelsByModule.has(it.m.id))) table += cutLegend(tx, ty + 2, cut, en);
-
-        sheets += `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SHEET_W} ${SHEET_H}" width="100%" font-family="Montserrat, Arial, sans-serif" class="tech-drawing-svg">
-            <defs><marker id="${mk}" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L6,3 L0,6 z" fill="#111"/></marker>${cutMarker(cut)}</defs>
-            <rect width="${SHEET_W}" height="${SHEET_H}" fill="#fff"/>
-            <rect x="6" y="6" width="285" height="198" fill="none" stroke="#111" stroke-width="0.5"/>
-            <line x1="216" y1="22" x2="216" y2="204" stroke="#111" stroke-width="0.35"/>
-            <text x="10" y="14" font-size="4" font-weight="700">${title} ${gi + 1}</text>
-            <text x="10" y="20" font-size="3" fill="#444">${en ? 'Top view in own scale · overall layout dimensions · Units: cm' : 'Rzut z góry w osobnej skali · wymiary całego układu · Jednostki: cm'}</text>
-            <text x="286" y="14" text-anchor="end" font-size="3">${pageStart + gi} / ${totalPages}</text>
-            ${shapes}${labels}${dims}${table}
-            ${drawingLogo(269, 177)}
+        sheets += `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SHEET_W} ${SHEET_H}" width="100%" font-family="Montserrat, Arial, sans-serif" class="tech-drawing-svg" style="font-variant-numeric: tabular-nums">
+            <defs>${cutMarker(cut)}</defs>
+            ${sheetChrome(pageStart + gi, `${en ? 'Layout dimensions' : 'Wymiary układu'} ${gi + 1}`,
+                en ? 'Top view in its own scale · overall layout dimensions in cm' : 'Rzut z góry w osobnej skali · wymiary całego układu w cm')}
+            ${plan}${dims}
+            ${scaleBar(14, 190, sc * 100, lang)}
+            ${info.svg}${mini}
+            ${titleBlock({ en, title: en ? 'Layout dimensions' : 'Wymiary układu', sheet: pageStart + gi, total: totalPages, scaleTxt: `≈ 1:${scaleRatioOf(sc)}`, date })}
         </svg>`;
     });
     return sheets;
@@ -451,152 +597,118 @@ export function buildTechDrawingSVG(barBuilder, brandingManager, lang = 'pl', op
     const minX = Math.min(...items.map(i => i.x0)), maxX = Math.max(...items.map(i => i.x1));
     const minZ = Math.min(...items.map(i => i.z0)), maxZ = Math.max(...items.map(i => i.z1));
     const W = maxX - minX, D = maxZ - minZ;
+    const cmTxt = v => formatCm(r1(v), lang);
 
     // Arkusz A4 poziomo w jednostkach SVG (mm): 297 × 210
-    const sheetW = SHEET_W, sheetH = SHEET_H;
-    const draw = { x: 24, y: 26, w: 181, h: 96 };
-    const scale = Math.min(draw.w / Math.max(W, 1), draw.h / Math.max(D, 1)); // mm na cm
+    const draw = { x: 34, y: 38, w: 170, h: 78 };
+    const scale = Math.min(MAX_PLAN_SCALE, draw.w / Math.max(W, 1), draw.h / Math.max(D, 1)); // mm na cm
     const ox = draw.x + (draw.w - W * scale) / 2;
     const oy = draw.y + (draw.h - D * scale) / 2;
     const X = x => ox + (x * 100 - minX) * scale;
     const Y = z => oy + (z * 100 - minZ) * scale;
-    const scaleRatio = Math.round(10 / scale / 5) * 5 || Math.round(10 / scale);
 
-    const counters = { bar: 0, corner: 0, shelf: 0, fridge: 0 };
-    let shapes = '', labels = '';
-    items.forEach((it, idx) => {
-        counters[it.type]++;
-        const st = TYPE_STYLE[it.type];
-        const tag = `${st.label[en ? 'en' : 'pl']}${counters[it.type]}`;
-        shapes += planModule(it.ex, X, Y, it.type, `pm${idx}`);
-        const panels = panelsByModule.get(it.m.id);
-        if (panels) {
-            labels += planPanelMarks(it, panels, X, Y, 'plan-cut');
-            return;
-        }
-        const cx = ox + ((it.x0 + it.x1) / 2 - minX) * scale, cy = oy + ((it.z0 + it.z1) / 2 - minZ) * scale;
-        const pw = (it.x1 - it.x0) * scale, ph = (it.z1 - it.z0) * scale;
-        const fs = Math.max(1.6, Math.min(3.2, Math.min(pw, ph) / 4.2));
-        const halo = 'paint-order="stroke" stroke="#fff" stroke-width="0.7" stroke-linejoin="round"';
-        labels += `<text x="${cx.toFixed(2)}" y="${cy.toFixed(2)}" dominant-baseline="central" font-size="${fs.toFixed(2)}" font-weight="700" text-anchor="middle" fill="#222" ${halo}>${tag}</text>`;
-    });
+    const plan = drawPlan(items, X, Y, 'pm', 'plan-cut', panelsByModule, en);
 
-    const cmTxtOv = v => formatCm(r1(v), lang);
-    // Linie wymiarowe całości (zbiorcze)
-    const dimTop = draw.y - 8, dimLeft = draw.x - 8;
-    const arrow = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#111" stroke-width="0.3" marker-start="url(#arr)" marker-end="url(#arr)"/>`;
-    const ext = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#777" stroke-width="0.2" stroke-dasharray="1 0.8"/>`;
+    // Wymiary całości
     const gx0 = X(minX / 100), gx1 = X(maxX / 100), gy0 = Y(minZ / 100), gy1 = Y(maxZ / 100);
-    let dims = '';
-    dims += ext(gx0, dimTop - 2, gx0, gy0) + ext(gx1, dimTop - 2, gx1, gy0);
-    dims += arrow(gx0, dimTop, gx1, dimTop);
-    dims += `<text x="${((gx0 + gx1) / 2).toFixed(2)}" y="${dimTop - 1.6}" font-size="3.4" font-weight="700" text-anchor="middle">${formatCm(r1(W), lang)} cm</text>`;
-    dims += ext(dimLeft - 2, gy0, gx0, gy0) + ext(dimLeft - 2, gy1, gx0, gy1);
-    dims += arrow(dimLeft, gy0, dimLeft, gy1);
-    const midY = ((gy0 + gy1) / 2).toFixed(2);
-    dims += `<text x="${dimLeft - 1.8}" y="${midY}" font-size="3.4" font-weight="700" text-anchor="middle" transform="rotate(-90 ${dimLeft - 1.8} ${midY})">${formatCm(r1(D), lang)} cm</text>`;
+    let dims = dimLine('x', gx0, gx1, gy0 - 7, gy0, `${cmTxt(W)}`);
+    dims += dimLine('y', gy0, gy1, gx0 - 8, gx0, `${cmTxt(D)}`);
 
-    // Wymiary każdego układu osobno (gdy na scenie jest więcej niż jeden układ)
+    // Obwiednie i wymiary układów (gdy na scenie jest więcej niż jeden)
     const layouts = groupLayouts(items);
     let layoutDims = '';
     if (layouts.length > 1) {
-        const ldim = (x1, y1, x2, y2) => `<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="#8a6a2c" stroke-width="0.25" marker-start="url(#arr)" marker-end="url(#arr)"/>`;
         layouts.forEach((L, i) => {
-            const lx0 = ox + (L.x0 - minX) * scale, lx1 = ox + (L.x1 - minX) * scale;
-            const ly0 = oy + (L.z0 - minZ) * scale, ly1 = oy + (L.z1 - minZ) * scale;
-            const pad = 1.2;
-            layoutDims += `<rect x="${(lx0 - pad).toFixed(2)}" y="${(ly0 - pad).toFixed(2)}" width="${(lx1 - lx0 + 2 * pad).toFixed(2)}" height="${(ly1 - ly0 + 2 * pad).toFixed(2)}" fill="none" stroke="#8a6a2c" stroke-width="0.3" stroke-dasharray="2 1.2"/>`;
-            layoutDims += `<text x="${(lx0 - pad + 0.8).toFixed(2)}" y="${(ly0 - pad - 0.9).toFixed(2)}" font-size="2.8" font-weight="700" fill="#8a6a2c">${en ? 'L' : 'U'}${i + 1}</text>`;
-            const by = ly1 + pad + 3.2;
-            layoutDims += ldim(lx0, by, lx1, by)
-                + `<text x="${((lx0 + lx1) / 2).toFixed(2)}" y="${(by - 0.9).toFixed(2)}" font-size="2.5" fill="#6b5320" text-anchor="middle">${cmTxtOv(L.W)}</text>`;
-            const rx = lx1 + pad + 3.2, ry = ((ly0 + ly1) / 2).toFixed(2);
-            layoutDims += ldim(rx, ly0, rx, ly1)
-                + `<text x="${(rx + 2.6).toFixed(2)}" y="${ry}" font-size="2.5" fill="#6b5320" text-anchor="middle" transform="rotate(90 ${(rx + 2.6).toFixed(2)} ${ry})">${cmTxtOv(L.D)}</text>`;
+            const pad = 1.4;
+            const lx0 = X(L.x0 / 100) - pad, lx1 = X(L.x1 / 100) + pad;
+            const ly0 = Y(L.z0 / 100) - pad, ly1 = Y(L.z1 / 100) + pad;
+            layoutDims += `<rect x="${fx(lx0)}" y="${fx(ly0)}" width="${fx(lx1 - lx0)}" height="${fx(ly1 - ly0)}" fill="none" stroke="${LINE2}" stroke-width="0.18" stroke-dasharray="1.6 0.9"/>`;
+            layoutDims += txt(lx0, ly0 - 1, `${en ? 'L' : 'U'}${i + 1}`, { size: 2.2, weight: 700, fill: ACCENT });
+            const sub = { color: INK2, size: 2.1, weight: 500 };
+            layoutDims += dimLine('x', lx0 + pad, lx1 - pad, ly1 + 3.2, ly1, cmTxt(L.W), sub);
+            const rx = lx1 + 3.2, ry = (ly0 + ly1) / 2;
+            layoutDims += `<path d="M${fx(lx1 + 0.6)} ${fx(ly0 + pad)}L${fx(rx + 1.6)} ${fx(ly0 + pad)}M${fx(lx1 + 0.6)} ${fx(ly1 - pad)}L${fx(rx + 1.6)} ${fx(ly1 - pad)}" stroke="${LINE2}" stroke-width="0.13"/>`
+                + `<path d="M${fx(rx)} ${fx(ly0 + pad - 1.6)}L${fx(rx)} ${fx(ly1 - pad + 1.6)}M${fx(rx - 0.9)} ${fx(ly0 + pad + 0.9)}L${fx(rx + 0.9)} ${fx(ly0 + pad - 0.9)}M${fx(rx - 0.9)} ${fx(ly1 - pad + 0.9)}L${fx(rx + 0.9)} ${fx(ly1 - pad - 0.9)}" stroke="${INK2}" stroke-width="0.2" fill="none"/>`
+                + txt(rx + 2.4, ry, cmTxt(L.D), { ...sub, fill: INK2, anchor: 'middle', extra: `transform="rotate(90 ${fx(rx + 2.4)} ${fx(ry)})"` });
         });
     }
 
     // Widoki przestrzenne: od strony gości i od zaplecza (kadr obejmuje wszystkie moduły)
     const g = guestDirection(modules);
     const az0 = Math.atan2(g.x, g.z) * 180 / Math.PI;
-    const row = { y: 131, h: 67 };
-    const view1 = renderAxonView(items, az0 + 35, 30, { x: 12, y: row.y, w: 98, h: row.h },
-        en ? 'VIEW 1 – FROM THE GUEST SIDE (NOT TO SCALE)' : 'WIDOK 1 – OD STRONY GOŚCI (BEZ SKALI)');
-    const view2 = renderAxonView(items, az0 + 145, 30, { x: 114, y: row.y, w: 98, h: row.h },
-        en ? 'VIEW 2 – FROM THE BACK OF THE BAR (NOT TO SCALE)' : 'WIDOK 2 – OD ZAPLECZA (BEZ SKALI)');
+    const f1 = { x: 14, y: 138, w: 94, h: 59 }, f2 = { x: 116, y: 138, w: 94, h: 59 };
+    const notToScale = en ? 'Not to scale' : 'Bez skali';
+    const views = viewCaption(f1, 2, en ? 'View from the guest side' : 'Widok od strony gości', notToScale)
+        + renderAxonView(items, az0 + 35, 30, f1, 'view-guest')
+        + viewCaption(f2, 3, en ? 'View from the back of the bar' : 'Widok od zaplecza', notToScale)
+        + renderAxonView(items, az0 + 145, 30, f2, 'view-back')
+        + `<line x1="112" y1="133" x2="112" y2="198" stroke="${RULE}" stroke-width="0.2"/>`;
 
-    // Tabelka po prawej
+    // Kolumna informacji
     const stats = barBuilder.getStats();
-    const tx = 222;
-    let ty = 30;
-    const line = (txt, opts = '') => { const out = `<text x="${tx}" y="${ty}" font-size="3" ${opts}>${txt}</text>`; ty += 4.6; return out; };
-    let table = '';
-    table += line(en ? 'BILL OF MODULES' : 'ZESTAWIENIE MODUŁÓW', 'font-weight="700" fill="#8a6a2c"');
-    table += line(`${en ? 'Straight bars (150 cm)' : 'Bary proste (150 cm)'}: ${stats.BAR_STRAIGHT}`);
-    table += line(`${en ? 'Corners 90°' : 'Narożniki 90°'}: ${stats.BAR_CORNER}`);
-    table += line(`${en ? 'Back shelves' : 'Regały zaplecza'}: ${stats.BACK_SHELF}`);
-    table += line(`${en ? 'Fridges' : 'Lodówki'}: ${(stats.BACK_FRIDGE || 0) + (stats.BACK_FRIDGE_SLIM || 0)}`);
-    table += line(`${en ? 'Bar front length' : 'Długość frontu baru'}: ${formatCm(stats.totalFrontMeters * 100, lang)} cm`, 'font-weight="700"');
-    ty += 2;
-    table += line(en ? 'OVERALL FOOTPRINT – ALL LAYOUTS' : 'GABARYT ŁĄCZNY – WSZYSTKIE UKŁADY', 'font-weight="700" fill="#8a6a2c"');
-    table += line(`${formatCm(r1(W), lang)} × ${formatCm(r1(D), lang)} cm`);
+    const info = infoColumn(17.2);
+    info.section(en ? 'Bill of modules' : 'Zestawienie modułów');
+    info.row(en ? 'Straight bars 150 cm' : 'Bary proste 150 cm', `${stats.BAR_STRAIGHT}`);
+    info.row(en ? 'Corners 90°' : 'Narożniki 90°', `${stats.BAR_CORNER}`);
+    info.row(en ? 'Back shelves' : 'Regały zaplecza', `${stats.BACK_SHELF}`);
+    info.row(en ? 'Fridges' : 'Lodówki', `${(stats.BACK_FRIDGE || 0) + (stats.BACK_FRIDGE_SLIM || 0)}`);
+    info.row(en ? 'Bar front length' : 'Długość frontu baru', `${formatCm(stats.totalFrontMeters * 100, lang)} cm`, true);
+    info.gap();
+    info.section(en ? 'Overall footprint' : 'Gabaryt łączny');
+    info.row(en ? 'Width × depth' : 'Szer. × gł.', `${cmTxt(W)} × ${cmTxt(D)} cm`, true);
     if (layouts.length > 1) {
-        ty += 2;
-        table += line(en ? 'LAYOUTS (W × D)' : 'UKŁADY (SZ. × GŁ.)', 'font-weight="700" fill="#8a6a2c"');
+        info.gap();
+        info.section(en ? 'Layouts (W × D)' : 'Układy (szer. × gł.)');
         layouts.slice(0, 6).forEach((L, i) => {
-            table += line(`${en ? 'L' : 'U'}${i + 1}: ${cmTxtOv(L.W)} × ${cmTxtOv(L.D)} cm · ${L.items.length} ${en ? 'items' : 'el.'}`, 'font-size="2.7"');
+            info.row(`${en ? 'L' : 'U'}${i + 1} · ${L.items.length} ${en ? 'items' : 'el.'}`, `${cmTxt(L.W)} × ${cmTxt(L.D)} cm`);
         });
-        if (layouts.length > 6) table += line(`… +${layouts.length - 6}`, 'font-size="2.7"');
+        if (layouts.length > 6) info.row(`+${layouts.length - 6}`, en ? 'see next sheets' : 'na kolejnych arkuszach');
     }
-    ty += 2;
     if (panelsByModule.size) {
-        table += line(en ? 'PRINT PANELS' : 'PANELE DO DRUKU', 'font-weight="700" fill="#8a6a2c"');
-        table += cutLegend(tx, ty, 'plan-cut', en);
-        ty += 9.2;
+        info.gap();
+        info.section(en ? 'Print panels' : 'Panele do druku');
+        info.raw(cutLegend(COL.x, info.y, 'plan-cut', en), 9.6);
+        // Ciągi do druku z literami boków (te same litery co w panelu Właściwości).
+        const runs = [...spec.bars, ...spec.shelves].filter(run => run.panels.length);
+        const legendHeight = 3.4 + 5.6 + 6 * 3.9;
+        const fit = Math.max(0, Math.floor((152 - legendHeight - info.y - 3.4 - 5.6) / 4.3));
+        if (runs.length && fit >= 2) {
+            info.gap();
+            info.section(en ? 'Print runs' : 'Ciągi do druku');
+            const shown = runs.length > fit ? runs.slice(0, fit - 1) : runs;
+            shown.forEach(run => {
+                const first = run.panels[0].label, last = run.panels.at(-1).label;
+                const name = run.sides?.length ? `${en ? (run.sides.length > 1 ? 'Sides' : 'Side') : (run.sides.length > 1 ? 'Boki' : 'Bok')} ${run.sides.join('+')}` : '—';
+                info.row(name, `${first === last ? first : `${first}–${last}`} · ${cmTxt(run.total)} cm`);
+            });
+            if (shown.length < runs.length) info.row(`+${runs.length - shown.length}`, en ? 'see the graphics list' : 'w zestawieniu grafik');
+        }
     }
-    ty += 2;
-    table += line(en ? 'LEGEND' : 'LEGENDA', 'font-weight="700" fill="#8a6a2c"');
-    const legend = [['bar', en ? 'Straight bar' : 'Bar prosty'], ['corner', en ? 'Corner' : 'Narożnik'],
-        ['shelf', en ? 'Back shelf' : 'Regał'], ['fridge', en ? 'F – fridge' : 'L – lodówka']];
-    legend.forEach(([k, txt]) => {
-        table += `<rect x="${tx}" y="${ty - 2.6}" width="4" height="3" fill="${TYPE_STYLE[k].fill}" stroke="${TYPE_STYLE[k].stroke}" stroke-width="0.3"/>`;
-        table += `<text x="${tx + 6}" y="${ty}" font-size="2.8">${txt}</text>`;
-        ty += 4.4;
-    });
-    table += `<line x1="${tx}" y1="${ty - 1}" x2="${tx + 6}" y2="${ty - 1}" stroke="#1a1a1a" stroke-width="0.3"/><text x="${tx + 8}" y="${ty}" font-size="2.6">${en ? 'edges visible from above' : 'krawędzie widoczne z góry'}</text>`;
-    ty += 4.2;
-    table += `<line x1="${tx}" y1="${ty - 1}" x2="${tx + 6}" y2="${ty - 1}" stroke="#9a9a9a" stroke-width="0.3" stroke-dasharray="1.2 0.8"/><text x="${tx + 8}" y="${ty}" font-size="2.6">${en ? 'lower / hidden edges' : 'krawędzie niższe, ukryte'}</text>`;
+    info.gap();
+    info.section(en ? 'Legend' : 'Legenda');
+    legendRows(info, en);
 
     const date = new Date().toLocaleDateString(en ? 'en-GB' : 'pl-PL');
-    const title = en ? 'TECHNICAL DRAWING – TOP VIEW' : 'RYSUNEK TECHNICZNY – RZUT Z GÓRY';
+    const totalPages = 1 + layouts.length;
 
-    const overview = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${sheetW} ${sheetH}" width="100%" font-family="Montserrat, Arial, sans-serif" class="tech-drawing-svg">
-  <defs><marker id="arr" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L6,3 L0,6 z" fill="#111"/></marker>
-  ${cutMarker('plan-cut')}
-  <pattern id="grid" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M5 0 L0 0 0 5" fill="none" stroke="#eee" stroke-width="0.2"/></pattern></defs>
-  <rect x="0" y="0" width="${sheetW}" height="${sheetH}" fill="#fff"/>
-  <rect x="6" y="6" width="${sheetW - 12}" height="${sheetH - 12}" fill="url(#grid)" stroke="#111" stroke-width="0.5"/>
-  <line x1="216" y1="6" x2="216" y2="${sheetH - 6}" stroke="#111" stroke-width="0.35"/>
-  <line x1="6" y1="128" x2="216" y2="128" stroke="#111" stroke-width="0.25"/>
-  ${shapes}
-  ${labels}
+    const overview = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SHEET_W} ${SHEET_H}" width="100%" font-family="Montserrat, Arial, sans-serif" class="tech-drawing-svg" style="font-variant-numeric: tabular-nums">
+  <defs>${cutMarker('plan-cut')}</defs>
+  ${sheetChrome(1, en ? 'Top view and views' : 'Rzut z góry i widoki',
+      en ? 'Bar area technical drawing · dimensions in cm · check on site before production' : 'Rysunek techniczny strefy barowej · wymiary w cm · przed produkcją zweryfikuj na miejscu')}
+  ${plan}
   ${dims}
   ${layoutDims}
-  <text x="${(draw.x + draw.w / 2)}" y="125.6" font-size="2.4" text-anchor="middle" fill="#666">${en ? 'Front of the bar (guests side) – check on site' : 'Front baru (strona gości) – zweryfikuj na miejscu'}</text>
-  ${view1}
-  ${view2}
-  ${table}
-  <rect x="216" y="${sheetH - 34}" width="${sheetW - 222}" height="28" fill="#fff" stroke="#111" stroke-width="0.35"/>
-  <text x="${tx}" y="${sheetH - 27}" font-size="3.3" font-weight="700">Art Bar Solutions</text>
-  <text x="${tx}" y="${sheetH - 22}" font-size="2.6">${title}</text>
-  <text x="${tx}" y="${sheetH - 17.5}" font-size="2.6">${en ? 'Units: cm' : 'Jednostki: cm'} · ${en ? 'Plan scale' : 'Skala rzutu'} ≈ 1:${scaleRatio} (A4)</text>
-  <text x="${tx}" y="${sheetH - 13}" font-size="2.6">${en ? 'Date' : 'Data'}: ${date}</text>
-  <text x="${tx}" y="${sheetH - 8.5}" font-size="2.2" fill="#666">${en ? 'Generated by the 3D bar configurator' : 'Wygenerowano w konfiguratorze baru 3D'}</text>
-  ${drawingLogo(269, 178.5)}
+  ${scaleBar(14, 123.5, scale * 100, lang)}
+  ${cap(draw.x + draw.w, 125, en ? 'Bar front = guest side' : 'Front baru = strona gości', { anchor: 'end', size: 1.7 })}
+  <line x1="${SHEET_FRAME.x0}" y1="130" x2="${COL.rule}" y2="130" stroke="${HAIR}" stroke-width="0.2"/>
+  ${views}
+  ${info.svg}
+  ${titleBlock({ en, title: en ? 'Technical drawing' : 'Rysunek techniczny', sheet: 1, total: totalPages, scaleTxt: `≈ 1:${scaleRatioOf(scale)}`, date })}
 </svg>`;
-    const totalPages = 1 + layouts.length;
-    return overview + layoutSheets(layouts, 2, totalPages, lang, panelsByModule);
+    return overview + layoutSheets(layouts, 2, totalPages, lang, panelsByModule, date);
 }
+
+export const DRAWING_FONT_LINK = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap">';
 
 /** Otwiera rysunek w nowym oknie z ustawieniem A4 poziomo i wywołuje drukowanie (zapis do PDF z okna druku). */
 export function printTechDrawing(svg, lang = 'pl') {
@@ -604,7 +716,8 @@ export function printTechDrawing(svg, lang = 'pl') {
     if (!win) return false;
     const title = lang === 'en' ? 'Technical drawing – Art Bar Solutions' : 'Rysunek techniczny – Art Bar Solutions';
     writePrintDocument(win, `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><title>${title}</title>
+${DRAWING_FONT_LINK}
 <style>@page { size: A4 landscape; margin: 0; } html, body { margin: 0; background: #fff; } .tech-drawing-svg { width: 297mm; height: 210mm; display: block; break-inside: avoid; } .tech-drawing-svg + .tech-drawing-svg { break-before: page; }</style>
-</head><body>${svg}<script>window.onload = function () { setTimeout(function () { window.print(); }, 200); };<\/script></body></html>`);
+</head><body>${svg}<script>window.onload = function () { var go = function () { setTimeout(function () { window.print(); }, 150); }; (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(go, go); };<\/script></body></html>`);
     return true;
 }

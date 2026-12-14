@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PANEL_CM } from './PrintSpec.js?v=172';
+import { PANEL_CM } from './PrintSpec.js?v=184';
 
 // ── Wgrywane obrazy: zmniejszanie przed użyciem jako tekstura ──────────
 // Zdjęcie 8000 px dawało teksturę ponad limit GPU telefonów (czarny front) i wielomegabajtowy plik projektu.
@@ -58,6 +58,13 @@ class ImageFileReader {
 }
 
 // Ta sama geometria daje ten sam przebieg panoramy i planu cięcia po wczytaniu projektu.
+/** A, B, … Z, AA, AB … */
+function sideLetter(n) {
+    let out = '';
+    for (let k = n; k > 0; k = Math.floor((k - 1) / 26)) out = String.fromCharCode(65 + (k - 1) % 26) + out;
+    return out;
+}
+
 function compareModulePosition(a, b) {
     const ma = a.module.mesh, mb = b.module.mesh;
     const mm = value => Math.round(value * 1000);
@@ -155,6 +162,12 @@ export class BrandingManager {
         this.activeLayoutId = null;   // układ, który jest teraz edytowany (jego wygląd jest w polach „na żywo”)
         this.globalLookSaved = null;  // ustawienia całego baru odłożone na czas edycji układu
         this.scopeDirty = false;
+
+        // Boki: proste odcinki frontu baru między narożnikami oraz ciągi regałów między lodówkami.
+        // Każdy bok może mieć własną grafikę, długość wzoru i wyrównanie; sąsiednie boki baru można połączyć.
+        this.sideLooks = new Map(); // id -> { id, kind, members: ['idModułu:ścianka'], graphic, fit, widthCm, align, joinPrev, fitTouched }
+        this.nextSideId = 1;
+        this.currentSides = [];
     }
 
     // ==========================================
@@ -294,6 +307,7 @@ export class BrandingManager {
     }
 
     graphicScopeKey(scope) {
+        if (scope.mode === 'side' && scope.sideId) return `side:${scope.sideId}`;
         if (scope.mode === 'single' && scope.moduleData) return `module:${scope.moduleData.id}`;
         if (scope.groupId == null) return 'all';
         if (scope.mode === 'subgroup') return `subgroup:${scope.groupId}:${scope.subgroup}`;
@@ -343,6 +357,7 @@ export class BrandingManager {
             mode === 'all' || (mod.groupId === groupId &&
                 (mode !== 'subgroup' || this.barBuilder.getSubgroupTypeFor(mod) === subgroup)));
         this._clearOverridesForTargets(targets, revision);
+        this.clearSideLooksFor(mode === 'all' ? null : targets, revision);
         if (mode === 'all') {
             for (const id of this.layoutLooks.keys()) {
                 if (!newer(`group:${id}`)) this.layoutLooks.delete(id);
@@ -394,6 +409,7 @@ export class BrandingManager {
     }
 
     getScopeState(scope = {}) {
+        if (scope?.mode === 'side') return this.getSideScopeState(scope);
         const mode = scope?.mode || 'all';
         const gid = scope?.groupId;
         const subgroup = scope?.subgroup;
@@ -485,6 +501,10 @@ export class BrandingManager {
     applyCatalogPresetToScope(presetId, scope = {}, onLoaded = null) {
         const preset = PANORAMA_PRESETS.find(p => p.id === presetId);
         if (!preset) return;
+        if (scope.mode === 'side') {
+            this.setSideImage(scope.sideId, { url: preset.file, name: preset.name, presetId }, onLoaded);
+            return;
+        }
         if (scope.mode === 'multi') {
             this.applyToSelectedGraphics(scope, (mod, done) => this.setModuleGraphicFromPreset(mod, presetId, done, true), onLoaded);
             return;
@@ -532,6 +552,16 @@ export class BrandingManager {
             onError?.();
             return;
         }
+        if (scope.mode === 'side') {
+            const reader = new ImageFileReader();
+            reader.onload = (e) => this.setSideImage(scope.sideId, { url: e.target.result, name: file.name }, url => {
+                this.rememberUploadedGraphic(url, file.name);
+                onLoaded?.(url);
+            }, onError);
+            reader.onerror = onError;
+            reader.readAsDataURL(file);
+            return;
+        }
         const change = scope.mode === 'multi' ? null : this.beginGraphicChange(scope);
         const selected = scope.mode === 'multi' ? this.selectedGraphicTargets(scope).map(mod =>
             [mod, this.beginGraphicChange(this.singleGraphicScope(mod))]) : null;
@@ -558,6 +588,10 @@ export class BrandingManager {
     /** Nakłada wgraną (lub zapamiętaną) grafikę na wskazany zakres: moduł, podgrupę, układ albo cały bar. */
     applyUploadedDataUrlToScope(dataUrl, name = '', scope = {}, onLoaded = null, change = null, onError = null) {
         if (!dataUrl) return;
+        if (scope.mode === 'side') {
+            this.setSideImage(scope.sideId, { url: dataUrl, name }, onLoaded, onError);
+            return;
+        }
         if (scope.mode === 'multi') {
             this.applyToSelectedGraphics(scope, (mod, done, fail) =>
                 this.setModuleGraphicFromDataUrl(mod, dataUrl, name, done, false, null, fail, true), onLoaded, onError);
@@ -573,6 +607,10 @@ export class BrandingManager {
 
     applySolidColorToScope(hex, scope = {}) {
         const color = hex || '#141414';
+        if (scope.mode === 'side') {
+            this.setSideColor(scope.sideId, color);
+            return;
+        }
         if (scope.mode === 'multi') {
             this.selectedGraphicTargets(scope).forEach(mod => this.setModuleColor(mod, color));
             return;
@@ -622,6 +660,10 @@ export class BrandingManager {
     }
 
     resetScopeLook(scope = {}) {
+        if (scope.mode === 'side') {
+            this.resetSide(scope.sideId);
+            return;
+        }
         if (scope.mode === 'multi') {
             this.selectedGraphicTargets(scope).forEach(mod => this.clearModuleGraphic(mod));
             return;
@@ -635,6 +677,7 @@ export class BrandingManager {
         this.beginGraphicChange(scope);
         if (mode === 'subgroup' && gid != null && scope.subgroup) {
             this._clearOverridesForTargets(scope.targets || []);
+            this.clearSideLooksFor(scope.targets || []);
             this.subgroupLooks.delete(`${gid}:${scope.subgroup}`);
             this.updateFrontPanoramas();
             this.notifyBackgroundChanged();
@@ -642,11 +685,13 @@ export class BrandingManager {
         }
         if (mode === 'group' && gid != null) {
             this._clearOverridesForTargets(scope.targets || []);
+            this.clearSideLooksFor(scope.targets || []);
             this.resetLayoutLook(gid);
             return;
         }
         this.layoutLooks.clear();
         this.subgroupLooks.clear();
+        this.clearSideLooksFor(null);
         this.clearAllModuleGraphics();
         this.frontSolidColor = null;
         this.shelfSolidColor = null;
@@ -682,7 +727,7 @@ export class BrandingManager {
 
     /** Czy na scenie jest cokolwiek, co wymaga przeliczenia frontów po zmianie układu. */
     hasFrontOverrides() {
-        return !!(this.isBackgroundEnabled || this.frontSolidColor || this.shelfSolidColor || this.moduleGraphics.size || this.moduleColors.size || this.cornerGraphics.size || this.layoutLooks.size || this.subgroupLooks.size || this.activeLayoutId != null);
+        return !!(this.isBackgroundEnabled || this.frontSolidColor || this.shelfSolidColor || this.moduleGraphics.size || this.moduleColors.size || this.cornerGraphics.size || this.layoutLooks.size || this.subgroupLooks.size || this.sideLooks.size || this.activeLayoutId != null);
     }
 
     canHoldModuleGraphic(moduleData) {
@@ -828,6 +873,7 @@ export class BrandingManager {
         const shared = this.moduleGraphics.get(id);
         if (shared) return { source: 'shared', graphic: shared };
         const artwork = this.frontArtwork.get(id)?.[side];
+        if (artwork?.fromSide) return { source: 'side', graphic: artwork.graphic || null, letter: artwork.letter };
         if (artwork) return { source: 'neighbor', graphic: artwork.graphic };
         return { source: 'default', graphic: null };
     }
@@ -894,6 +940,9 @@ export class BrandingManager {
             const gid = Number(key.split(':')[0]);
             if (!groups.has(gid)) this.subgroupLooks.delete(key);
         });
+        for (const entry of [...this.sideLooks.values()]) {
+            if (!entry.members.some(key => ids.has(key.split(':')[0]))) this.deleteSideEntry(entry);
+        }
     }
 
     // ==========================================
@@ -1049,29 +1098,19 @@ export class BrandingManager {
     }
 
     /** Rozkłada każdą grafikę raz, na całej przylegającej do niej części frontu. */
-    mapBarArtwork(chain, base) {
-        const panels = [];
-        let circumference = 0;
-        for (const { module, frontLength, isReversed } of chain) {
-            const corner = module.modelKey.startsWith('BAR_CORNER');
-            const sides = corner ? (isReversed ? [1, 0] : [0, 1]) : [0];
-            const panelWidth = frontLength / sides.length;
+    mapBarArtwork(chain, base, frame = null) {
+        const panels = frame?.panels || this.framePanels(chain);
+        const circumference = panels.circumference;
+        for (const panel of panels) {
+            const { module, side } = panel;
             const entry = this.moduleGraphics.get(module.id);
             const whole = !entry?.localOnly && entry?.dataUrl === base?.currentBackgroundUrl ? null : entry;
-            const ownSides = this.cornerGraphics.get(module.id);
-            for (const [index, side] of sides.entries()) {
-                const start = circumference + index * panelWidth;
-                const end = start + panelWidth;
-                const blocked = this.moduleColors.has(module.id) || !!ownSides?.[side]?.graphic;
-                const own = blocked ? null : whole;
-                panels.push({
-                    module, side, corner, start, end, blocked, own,
-                    anchor: null, du: isReversed ? -frontLength : frontLength,
-                    localOffset: (isReversed ? circumference + frontLength : circumference) - start,
-                    outwardStep: index === 0 ? -1 : 1
-                });
-            }
-            circumference += frontLength;
+            const blocked = this.moduleColors.has(module.id) || !!this.cornerGraphics.get(module.id)?.[side]?.graphic;
+            Object.assign(panel, {
+                blocked, own: blocked ? null : whole, anchor: null,
+                // Ścianka boku z własną grafiką nie przejmuje grafiki sąsiednich modułów.
+                sideOwned: !!panel.sideRef?.zone
+            });
         }
 
         const anchors = panels.filter(panel => panel.own && !panel.own.localOnly);
@@ -1081,7 +1120,7 @@ export class BrandingManager {
         panels.forEach((panel, index) => {
             if (panel.own) {
                 panel.anchor = panel;
-            } else if (panel.corner && !panel.blocked) {
+            } else if (panel.corner && !panel.blocked && !panel.sideOwned) {
                 const adjacent = index + panel.outwardStep;
                 const neighbor = panels[chain.closed ? (adjacent + panels.length) % panels.length : adjacent];
                 if (neighbor?.own && neighbor.module !== panel.module) panel.anchor = neighbor;
@@ -1100,7 +1139,7 @@ export class BrandingManager {
                     }
                     continue;
                 }
-                if (panel.blocked || panel.anchor) continue;
+                if (panel.blocked || panel.anchor || panel.sideOwned) continue;
                 const next = anchors[nextIndex] || (chain.closed ? anchors[0] : null);
                 const distanceBack = previous ? panel.start - previous.end : Infinity;
                 const distanceAhead = next ? next.start - panel.end : Infinity;
@@ -1149,6 +1188,424 @@ export class BrandingManager {
             }
             start = end;
         }
+        frame?.zones?.forEach(zone => this.paintSideZone(zone));
+    }
+
+    // ==========================================
+    // BOKI BARU I REGAŁÓW
+    // ==========================================
+
+    /** Ścianki frontu ciągu w kolejności przebiegu grafiki (od lewej, patrząc na front). Narożnik ma dwie ścianki. */
+    framePanels(chain) {
+        const panels = [];
+        let circumference = 0;
+        for (const { module, frontLength, isReversed } of chain) {
+            const corner = module.modelKey.startsWith('BAR_CORNER');
+            const shelf = module.modelKey === 'BACK_SHELF';
+            const sides = corner ? (isReversed ? [1, 0] : [0, 1]) : [0];
+            const panelWidth = frontLength / sides.length;
+            for (const [index, side] of sides.entries()) {
+                const start = circumference + index * panelWidth;
+                panels.push({
+                    module, side, corner, isReversed: !!isReversed, start, end: start + panelWidth,
+                    du: isReversed ? -frontLength : frontLength,
+                    localOffset: (isReversed ? circumference + frontLength : circumference) - start,
+                    outwardStep: index === 0 ? -1 : 1,
+                    key: `${module.id}:${side}`,
+                    printWidth: PANEL_CM[corner ? 'cornerArm' : shelf ? 'shelf' : 'bar'].w
+                });
+            }
+            circumference += frontLength;
+        }
+        panels.circumference = circumference;
+        return panels;
+    }
+
+    makeSide(kind, panels, closed) {
+        const side = {
+            id: null, kind, panels, closed,
+            groupId: panels[0].module.groupId ?? null,
+            members: panels.map(panel => panel.key),
+            modules: [...new Set(panels.map(panel => panel.module))],
+            length: panels.reduce((sum, panel) => sum + panel.end - panel.start, 0),
+            printLength: panels.reduce((sum, panel) => sum + panel.printWidth, 0),
+            printHeight: PANEL_CM[kind === 'back' ? 'shelf' : 'bar'].h,
+            entry: null, zone: null, prev: null, next: null, letter: ''
+        };
+        panels.forEach(panel => { panel.sideRef = side; });
+        return side;
+    }
+
+    /**
+     * Dzieli fronty na boki: bar między ściankami narożników, zaplecze na ciągi regałów między lodówkami.
+     * Zwraca boki z przypisanymi ustawieniami i strefami jednej grafiki (połączone boki = jedna strefa).
+     */
+    computeFrontLayout(barChains = this.detectBarChains(), shelfChains = this.detectShelfChains()) {
+        const sides = [];
+        const barFrames = barChains.map(chain => {
+            const panels = this.framePanels(chain);
+            const groups = [[]];
+            panels.forEach((panel, i) => {
+                const prev = panels[i - 1];
+                if (prev && prev.corner && panel.corner && prev.module === panel.module) groups.push([]);
+                groups.at(-1).push(panel);
+            });
+            const first = panels[0], last = panels.at(-1);
+            // Zamknięty obwód: odcinek przed pierwszym narożnikiem i po ostatnim to ten sam bok.
+            if (chain.closed && groups.length > 1 && !(first.corner && last.corner && first.module === last.module)) {
+                const head = groups.shift();
+                groups.push(groups.pop().concat(head));
+            }
+            const frameSides = groups.map(list => this.makeSide('bars', list, chain.closed));
+            const n = frameSides.length;
+            frameSides.forEach((side, i) => {
+                side.prev = i > 0 ? frameSides[i - 1] : (chain.closed && n > 2 ? frameSides[n - 1] : null);
+                side.next = i < n - 1 ? frameSides[i + 1] : (chain.closed && n > 2 ? frameSides[0] : null);
+            });
+            sides.push(...frameSides);
+            return { chain, panels, sides: frameSides, zones: [] };
+        });
+
+        const shelfFrames = [];
+        shelfChains.forEach(chain => {
+            let run = [];
+            const flush = () => {
+                if (!run.length) return;
+                const panels = this.framePanels(run);
+                const side = this.makeSide('back', panels, false);
+                sides.push(side);
+                shelfFrames.push({ chain: run, panels, sides: [side], zones: [] });
+                run = [];
+            };
+            chain.forEach(item => { if (item.isShelf) run.push(item); else flush(); });
+            flush();
+        });
+
+        const counters = new Map();
+        sides.forEach(side => {
+            const key = `${side.groupId}:${side.kind}`;
+            const n = (counters.get(key) || 0) + 1;
+            counters.set(key, n);
+            side.letter = side.kind === 'bars' ? sideLetter(n) : `R${n}`;
+        });
+        this.matchSideLooks(sides);
+        barFrames.forEach(frame => { frame.zones = this.sideZones(frame.sides, frame.chain.closed); });
+        shelfFrames.forEach(frame => { frame.zones = this.sideZones(frame.sides, false); });
+        this.currentSides = sides;
+        return { sides, barFrames, shelfFrames };
+    }
+
+    /** Ustawienia boku idą za jego modułami: po dostawieniu lub zdjęciu modułu bok zachowuje swój wygląd. */
+    matchSideLooks(sides) {
+        const used = new Set();
+        for (const entry of this.sideLooks.values()) {
+            const members = new Set(entry.members);
+            let best = null, bestScore = 0;
+            for (const side of sides) {
+                if (used.has(side) || side.kind !== entry.kind) continue;
+                const overlap = side.members.reduce((count, key) => count + (members.has(key) ? 1 : 0), 0);
+                const score = overlap / Math.max(members.size, side.members.length);
+                if (score > bestScore) { best = side; bestScore = score; }
+            }
+            if (!best || bestScore < 0.34) continue;
+            used.add(best);
+            best.entry = entry;
+            best.id = entry.id;
+            entry.members = best.members;
+        }
+        sides.forEach(side => { if (!side.entry) side.id = `tmp:${side.kind}:${side.members[0]}`; });
+    }
+
+    isSideOwn(side) {
+        const graphic = side?.entry?.graphic;
+        return !!(graphic && (graphic.type === 'color' ? graphic.color : graphic.texture));
+    }
+
+    /** Strefy jednej grafiki: połączone boki tworzą jedną strefę z grafiką pierwszego boku, który ją ma. */
+    sideZones(list, closed) {
+        const n = list.length;
+        list.forEach(side => { side.zone = null; });
+        if (!n) return [];
+        const linked = i => (i > 0 || (closed && n > 2)) && list[i].kind === 'bars' && !!list[i].entry?.joinPrev;
+        let start = 0;
+        if (closed && n > 2) {
+            const i = list.findIndex((_, k) => !linked(k));
+            start = i < 0 ? 0 : i;
+        }
+        const groups = [];
+        for (let k = 0; k < n; k++) {
+            const i = (start + k) % n;
+            if (k > 0 && linked(i)) groups.at(-1).push(list[i]);
+            else groups.push([list[i]]);
+        }
+        const zones = [];
+        groups.forEach(group => {
+            const head = group.find(side => this.isSideOwn(side));
+            if (!head) return;
+            const zone = { head, sides: group };
+            group.forEach(side => { side.zone = zone; });
+            zones.push(zone);
+        });
+        return zones;
+    }
+
+    /** Rozkład grafiki boku: cały bok (kadr na całą długość), własna szerokość wzoru albo naturalne proporcje. */
+    sideProjection(texture, length, height, printLength, { fit, widthCm, align }) {
+        if (fit === 'side') {
+            const projection = this.coverProjection(texture, length, height);
+            const u = projection.uPerMeter * length;
+            projection.offsetU = align === 'start' ? 0 : align === 'end' ? 1 - u : (1 - u) / 2;
+            return projection;
+        }
+        const metersPerCm = length / Math.max(printLength, 1);
+        const span = fit === 'custom' ? Math.max(0.05, (Number(widthCm) || 150) * metersPerCm) : this.imageAspect(texture) * height;
+        const projection = this.stripProjection(texture, length, height, false, span);
+        if (align === 'center') projection.offsetU = 0.5 - (length / 2) * projection.uPerMeter;
+        else if (align === 'end') projection.offsetU = -length * projection.uPerMeter;
+        return projection;
+    }
+
+    paintSideZone(zone) {
+        const entry = zone.head.entry;
+        const graphic = entry.graphic;
+        const panels = zone.sides.flatMap(side => side.panels);
+        const length = panels.reduce((sum, panel) => sum + panel.end - panel.start, 0);
+        const printLength = panels.reduce((sum, panel) => sum + panel.printWidth, 0);
+        const projection = graphic.type === 'color' ? null
+            : this.sideProjection(graphic.texture, length, this.panelSize(panels[0].module).height, printLength, entry);
+        let travelled = 0;
+        for (const panel of panels) {
+            const { module } = panel;
+            // Grafika lub kolor nadany pojedynczemu modułowi (albo ściance narożnika) ma pierwszeństwo przed bokiem.
+            const blocked = panel.blocked ?? (this.moduleColors.has(module.id) || this.moduleGraphics.has(module.id));
+            if (!blocked && !panel.own) {
+                const bySide = this.frontArtwork.get(module.id) || [];
+                bySide[panel.side] = graphic.type === 'color'
+                    ? { color: graphic.color, fromSide: true, letter: zone.head.letter }
+                    : { graphic, fromSide: true, letter: zone.head.letter,
+                        mapping: this.projectPanel(projection, travelled + panel.localOffset, panel.du, false) };
+                this.frontArtwork.set(module.id, bySide);
+            }
+            travelled += panel.end - panel.start;
+        }
+    }
+
+    /** Boki aktualnej sceny (świeżo przeliczone). */
+    getSides() {
+        return this.computeFrontLayout().sides;
+    }
+
+    findSide(sideId) {
+        return this.getSides().find(side => side.id === sideId) || null;
+    }
+
+    ensureSideEntry(sideId) {
+        if (this.sideLooks.has(sideId)) return this.sideLooks.get(sideId);
+        const side = this.findSide(sideId);
+        if (!side) return null;
+        if (side.entry) return side.entry;
+        const entry = {
+            id: `s${this.nextSideId++}`, kind: side.kind, members: side.members, graphic: null,
+            fit: 'side', widthCm: Math.max(50, Math.round(Math.min(300, side.printLength) / 5) * 5),
+            align: 'center', joinPrev: false, fitTouched: false
+        };
+        this.sideLooks.set(entry.id, entry);
+        return entry;
+    }
+
+    disposeSideGraphic(entry) {
+        const graphic = entry?.graphic;
+        if (graphic?.texture && String(graphic.dataUrl).startsWith('data:')) {
+            const shared = [...this.sideLooks.values()].some(other => other !== entry && other.graphic?.texture === graphic.texture);
+            if (!shared) graphic.texture.dispose();
+        }
+        if (entry) entry.graphic = null;
+    }
+
+    deleteSideEntry(entry) {
+        this.disposeSideGraphic(entry);
+        this.sideLooks.delete(entry.id);
+    }
+
+    /** Usuwa puste wpisy (bez grafiki i bez połączenia). */
+    pruneEmptySideEntries() {
+        for (const entry of [...this.sideLooks.values()]) {
+            if (!entry.graphic && !entry.joinPrev && !entry.pending) this.sideLooks.delete(entry.id);
+        }
+    }
+
+    clearSideLooksFor(targets = null, revision = Infinity) {
+        const ids = targets && new Set(targets.map(mod => mod.id));
+        for (const entry of [...this.sideLooks.values()]) {
+            if (ids && !entry.members.some(key => ids.has(key.split(':')[0]))) continue;
+            if ((this.graphicRevisions.get(`side:${entry.id}`) || 0) > revision) continue;
+            this.deleteSideEntry(entry);
+        }
+    }
+
+    /** Nowa grafika na boku połączonym z innym (nie będącym jego początkiem) wyłącza ten bok z połączenia. */
+    detachJoinedSide(sideId) {
+        const side = this.findSide(sideId);
+        if (!side?.zone || side.zone.head === side) return;
+        if (side.entry) side.entry.joinPrev = false;
+        if (side.next?.entry && side.next.zone === side.zone) side.next.entry.joinPrev = false;
+    }
+
+    sideChanged() {
+        this.pruneEmptySideEntries();
+        this.updateFrontPanoramas();
+        this.notifyBackgroundChanged();
+    }
+
+    setSideImage(sideId, { url, name = '', presetId = null }, onLoaded = null, onError = null) {
+        this.detachJoinedSide(sideId);
+        const entry = this.ensureSideEntry(sideId);
+        if (!entry || !url) {
+            onError?.();
+            return null;
+        }
+        const change = this.beginGraphicChange({ mode: 'side', sideId: entry.id });
+        entry.pending = true;
+        const fail = () => {
+            if (this.graphicRevisions.get(change.key) === change.revision) delete entry.pending;
+            onError?.();
+        };
+        this.loadBackgroundTexture(url, texture => {
+            if (this.graphicRevisions.get(change.key) !== change.revision || this.sideLooks.get(entry.id) !== entry) {
+                if (url.startsWith('data:')) texture.dispose();
+                return;
+            }
+            delete entry.pending;
+            this.disposeSideGraphic(entry);
+            entry.graphic = { type: 'image', dataUrl: url, name: name || '', presetId, texture };
+            if (!entry.fitTouched) {
+                // Wzór z katalogu powtarza się w naturalnych proporcjach, plik klienta wypełnia cały bok.
+                entry.fit = presetId ? 'repeat' : 'side';
+                entry.align = presetId ? 'start' : 'center';
+            }
+            this.sideChanged();
+            onLoaded?.(url);
+        }, fail);
+        return entry.id;
+    }
+
+    setSideColor(sideId, color) {
+        this.detachJoinedSide(sideId);
+        const entry = this.ensureSideEntry(sideId);
+        if (!entry) return null;
+        this.beginGraphicChange({ mode: 'side', sideId: entry.id });
+        this.disposeSideGraphic(entry);
+        entry.graphic = { type: 'color', color };
+        this.sideChanged();
+        return entry.id;
+    }
+
+    /** Długość i wyrównanie dotyczą całej strefy, więc zapisują się na boku, od którego strefa się zaczyna. */
+    setSideOptions(sideId, options) {
+        const side = this.findSide(sideId);
+        if (!side) return;
+        const entry = side.zone?.head.entry || this.ensureSideEntry(side.id);
+        if (!entry) return;
+        const next = { ...options };
+        if (next.fit && !['side', 'custom', 'repeat'].includes(next.fit)) delete next.fit;
+        if (next.align && !['start', 'center', 'end'].includes(next.align)) delete next.align;
+        if (next.widthCm != null) next.widthCm = Math.max(10, Math.min(5000, Math.round(Number(next.widthCm) || 150)));
+        Object.assign(entry, next, { fitTouched: true });
+        this.sideChanged();
+    }
+
+    /** Łączy bok z sąsiadem ('prev' albo 'next'): połączone boki mają jedną ciągłą grafikę przez narożnik. */
+    setSideJoin(sideId, neighbor, joined) {
+        const side = this.findSide(sideId);
+        const target = neighbor === 'prev' ? side : side?.next;
+        if (!target || target.kind !== 'bars' || (neighbor === 'prev' && !side.prev)) return;
+        const entry = this.ensureSideEntry(target.id);
+        if (!entry) return;
+        entry.joinPrev = !!joined;
+        this.sideChanged();
+    }
+
+    resetSide(sideId) {
+        const side = this.findSide(sideId);
+        if (!side) return;
+        if (side.entry) {
+            this.beginGraphicChange({ mode: 'side', sideId: side.entry.id });
+            this.deleteSideEntry(side.entry);
+        }
+        if (side.next?.entry) side.next.entry.joinPrev = false;
+        this.sideChanged();
+    }
+
+    /** Stan boku dla panelu Właściwości (grafika strefy albo wygląd całości). */
+    getSideScopeState(scope) {
+        const side = this.findSide(scope.sideId);
+        const head = side?.zone?.head;
+        const graphic = head?.entry?.graphic;
+        if (!graphic) {
+            const inherited = this.getScopeState({ mode: 'subgroup', groupId: scope.groupId, subgroup: side?.kind || scope.subgroup, targets: [] });
+            return { ...inherited, mode: 'side', hasOverride: !!side?.entry };
+        }
+        return {
+            mode: 'side', hasOverride: true,
+            presetId: graphic.type === 'image' ? graphic.presetId : null,
+            solidColor: graphic.type === 'color' ? graphic.color : null,
+            isBackgroundEnabled: graphic.type === 'image',
+            url: graphic.type === 'image' ? graphic.dataUrl : null,
+            name: graphic.name || null
+        };
+    }
+
+    sideLooksToSettings() {
+        const index = new Map(this.barBuilder.modules.map((mod, i) => [mod.id, i]));
+        return [...this.sideLooks.values()].map(entry => {
+            const members = entry.members.map(key => {
+                const [id, face] = key.split(':');
+                return index.has(id) ? `${index.get(id)}:${face}` : null;
+            }).filter(Boolean);
+            if (!members.length) return null;
+            const g = entry.graphic;
+            return {
+                kind: entry.kind, members, fit: entry.fit, widthCm: entry.widthCm, align: entry.align,
+                joinPrev: !!entry.joinPrev, fitTouched: !!entry.fitTouched,
+                graphic: !g ? null : g.type === 'color'
+                    ? { type: 'color', color: g.color }
+                    : { type: 'image', url: g.dataUrl, name: g.name || '', presetId: g.presetId || null }
+            };
+        }).filter(Boolean);
+    }
+
+    restoreSideLooks(list) {
+        this.clearSideLooksFor(null);
+        if (!Array.isArray(list)) return;
+        for (const saved of list) {
+            if (!saved || !['bars', 'back'].includes(saved.kind)) continue;
+            const members = (saved.members || []).map(key => {
+                const [index, face] = String(key).split(':');
+                const mod = this.barBuilder.modules[Number(index)];
+                return mod ? `${mod.id}:${Number(face) || 0}` : null;
+            }).filter(Boolean);
+            if (!members.length) continue;
+            const entry = {
+                id: `s${this.nextSideId++}`, kind: saved.kind, members, graphic: null,
+                fit: ['side', 'custom', 'repeat'].includes(saved.fit) ? saved.fit : 'side',
+                widthCm: Math.max(10, Number(saved.widthCm) || 150),
+                align: ['start', 'center', 'end'].includes(saved.align) ? saved.align : 'center',
+                joinPrev: !!saved.joinPrev, fitTouched: !!saved.fitTouched
+            };
+            this.sideLooks.set(entry.id, entry);
+            const g = saved.graphic;
+            if (g?.type === 'color' && /^#[0-9a-f]{6}$/i.test(g.color || '')) {
+                entry.graphic = { type: 'color', color: g.color };
+            } else if (g?.type === 'image' && g.url) {
+                if (String(g.url).startsWith('data:')) this.rememberUploadedGraphic(g.url, g.name);
+                this.loadBackgroundTexture(g.url, texture => {
+                    if (this.sideLooks.get(entry.id) !== entry) return;
+                    entry.graphic = { type: 'image', dataUrl: g.url, name: g.name || '', presetId: g.presetId || null, texture };
+                    this.updateFrontPanoramas();
+                    this.notifyBackgroundChanged();
+                });
+            }
+        }
     }
 
     /**
@@ -1158,12 +1615,15 @@ export class BrandingManager {
     updateFrontPanoramas() {
         const barChains = this.detectBarChains();
         const shelfChains = this.detectShelfChains();
+        const layout = this.computeFrontLayout(barChains, shelfChains);
         this.frontArtwork.clear();
-        for (const chain of barChains) {
+        for (const frame of layout.barFrames) {
+            const { chain } = frame;
             const look = this.getLookForSubgroup(chain[0].module.groupId, 'bars');
-            this.mapBarArtwork(chain, look.isBackgroundEnabled || look.frontSolidColor ? look : null);
+            this.mapBarArtwork(chain, look.isBackgroundEnabled || look.frontSolidColor ? look : null, frame);
             this.withLook(look, () => this.paintFrontStrip(chain, chain.closed));
         }
+        layout.shelfFrames.forEach(frame => frame.zones.forEach(zone => this.paintSideZone(zone)));
         for (const chain of shelfChains) {
             const look = this.getLookForSubgroup(chain[0].module.groupId, 'back');
             this.withLook(look, () => {
@@ -1331,9 +1791,9 @@ export class BrandingManager {
                         const separateSide = sideState?.source === 'own';
                         const artwork = this.frontArtwork.get(moduleData.id)?.[mat.userData.cornerSide ?? 0];
                         const entry = artwork?.graphic || (sideState ? sideState.graphic : this.moduleGraphics.get(moduleData.id));
-                        const customGraphic = sharedTex && !separateSide && !entry?.localOnly &&
+                        const customGraphic = sharedTex && !separateSide && !entry?.localOnly && !artwork?.fromSide &&
                             entry?.dataUrl === this.currentBackgroundUrl ? null : entry;
-                        const moduleColor = this.moduleColors.get(moduleData.id) || null;
+                        const moduleColor = this.moduleColors.get(moduleData.id) || artwork?.color || null;
                         const isShelfModule = (moduleData.modelKey === 'BACK_SHELF');
                         const solidColor = isShelfModule ? this.shelfSolidColor : this.frontSolidColor;
 
@@ -1751,6 +2211,7 @@ export class BrandingManager {
                     return g ? { moduleIndex: index, dataUrl: g.dataUrl, name: g.name || '', localOnly: g.localOnly || undefined } : null;
                 })
                 .filter(Boolean),
+            sideLooks: this.sideLooksToSettings(),
             cornerGraphics: this.barBuilder.modules.flatMap((m, moduleIndex) =>
                 (this.cornerGraphics.get(m.id) || []).flatMap((slot, side) => slot?.graphic
                     ? [{ moduleIndex, side, dataUrl: slot.graphic.dataUrl, name: slot.graphic.name || '' }]
@@ -1846,6 +2307,7 @@ export class BrandingManager {
         }
         this.restoreScopedLooks(this.layoutLooks, settings.layoutLooks, 'groupId');
         this.restoreScopedLooks(this.subgroupLooks, settings.subgroupLooks, 'key');
+        this.restoreSideLooks(settings.sideLooks);
         this.updateFrontPanoramas();
 
         // Logo

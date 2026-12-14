@@ -3,9 +3,9 @@
  * Zawiera: widoki 3D baru (bez siatki, uchwytów i podglądu), zestawienie, wymiary grafik i rysunek techniczny.
  */
 import * as THREE from 'three';
-import { buildTechDrawingSVG } from './TechDrawing.js?v=172';
-import { PRINT_LOGO_MARGIN, PRINT_LOGO_PREVIEW, PRINT_LOGO_PREVIEW_CSS, writePrintDocument } from './PrintBrand.js';
-import { computePrintSpec, renderPrintSpecHTML } from './PrintSpec.js?v=172';
+import { buildTechDrawingSVG, DRAWING_FONT_LINK } from './TechDrawing.js?v=184';
+import { PRINT_LOGO_MARGIN, PRINT_LOGO_PREVIEW, PRINT_LOGO_PREVIEW_CSS, writePrintDocument } from './PrintBrand.js?v=181';
+import { computePrintSpec, renderPrintSpecHTML } from './PrintSpec.js?v=184';
 
 const VIEW_DIRS = [
     { dir: [-0.8, 0.62, 1], pl: 'Widok 3D z lewej strony', en: '3D view from the left' },
@@ -142,6 +142,7 @@ export function buildProjectCardHtml(app, views) {
     const viewsHtml = views.map(v => `<figure><img src="${v.url}" alt=""><figcaption>${esc(v.label)}</figcaption></figure>`).join('');
     const title = en ? 'Project card – Art Bar Solutions' : 'Karta projektu – Art Bar Solutions';
     return `<!DOCTYPE html><html lang="${en ? 'en' : 'pl'}"><head><meta charset="utf-8"><title>${title}</title>
+${DRAWING_FONT_LINK}
 <style>
 @page { size: A4 landscape; margin: 0; }
 @page card { size: A4 landscape; margin: 24mm 0 0; @top-left { ${PRINT_LOGO_MARGIN} margin-left: 12mm; } }

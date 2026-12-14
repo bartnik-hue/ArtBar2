@@ -28,7 +28,7 @@
         }
     })();
     </script>
-    <link rel="stylesheet" href="css/style.css?v=167">
+    <link rel="stylesheet" href="css/style.css?v=184">
     <!-- Google Fonts: Montserrat & Cinzel dla luksusowego wyglądu -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -353,6 +353,16 @@
                     <button type="button" class="btn-link-micro" id="btn-prop-reset-graphic">Resetuj</button>
                 </div>
 
+                <div class="prop-sides" id="prop-sides" hidden>
+                    <div class="prop-mini-label" id="prop-sides-label" data-i18n="sides_label">Boki</div>
+                    <div class="prop-sides-row" id="prop-sides-list" role="group" aria-labelledby="prop-sides-label"></div>
+                    <p class="prop-spec-hint" id="prop-sides-hint"></p>
+                </div>
+                <div class="prop-side-member" id="prop-side-member" hidden>
+                    <span class="prop-mini-label" id="prop-side-member-text"></span>
+                    <button type="button" class="btn-prop-secondary" id="btn-prop-edit-side"></button>
+                </div>
+
                 <button type="button" class="prop-catalog-picker" id="btn-open-catalog">
                     <span class="prop-catalog-preview">
                         <img id="prop-catalog-thumb" alt="" hidden>
@@ -404,6 +414,39 @@
                         <button type="button" class="color-chip solid-chip" data-color="#2E7D32" style="background: #2E7D32;" title="Zielony"></button>
                         <input type="color" id="prop-solid-custom" class="color-picker-input" value="#C9A45C" title="Dowolny kolor">
                     </div>
+                </div>
+
+                <div class="prop-side-controls" id="prop-side-controls" hidden>
+                    <div class="prop-row-block" id="prop-side-fit-block">
+                        <div class="prop-mini-label" data-i18n="side_fit_label">Długość wzoru</div>
+                        <div class="panorama-mode-selector prop-segmented" id="prop-side-fit">
+                            <button type="button" class="panorama-mode-btn" data-side-fit="side" data-i18n="side_fit_side">Cały bok</button>
+                            <button type="button" class="panorama-mode-btn" data-side-fit="custom" data-i18n="side_fit_custom">Własna</button>
+                            <button type="button" class="panorama-mode-btn" data-side-fit="repeat" data-i18n="side_fit_repeat">Powtarzaj</button>
+                        </div>
+                        <div class="scene-control-row" id="prop-side-width-row" hidden>
+                            <div class="scene-label-val">
+                                <span data-i18n="side_width_label">Szerokość wzoru:</span>
+                                <strong id="val-side-width">150 cm</strong>
+                            </div>
+                            <input type="range" id="slider-side-width" min="50" max="600" step="5" value="150" class="scene-slider" aria-describedby="val-side-width">
+                        </div>
+                        <div class="prop-mini-label" data-i18n="side_align_label">Wyrównanie</div>
+                        <div class="panorama-mode-selector prop-segmented" id="prop-side-align">
+                            <button type="button" class="panorama-mode-btn" data-side-align="start" data-i18n="side_align_start">Do lewej</button>
+                            <button type="button" class="panorama-mode-btn" data-side-align="center" data-i18n="side_align_center">Środek</button>
+                            <button type="button" class="panorama-mode-btn" data-side-align="end" data-i18n="side_align_end">Do prawej</button>
+                        </div>
+                    </div>
+                    <label class="prop-inline-switch" id="prop-side-join-prev" hidden>
+                        <span data-side-join-label></span>
+                        <span class="switch"><input type="checkbox" data-side-join="prev"><span class="switch-slider"></span></span>
+                    </label>
+                    <label class="prop-inline-switch" id="prop-side-join-next" hidden>
+                        <span data-side-join-label></span>
+                        <span class="switch"><input type="checkbox" data-side-join="next"><span class="switch-slider"></span></span>
+                    </label>
+                    <p class="prop-spec-hint" id="prop-side-hint"></p>
                 </div>
 
                 <div class="prop-pano-controls" id="prop-pano-controls" hidden>
@@ -997,6 +1040,6 @@
     <div id="toast-container"></div>
 
     <!-- GŁÓWNY SKRYPT APLIKACJI -->
-    <script type="module" src="js/app.js?v=180"></script>
+    <script type="module" src="js/app.js?v=186"></script>
 </body>
 </html>

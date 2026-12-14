@@ -4,16 +4,16 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js?v=158';
 
 import { ModelRegistry } from './ModelRegistry.js?v=180';
 import { BarBuilder } from './BarBuilder.js?v=180';
-import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=180';
+import { BrandingManager, PANORAMA_PRESETS } from './BrandingManager.js?v=184';
 import { LedManager } from './LedManager.js?v=170';
-import { Tour } from './Tour.js?v=180';
+import { Tour } from './Tour.js?v=184';
 import { CalibrationTool } from './CalibrationTool.js?v=158';
-import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=180';
-import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText } from './PrintSpec.js?v=172';
-import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=172';
-import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=172';
-import { PRINT_LOGO_MARGIN, PRINT_LOGO_PREVIEW, PRINT_LOGO_PREVIEW_CSS, writePrintDocument } from './PrintBrand.js';
-import { Wizard } from './Wizard.js?v=180';
+import { t, getCurrentLang, applyLanguage, initI18n, formatBarSpan, formatShelfSpan, getTranslatedMailto, onLanguageChange } from './i18n.js?v=186';
+import { computePrintSpec, renderPrintSpecHTML, renderPanoramaGraphicSpecHTML, moduleGraphicSpecText, formatCm, formatRatio } from './PrintSpec.js?v=184';
+import { buildTechDrawingSVG, printTechDrawing } from './TechDrawing.js?v=184';
+import { captureCleanViews, openProjectCard, PRINT_SPEC_PRINT_CSS } from './ProjectCard.js?v=184';
+import { PRINT_LOGO_MARGIN, PRINT_LOGO_PREVIEW, PRINT_LOGO_PREVIEW_CSS, writePrintDocument } from './PrintBrand.js?v=181';
+import { Wizard } from './Wizard.js?v=184';
 
 const LAYOUT_HISTORY_LIMIT = 25;
 
@@ -790,7 +790,7 @@ class ArtbarApp {
             this.barBuilder.highlightGhost = false;
             this.stopTouchNudge();
         }
-        this.barBuilder.setMoveGizmoVisible((!!hasPreview && !!this.touchPlacementActive) || (!hasPreview && !!this.barBuilder.selectedModule));
+        this.barBuilder.setMoveGizmoVisible((!!hasPreview && !!this.touchPlacementActive) || (!hasPreview && !!this.barBuilder.selectedModule && !this.getActiveSide()));
         document.getElementById('touch-placement').hidden = !this.touchPlacementActive;
         document.body.classList.toggle('touch-placement-active', !!this.touchPlacementActive);
         this.syncTouchPlacementSnapState();
@@ -1166,21 +1166,31 @@ class ArtbarApp {
                 const sameGroup = !!(currentSel && members.includes(currentSel));
                 const sameSubgroup = !!(sameGroup && this.barBuilder.selectionMode === 'subgroup' &&
                     this.barBuilder.selectionSubgroup === this.barBuilder.getSubgroupTypeFor(foundModule));
+                const distinctSubgroup = subMembers.length > 1 && subMembers.length < members.length;
+                // Bok, w który kliknięto (bar między narożnikami albo ciąg regałów); null, gdy rodzaj ma tylko jeden bok.
+                const clickedSide = this.findClickedSide(foundModule, moduleIntersects[0].point);
+                const activeSide = this.barBuilder.selectionMode === 'subgroup' ? this.getActiveSide() : null;
                 let nextMode = 'single';
                 if (members.length > 1) {
                     if (!sameGroup) {
-                        nextMode = 'group'; // 1. kliknięcie: cały moduł
+                        nextMode = 'group'; // 1. kliknięcie: cały układ
                     } else if (this.barBuilder.selectionMode === 'group') {
-                        nextMode = (subMembers.length > 1 && subMembers.length < members.length) ? 'subgroup' : 'single'; // 2. kliknięcie: podgrupa (bary / zaplecze)
+                        // 2. kliknięcie: podgrupa (bary / zaplecze); układ bez zaplecza od razu przechodzi do boku
+                        nextMode = distinctSubgroup ? 'subgroup' : clickedSide ? 'side' : 'single';
                     } else if (this.barBuilder.selectionMode === 'subgroup') {
-                        if (!sameSubgroup && subMembers.length > 1 && subMembers.length < members.length) {
-                            nextMode = 'subgroup'; // Zmiana podgrupy na drugą w tym samym module
+                        if (!sameSubgroup && distinctSubgroup) {
+                            nextMode = 'subgroup'; // Zmiana podgrupy na drugą w tym samym układzie
+                        } else if (activeSide) {
+                            // 4. kliknięcie w zaznaczony bok: pojedynczy obiekt; kliknięcie w inny bok przełącza bok
+                            nextMode = clickedSide && clickedSide.id !== activeSide.id ? 'side' : 'single';
                         } else {
-                            nextMode = 'single'; // 3. kliknięcie: pojedynczy obiekt
+                            nextMode = clickedSide ? 'side' : 'single'; // 3. kliknięcie: jeden bok
                         }
-                    } else {
-                        nextMode = 'single';
                     }
+                }
+                if (nextMode === 'side') {
+                    this.selectSide(foundModule, clickedSide);
+                    return;
                 }
                 this.barBuilder.selectModule(foundModule, nextMode);
                 return;
@@ -1902,7 +1912,7 @@ class ArtbarApp {
         presetCards.forEach(card => {
             card.addEventListener('click', () => {
                 const presetId = card.dataset.preset;
-                const scope = this.getActivePropertyScope();
+                const scope = this.getGraphicScope({ forEdit: true });
                 this.brandingManager.applyCatalogPresetToScope(presetId, scope, () => {
                     const title = card.querySelector('.panorama-title')?.textContent || presetId;
                     this.syncPropertiesUI();
@@ -1923,7 +1933,7 @@ class ArtbarApp {
             propFileInput.click();
         };
         document.getElementById('btn-prop-upload-graphic')?.addEventListener('click', () => {
-            openGraphicPicker(this.getActivePropertyScope());
+            openGraphicPicker(this.getGraphicScope({ forEdit: true }));
         });
         document.getElementById('prop-corner-sides')?.addEventListener('click', (e) => {
             const button = e.target.closest('button');
@@ -1941,7 +1951,7 @@ class ArtbarApp {
         });
         propFileInput?.addEventListener('change', (e) => {
             const file = e.target.files && e.target.files[0];
-            const scope = pendingGraphicScope || this.getActivePropertyScope();
+            const scope = pendingGraphicScope || this.getGraphicScope({ forEdit: true });
             pendingGraphicScope = null;
             if (!file) return;
             if (scope.cornerSide != null) {
@@ -1964,7 +1974,7 @@ class ArtbarApp {
             if (!btn) return;
             const item = this.brandingManager.uploadedGraphics[parseInt(btn.dataset.idx, 10)];
             if (!item) return;
-            const scope = this.getActivePropertyScope();
+            const scope = this.getGraphicScope({ forEdit: true });
             this.brandingManager.applyUploadedDataUrlToScope(item.dataUrl, item.name, scope, () => {
                 this.syncPropertiesUI();
                 this.showToast(t('toast_pano_custom_loaded'));
@@ -1973,11 +1983,13 @@ class ArtbarApp {
         });
 
         document.getElementById('btn-prop-reset-graphic')?.addEventListener('click', () => {
-            const scope = this.getActivePropertyScope();
+            const scope = this.getGraphicScope();
             this.brandingManager.resetScopeLook(scope);
             this.syncPropertiesUI();
-            this.showToast(t('toast_pano_reset'));
+            this.showToast(scope.mode === 'side' ? t('toast_side_reset', { letter: scope.sideLetter }) : t('toast_pano_reset'));
         });
+
+        this.bindSideControls();
 
         document.getElementById('btn-prop-mode-chain')?.addEventListener('click', () => {
             this.brandingManager.setPanoramaModeForScope('chain', this.getActivePropertyScope());
@@ -1994,13 +2006,13 @@ class ArtbarApp {
         const propSolidCustom = document.getElementById('prop-solid-custom');
         document.querySelectorAll('#prop-solid-chips .solid-chip').forEach(chip => {
             chip.addEventListener('click', () => {
-                this.brandingManager.applySolidColorToScope(chip.dataset.color || null, this.getActivePropertyScope());
+                this.brandingManager.applySolidColorToScope(chip.dataset.color || null, this.getGraphicScope({ forEdit: true }));
                 this.syncPropertiesUI();
                 this.tour?.onAction('branding_changed', { source: 'solid' });
             });
         });
         propSolidCustom?.addEventListener('input', (e) => {
-            this.brandingManager.applySolidColorToScope(e.target.value, this.getActivePropertyScope());
+            this.brandingManager.applySolidColorToScope(e.target.value, this.getGraphicScope({ forEdit: true }));
             this.syncPropertiesUI();
             this.tour?.onAction('branding_changed', { source: 'solid' });
         });
@@ -2905,7 +2917,7 @@ class ArtbarApp {
         const el = document.getElementById('panorama-graphic-spec');
         if (!el || !this.printSpec) return;
         const scope = this.getActivePropertyScope();
-        el.hidden = !scope.moduleData;
+        el.hidden = !scope.moduleData || this.getGraphicScope().mode === 'side';
         if (el.hidden) return;
         const look = this.brandingManager.getScopeState(scope);
         const moduleIds = new Set(scope.targets.map(m => m.id));
@@ -2938,6 +2950,332 @@ class ArtbarApp {
         const empty = this.barBuilder.modules.length === 0 && !this.barBuilder.ghostModule;
         el.classList.toggle('is-visible', empty);
         this.wizard?.refreshCoach?.();
+    }
+
+    // ── Boki baru i regałów ──────────────────────────────────────────
+    /** Boki widoczne w aktualnym zakresie (tylko rodzaje, które mają co najmniej dwa boki). */
+    getScopeSides(scope) {
+        if (!['group', 'subgroup'].includes(scope.mode) || scope.groupId == null) return [];
+        const sides = this.brandingManager.getSides().filter(side => side.groupId === scope.groupId
+            && (scope.mode === 'group' || side.kind === scope.subgroup));
+        const kinds = ['bars', 'back'].filter(kind => sides.filter(side => side.kind === kind).length > 1);
+        return sides.filter(side => kinds.includes(side.kind));
+    }
+
+    sideScopeKey(scope) {
+        return `${scope.mode}:${scope.groupId}:${scope.subgroup}`;
+    }
+
+    getActiveSide(scope = this.getActivePropertyScope()) {
+        const key = this.sideScopeKey(scope);
+        if (this.activeSideScopeKey !== key) {
+            this.activeSideScopeKey = key;
+            this.activeSideId = null;
+            this.activeSideMember = null;
+        }
+        if (!this.activeSideId) return null;
+        const sides = this.getScopeSides(scope);
+        // Pusty wpis boku mógł zniknąć: bok odnajdujemy wtedy po jego pierwszej ściance.
+        const side = sides.find(s => s.id === this.activeSideId)
+            || (this.activeSideMember && sides.find(s => s.members.includes(this.activeSideMember)));
+        if (side) {
+            this.activeSideId = side.id;
+            this.activeSideMember = side.members[0];
+        }
+        return side || null;
+    }
+
+    setActiveSide(side, scope = this.getActivePropertyScope()) {
+        this.activeSideScopeKey = this.sideScopeKey(scope);
+        this.activeSideId = side?.id || null;
+        this.activeSideMember = side?.members[0] || null;
+    }
+
+    /** Zakres zmian grafiki: wybrany bok albo zaznaczenie z panelu Właściwości. */
+    getGraphicScope({ forEdit = false } = {}) {
+        const scope = this.getActivePropertyScope();
+        const side = this.getActiveSide(scope);
+        if (!side) return scope;
+        let sideId = side.id;
+        if (forEdit && sideId.startsWith('tmp:')) {
+            const entry = this.brandingManager.ensureSideEntry(sideId);
+            if (entry) sideId = this.activeSideId = entry.id;
+        }
+        return { ...scope, mode: 'side', sideId, subgroup: side.kind, sideLetter: side.letter, targets: side.modules };
+    }
+
+    /** Bok zawierający kliknięty moduł; narożnik należy do dwóch boków, więc decyduje bliższa ścianka. */
+    findClickedSide(mod, point) {
+        const type = this.barBuilder.getSubgroupTypeFor(mod);
+        if (!type || !this.brandingManager.canHoldModuleGraphic(mod)) return null;
+        const groupId = this.barBuilder.ensureGroupId(mod);
+        const sides = this.getScopeSides({ mode: 'subgroup', groupId, subgroup: type })
+            .filter(side => side.modules.includes(mod));
+        if (sides.length < 2 || !point) return sides[0] || null;
+        const distance = side => Math.min(...side.panels.filter(panel => panel.module === mod).map(panel => {
+            const mesh = this.brandingManager.frontPanel(mod, panel.side);
+            if (!mesh) return Infinity;
+            mesh.updateWorldMatrix(true, false);
+            return new THREE.Vector3().setFromMatrixPosition(mesh.matrixWorld).distanceTo(point);
+        }));
+        return sides.reduce((best, side) => distance(side) < distance(best) ? side : best);
+    }
+
+    /** 3. kliknięcie: zaznacza jeden bok (do połowy narożnika); zmiany frontu dotyczą tylko tego boku. */
+    selectSide(mod, side) {
+        this.barBuilder.selectModule(mod, 'subgroup');
+        const scope = this.getActivePropertyScope();
+        this.setActiveSide(this.getScopeSides(scope).find(s => s.id === side.id) || side, scope);
+        this.syncPropertiesUI();
+        this.tour?.onAction('selection_level', { mode: 'side', subgroup: side.kind, hasSelection: true });
+    }
+
+    /** Złota nakładka na ściankach frontu boku: pokazuje dokładny zasięg boku, także połowę narożnika. */
+    showSideOverlay(side) {
+        if (!this.scene) return;
+        if (!this.sideOverlay) {
+            this.sideOverlay = new THREE.Group();
+            this.sideOverlay.name = 'SideSelectionOverlay';
+            this.sideOverlayFill = new THREE.MeshBasicMaterial({
+                color: 0xFFD98A, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide,
+                polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6
+            });
+            this.sideOverlayEdge = new THREE.LineBasicMaterial({ color: 0xFACB7D, transparent: true, opacity: 0.95 });
+            this.scene.add(this.sideOverlay);
+        }
+        const group = this.sideOverlay;
+        group.children.slice().forEach(child => {
+            if (child.isLineSegments) child.geometry.dispose();
+            group.remove(child);
+        });
+        group.visible = !!side;
+        side?.panels.forEach(panel => {
+            const mesh = this.brandingManager.frontPanel(panel.module, panel.side);
+            if (!mesh?.geometry) return;
+            mesh.updateWorldMatrix(true, false);
+            const fill = new THREE.Mesh(mesh.geometry, this.sideOverlayFill);
+            const edges = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), this.sideOverlayEdge);
+            [fill, edges].forEach(object => {
+                object.matrixAutoUpdate = false;
+                object.matrix.copy(mesh.matrixWorld);
+                object.renderOrder = 10;
+                object.raycast = () => {};
+                group.add(object);
+            });
+        });
+    }
+
+    /**
+     * Pokazuje w 3D wybrany bok: złota nakładka na jego ściankach, poświata tylko na jego prostych modułach
+     * (narożnik świeci tylko połową, przez nakładkę). Przy zaznaczonym boku znika strzałka przesuwania.
+     */
+    highlightSide(side, { preview = false } = {}) {
+        const bb = this.barBuilder;
+        if (!bb?.highlightedModules || !bb.selectedModule) {
+            this.showSideOverlay(null);
+            return;
+        }
+        bb.setSelectionGlowVisible(true);
+        if (side) {
+            const ids = new Set(side.modules.filter(m => !m.modelKey.startsWith('BAR_CORNER')).map(m => m.id));
+            bb.highlightedModules.forEach(m => {
+                if (!ids.has(m.id) && m.selectionGlow) m.selectionGlow.value = 0;
+            });
+        }
+        this.showSideOverlay(side);
+        if (!preview) {
+            const showGizmo = !side;
+            if (bb.moveGizmo?.visible !== showGizmo) {
+                bb.setMoveGizmoVisible(showGizmo);
+                if (showGizmo) bb.updateMoveGizmo(this.camera);
+            }
+        }
+        this.requestRender();
+    }
+
+    bindSideControls() {
+        const bm = this.brandingManager;
+        const list = document.getElementById('prop-sides-list');
+        const sideById = id => this.getScopeSides(this.getActivePropertyScope()).find(side => side.id === id) || null;
+        list?.addEventListener('click', (e) => {
+            const tile = e.target.closest('.prop-side-tile');
+            if (!tile) return;
+            this.setActiveSide(tile.dataset.sideId ? sideById(tile.dataset.sideId) : null);
+            this.syncPropertiesUI();
+        });
+        list?.addEventListener('mouseover', (e) => {
+            const tile = e.target.closest('.prop-side-tile');
+            if (tile) this.highlightSide(tile.dataset.sideId ? sideById(tile.dataset.sideId) : null, { preview: true });
+        });
+        list?.addEventListener('mouseleave', () => this.highlightSide(this.getActiveSide()));
+
+        document.getElementById('btn-prop-edit-side')?.addEventListener('click', (e) => {
+            const mod = this.barBuilder.selectedModule;
+            const sideId = e.currentTarget.dataset.sideId;
+            if (!mod || !sideId) return;
+            this.barBuilder.selectModule(mod, 'subgroup');
+            const scope = this.getActivePropertyScope();
+            this.setActiveSide(this.getScopeSides(scope).find(side => side.id === sideId) || null, scope);
+            this.syncPropertiesUI();
+            document.querySelector(`#prop-sides-list .prop-side-tile[aria-pressed="true"]`)?.focus();
+        });
+
+        const editSide = (apply) => {
+            const scope = this.getGraphicScope();
+            if (scope.mode === 'side') apply(scope.sideId);
+        };
+        document.getElementById('prop-side-fit')?.addEventListener('click', (e) => {
+            const fit = e.target.closest('[data-side-fit]')?.dataset.sideFit;
+            if (fit) editSide(id => bm.setSideOptions(id, { fit }));
+        });
+        document.getElementById('prop-side-align')?.addEventListener('click', (e) => {
+            const align = e.target.closest('[data-side-align]')?.dataset.sideAlign;
+            if (align) editSide(id => bm.setSideOptions(id, { align }));
+        });
+        document.getElementById('slider-side-width')?.addEventListener('input', (e) => {
+            const value = parseInt(e.target.value, 10);
+            const out = document.getElementById('val-side-width');
+            if (out) out.textContent = `${formatCm(value, this.currentLang)} cm`;
+            editSide(id => bm.setSideOptions(id, { widthCm: value }));
+        });
+        document.querySelectorAll('#prop-side-controls [data-side-join]').forEach(input => {
+            input.addEventListener('change', () => {
+                editSide(id => bm.setSideJoin(id, input.dataset.sideJoin, input.checked));
+            });
+        });
+    }
+
+    renderSidesUI(scope, gScope) {
+        const bm = this.brandingManager;
+        const wrap = document.getElementById('prop-sides');
+        const list = document.getElementById('prop-sides-list');
+        const hint = document.getElementById('prop-sides-hint');
+        const member = document.getElementById('prop-side-member');
+        const controls = document.getElementById('prop-side-controls');
+        if (!wrap || !list || !controls) return;
+        const lang = this.currentLang;
+        const sides = this.getScopeSides(scope);
+        const active = gScope.mode === 'side' ? sides.find(side => side.id === gScope.sideId) || null : null;
+        const linkedToPrev = side => !!(side.prev && side.zone && side.prev.zone === side.zone);
+
+        wrap.hidden = sides.length < 2;
+        if (!wrap.hidden) {
+            const whole = scope.mode === 'group' ? t('sides_whole_group')
+                : t(scope.subgroup === 'back' ? 'sides_whole_back' : 'sides_whole_bars');
+            const sig = [whole, lang, ...sides.map(side => [side.id, side.letter, side.printLength,
+                bm.isSideOwn(side), linkedToPrev(side)].join('|'))].join(';');
+            if (list.dataset.sig !== sig) {
+                list.dataset.sig = sig;
+                const hadFocus = list.contains(document.activeElement) ? document.activeElement.dataset.sideId : null;
+                list.textContent = '';
+                const tile = (id, build, label) => {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'prop-side-tile';
+                    button.dataset.sideId = id;
+                    if (label) button.setAttribute('aria-label', label);
+                    build(button);
+                    list.appendChild(button);
+                    return button;
+                };
+                tile('', button => { button.textContent = whole; });
+                sides.forEach(side => {
+                    const len = formatCm(side.printLength, lang);
+                    const notes = [bm.isSideOwn(side) && t('sides_tile_own'), linkedToPrev(side) && t('sides_tile_joined')].filter(Boolean);
+                    tile(side.id, button => {
+                        if (linkedToPrev(side)) {
+                            const link = document.createElement('span');
+                            link.className = 'prop-side-link';
+                            link.setAttribute('aria-hidden', 'true');
+                            link.textContent = '↔';
+                            button.appendChild(link);
+                        }
+                        const strong = document.createElement('strong');
+                        strong.textContent = side.letter;
+                        button.append(strong, ` · ${len} cm`);
+                        if (bm.isSideOwn(side)) {
+                            const dot = document.createElement('span');
+                            dot.className = 'prop-side-dot';
+                            dot.setAttribute('aria-hidden', 'true');
+                            button.appendChild(dot);
+                        }
+                    }, [t('sides_tile_aria', { letter: side.letter, len }), ...notes].join(', '));
+                });
+                if (hadFocus != null) list.querySelector(`[data-side-id="${CSS.escape(hadFocus)}"]`)?.focus();
+            }
+            list.querySelectorAll('.prop-side-tile').forEach(button => {
+                button.setAttribute('aria-pressed', String((button.dataset.sideId || null) === (active?.id || null)));
+            });
+            if (hint) hint.textContent = active ? '' : t('sides_hint');
+            if (hint) hint.hidden = !!active;
+        }
+
+        // Pojedynczy moduł: do którego boku należy
+        if (member) {
+            const mod = scope.mode === 'single' ? scope.moduleData : null;
+            const kind = mod && this.barBuilder.getSubgroupTypeFor(mod);
+            const all = mod && bm.canHoldModuleGraphic(mod)
+                ? bm.getSides().filter(side => side.groupId === mod.groupId && side.kind === kind) : [];
+            const mine = all.length > 1 ? all.filter(side => side.modules.includes(mod)) : [];
+            member.hidden = !mine.length;
+            if (mine.length) {
+                document.getElementById('prop-side-member-text').textContent = mine.length > 1
+                    ? t('side_member_corner', { letters: mine.map(side => side.letter).join(lang === 'en' ? ' and ' : ' i ') })
+                    : t('side_member', { letter: mine[0].letter });
+                const button = document.getElementById('btn-prop-edit-side');
+                button.dataset.sideId = mine[0].id;
+                button.textContent = t('side_edit', { letter: mine[0].letter });
+            }
+        }
+
+        controls.hidden = !active;
+        this.highlightSide(active);
+        if (!active) return;
+        const head = active.zone?.head || null;
+        const entry = head?.entry || null;
+        const graphic = entry?.graphic || null;
+        const fitBlock = document.getElementById('prop-side-fit-block');
+        fitBlock.hidden = graphic?.type !== 'image';
+        if (!fitBlock.hidden) {
+            controls.querySelectorAll('[data-side-fit]').forEach(b => b.classList.toggle('active', b.dataset.sideFit === entry.fit));
+            controls.querySelectorAll('[data-side-align]').forEach(b => b.classList.toggle('active', b.dataset.sideAlign === entry.align));
+            const zoneLength = active.zone.sides.reduce((sum, side) => sum + side.printLength, 0);
+            const widthRow = document.getElementById('prop-side-width-row');
+            widthRow.hidden = entry.fit !== 'custom';
+            const slider = document.getElementById('slider-side-width');
+            slider.max = String(Math.max(100, Math.ceil(zoneLength / 5) * 5));
+            if (document.activeElement !== slider) slider.value = String(entry.widthCm);
+            document.getElementById('val-side-width').textContent = `${formatCm(entry.widthCm, lang)} cm`;
+        }
+
+        const canJoin = (a, b) => a && b && a !== b && a.kind === 'bars' && !!(a.zone || b.zone);
+        const joinRow = (id, neighbor, checked) => {
+            const row = document.getElementById(id);
+            const show = canJoin(active, neighbor);
+            row.hidden = !show;
+            if (!show) return;
+            row.querySelector('[data-side-join-label]').textContent = t('side_join', { letter: neighbor.letter });
+            row.querySelector('input').checked = checked;
+        };
+        joinRow('prop-side-join-prev', active.prev, !!active.entry?.joinPrev);
+        joinRow('prop-side-join-next', active.next !== active.prev ? active.next : null, !!active.next?.entry?.joinPrev);
+
+        const sideHint = document.getElementById('prop-side-hint');
+        let text = '';
+        if (!graphic) {
+            text = t('side_inherit_hint', { letter: active.letter });
+        } else {
+            const zoneSides = active.zone.sides;
+            const w = formatCm(zoneSides.reduce((sum, side) => sum + side.printLength, 0), lang);
+            const hCm = active.printHeight;
+            const ratio = formatRatio(zoneSides.reduce((sum, side) => sum + side.printLength, 0), hCm, lang);
+            const print = zoneSides.length > 1
+                ? t('side_print_joined', { letters: zoneSides.map(side => side.letter).join(', '), w, h: formatCm(hCm, lang), ratio })
+                : t('side_print', { w, h: formatCm(hCm, lang), ratio });
+            if (head !== active) text = `${t('side_joined_hint', { letter: active.letter, head: head.letter })} ${graphic.type === 'image' ? print : ''}`;
+            else text = graphic.type === 'color' ? t('side_color_hint', { letter: active.letter }) : print;
+        }
+        if (sideHint) sideHint.textContent = text.trim();
     }
 
     getActivePropertyScope() {
@@ -3021,6 +3359,7 @@ class ArtbarApp {
         if (scopeBoxEl) scopeBoxEl.hidden = isEmpty;
 
         if (isEmpty) {
+            this.showSideOverlay(null);
             if (subEl) subEl.textContent = t('prop_empty_title') || 'Brak zaznaczenia';
             if (levelHint) levelHint.hidden = true;
             if (gfxSection) gfxSection.hidden = true;
@@ -3062,6 +3401,18 @@ class ArtbarApp {
             hintText = bb.isBarKey(mod.modelKey) ? t('branding_module_desc') : t('prop_hint_single');
         }
 
+        const gScope = this.getGraphicScope();
+        const scopeHasSides = this.getScopeSides(scope).length > 1;
+        if (gScope.mode === 'side') {
+            const side = this.getActiveSide(scope);
+            scopeText = `${t('side_name', { letter: gScope.sideLetter })} · ${formatCm(side?.printLength || 0, this.currentLang)} cm`;
+            subText = t('prop_sub_fourth');
+            hintText = t('side_scope_hint', { letter: gScope.sideLetter });
+        } else if (scope.mode === 'subgroup' && scopeHasSides) {
+            subText = t('prop_sub_side_next');
+        } else if (scope.mode === 'group' && !hasDistinctSubgroup && scopeHasSides) {
+            hintText = t('prop_hint_next_side');
+        }
         if (subEl) subEl.textContent = subText;
         if (titleEl) titleEl.textContent = scopeText;
         if (levelHint) {
@@ -3070,7 +3421,7 @@ class ArtbarApp {
         }
 
         // 2. Grafika i fronty
-        const gState = bm.getScopeState(scope);
+        const gState = bm.getScopeState(gScope);
         const noFront = ['single', 'multi'].includes(scope.mode) && !scope.targets.some(target => bm.canHoldModuleGraphic(target));
         if (gfxSection) gfxSection.hidden = noFront;
         const cornerSides = document.getElementById('prop-corner-sides');
@@ -3084,9 +3435,10 @@ class ArtbarApp {
             if (singleCorner) {
                 cornerSides.querySelectorAll('[data-corner-side]').forEach(row => {
                     const side = Number(row.dataset.cornerSide);
-                    const { source, graphic } = bm.getCornerSideState(mod, side);
-                    row.querySelector('[data-corner-status]').textContent = t(`corner_graphic_status_${source}`, {
-                        name: graphic?.name || t('module_own_graphic_custom')
+                    const { source, graphic, letter } = bm.getCornerSideState(mod, side);
+                    const statusKey = source === 'side' && !graphic ? 'corner_graphic_status_side_color' : `corner_graphic_status_${source}`;
+                    row.querySelector('[data-corner-status]').textContent = t(statusKey, {
+                        name: graphic?.name || t('module_own_graphic_custom'), letter: letter || ''
                     });
                     const reset = row.querySelector('[data-corner-reset]');
                     reset.hidden = source !== 'own';
@@ -3120,7 +3472,8 @@ class ArtbarApp {
 
         // Katalog modal: podświetl aktywny wzór i pokaż cel edycji
         const catalogSub = document.getElementById('catalog-modal-sub');
-        if (catalogSub) catalogSub.textContent = t('catalog_apply_to', { target: titleEl?.textContent || t('all_modules') });
+        const catalogTarget = gScope.mode === 'side' ? t('side_name', { letter: gScope.sideLetter }) : titleEl?.textContent;
+        if (catalogSub) catalogSub.textContent = t('catalog_apply_to', { target: catalogTarget || t('all_modules') });
         document.querySelectorAll('#modal-catalog .panorama-card').forEach(c => {
             c.classList.toggle('active', !gState.mixed && !!(gState.presetId && c.dataset.preset === gState.presetId));
         });
@@ -3165,7 +3518,7 @@ class ArtbarApp {
 
         // Kontrola trybu panoramy (tylko poza pojedynczym elementem, gdy włączona grafika)
         const panoControls = document.getElementById('prop-pano-controls');
-        const showPanoCtrl = !['single', 'multi'].includes(scope.mode) && !!gState.isBackgroundEnabled;
+        const showPanoCtrl = !['single', 'multi'].includes(scope.mode) && gScope.mode !== 'side' && !!gState.isBackgroundEnabled;
         if (panoControls) {
             panoControls.hidden = !showPanoCtrl;
             if (showPanoCtrl) {
@@ -3181,6 +3534,7 @@ class ArtbarApp {
             }
         }
         this.renderPanoramaGraphicSpec();
+        this.renderSidesUI(scope, gScope);
 
         // 3. Logotyp na barze (widoczny dla całości, grupy lub podgrupy barów / pojedynczego BAR_STRAIGHT)
         if (logoSection) {

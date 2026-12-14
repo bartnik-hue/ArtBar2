@@ -3580,6 +3580,21 @@ body.dock-collapsed .prop-expand-pill { display: inline-flex; }
 .btn-prop-ghost[hidden] { display: none; }
 
 .prop-row-block { display: flex; flex-direction: column; gap: 6px; }
+.prop-sides:not([hidden]), .prop-side-controls:not([hidden]) { display: flex; flex-direction: column; gap: 6px; }
+.prop-sides p, .prop-side-controls p { margin: 0; }
+.prop-sides-row { display: flex; flex-wrap: wrap; gap: 5px; }
+.prop-side-tile {
+    display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 6px;
+    background: #191919; border: 1px solid rgba(255, 255, 255, 0.1); color: var(--text-muted);
+    font: 500 0.72rem/1.2 'Montserrat', sans-serif; cursor: pointer; white-space: nowrap;
+}
+.prop-side-tile:hover { color: var(--text-main); border-color: var(--primary); }
+.prop-side-tile[aria-pressed="true"] { background: rgba(250, 203, 125, 0.15); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+.prop-side-tile strong { font-weight: 700; color: inherit; }
+.prop-side-tile .prop-side-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); flex: 0 0 6px; }
+.prop-side-tile .prop-side-link { font-size: 0.7rem; color: var(--primary); }
+.prop-side-member:not([hidden]) { display: flex; flex-direction: column; gap: 6px; }
+.prop-side-controls .scene-control-row[hidden], .prop-row-block[hidden] { display: none; }
 .prop-corner-sides:not([hidden]) { display: grid; gap: 10px; }
 .prop-corner-sides p { margin: 0; }
 .prop-corner-status { overflow-wrap: anywhere; }
